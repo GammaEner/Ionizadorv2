@@ -1,0 +1,6 @@
+{
+  "summary":  "Plano de engenharia revisado com PWM no LD24AJTA para o protótipo (frequência, níveis lógicos 3.3V, ciclo de trabalho e linearidade), DRV8871 como comutador estático 0 Hz e adiamento da escolha do CI da fonte final para a fase pós-testes de bancada.",
+  "updatedAt":  "2026-10-29T10:28:31.122867947Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

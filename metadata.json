@@ -1,0 +1,6 @@
+{
+  "name": "Ionizador Smart V1 - Estação de Firmware ESP32",
+  "description": "Painel de controle, simulador de proteções e gerador de firmware otimizado para Ionizador baseado em ESP32.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
