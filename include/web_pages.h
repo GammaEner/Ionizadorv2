@@ -96,9 +96,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .day-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
     .day-tab { padding: 6px 10px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; background: #0a0f1b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
     .day-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); }
-    .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
-    .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .win-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: center; }
+    .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+    .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .win-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .win-slider-box { background: #121927; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+    .win-slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; font-weight: 700; margin-bottom: 4px; }
     input[type="number"], input[type="text"], input[type="time"] { background: #0a0f1b; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 0.75rem; width: 100%; font-family: monospace; }
     
     /* BOTÃO PERMANENTE DE TESTE */
@@ -523,9 +525,17 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             </label>
           </div>
           <div class="win-fields">
-            <div><span style="font-size:0.6rem; color:var(--muted);">Início</span><input type="time" value="${j.ini}" onchange="agenda[${diaAtivo}][${idx}].ini = this.value"></div>
-            <div><span style="font-size:0.6rem; color:var(--muted);">Fim</span><input type="time" value="${j.fim}" onchange="agenda[${diaAtivo}][${idx}].fim = this.value"></div>
-            <div><span style="font-size:0.6rem; color:var(--muted);">PWM %</span><input type="number" min="0" max="100" value="${j.pwm}" onchange="agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value)"></div>
+            <div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span><input type="time" value="${j.ini}" onchange="agenda[${diaAtivo}][${idx}].ini = this.value"></div>
+            <div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span><input type="time" value="${j.fim}" onchange="agenda[${diaAtivo}][${idx}].fim = this.value"></div>
+          </div>
+          <div class="win-slider-box">
+            <div class="win-slider-header">
+              <span style="color:var(--muted);">Potência PWM</span>
+              <span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-${idx}">${j.pwm}%</span>
+            </div>
+            <input type="range" min="0" max="100" value="${j.pwm}" 
+              oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'" 
+              onchange="agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value)">
           </div>
         `;
         cont.appendChild(d);

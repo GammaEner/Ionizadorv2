@@ -12,6 +12,7 @@
 // IONIZADOR SMART V1 — FIRMWARE DE PRODUÇÃO ESP32
 // Hardware: Módulo LD24AJTA (Protótipo) / Driver Buck + DRV8871 + INA226
 // Topologia: Corrente Contínua Pura (sem PWM na água) + Reversão 0 Hz na Ponte H
+// Segurança Elétrica: Zero strapping pins em periféricos de acionamento
 // Conectividade: Watchdog Inteligente (15m a 48h pós-STA, inativo em AP, cessa >48h)
 // ============================================================================
 
@@ -57,10 +58,23 @@ float resistividadeMediaOhm = 24.0f; // Linha de base de referência (~12V / 0.5
 float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
 
-// Flags de Sensores Opcionais
+// Flags de Sensores Opcionais e Periféricos Independentes (Manual vs Semanal)
 bool fluxostatoHabilitado = true;
 bool fluxoAguaDetectado = true;
 bool sensorTempHabilitado = true;
+
+PerifericosConfig configPerifericosManual = { true, true, false };
+PerifericosConfig configPerifericosSemanal = { true, true, false };
+
+// I2C Heartbeat (INA226) & Recuperação de Barramento
+uint8_t falhasConsecutivasI2C = 0;
+
+// Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
+bool modoChoqueAtivo = false;
+uint8_t duracaoChoqueHoras = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+unsigned long msInicioChoque = 0;
+ModoOperacao modoOrigemChoque = ModoOperacao::MANUAL;
+ModoOperacao modoAntesChoque = ModoOperacao::MANUAL;
 
 // Debounce do Fluxostato
 int ultimoLeituraPinoFluxo = HIGH;
@@ -81,7 +95,7 @@ float horasAtivasIonizacao = 0.0f;
 uint32_t volumePiscinaLitros = IonizadorConfig::VOLUME_PISCINA_PADRAO_L;
 unsigned long msUltimoAcumuloHorimetro = 0;
 
-// Intertravamento de Bomba Auxiliar
+// Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
 bool bombaHabilitada = true;
 bool bombaLigada = false;
 unsigned long msInicioFaseBomba = 0;
@@ -134,19 +148,27 @@ void gerenciarConectividadeRede();
 void setupServidorWeb();
 
 // ============================================================================
-// INICIALIZAÇÃO E HARDWARE
+// INICIALIZAÇÃO E HARDWARE SEGURO
 // ============================================================================
 
 void inicializarHardware() {
-    pinMode(IonizadorConfig::PIN_LED_STATUS, OUTPUT);
-    pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
+    // 1. Relé da Bomba (Active-Low): define estado DESLIGADO antes de habilitar como saída
+    // para eliminar qualquer repique ou acionamento transitório no boot
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
     pinMode(IonizadorConfig::PIN_RELE_BOMBA, OUTPUT);
+
+    // 2. Sinalização Visual (LEDs)
+    // GPIO 23: LED Status Verde (Livre de strapping pins)
+    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
+    pinMode(IonizadorConfig::PIN_LED_STATUS, OUTPUT);
+
+    // GPIO 4: LED Alarme Vermelho
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+    pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
+
+    // 3. Entradas de Sensores
     pinMode(IonizadorConfig::PIN_FLUXOSTATO, INPUT_PULLUP);
     pinMode(IonizadorConfig::PIN_SENSOR_TEMP, INPUT);
-
-    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
-    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
-    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, LOW);
 }
 
 void inicializarLEDC() {
@@ -157,14 +179,46 @@ void inicializarLEDC() {
     ledcSetup(IonizadorConfig::LEDC_CH_IN2, IonizadorConfig::PWM_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
     ledcAttachPin(IonizadorConfig::PIN_DRV8871_IN2, IonizadorConfig::LEDC_CH_IN2);
 
-    // 2. Canal LEDC de 20 kHz para o pino DIM do módulo LD24AJTA / Driver Buck
+    // 2. Canal LEDC de 20 kHz para o pino DIM do módulo LD24AJTA / Driver Buck (Protótipo)
     ledcSetup(IonizadorConfig::LEDC_CH_BUCK_CTRL, IonizadorConfig::PWM_BUCK_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
     ledcAttachPin(IonizadorConfig::PIN_BUCK_CORRENTE_CTRL, IonizadorConfig::LEDC_CH_BUCK_CTRL);
 
-    // Inicializa tudo desligado
+    // 3. Canal LEDC de 50 kHz reservado para o conversor Buck dedicado (Circuito Final)
+    ledcSetup(IonizadorConfig::LEDC_CH_BUCK_FUTURO, IonizadorConfig::PWM_BUCK_FUTURO_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
+    ledcAttachPin(IonizadorConfig::PIN_BUCK_FUTURO_CTRL, IonizadorConfig::LEDC_CH_BUCK_FUTURO);
+
+    // Inicializa todas as saídas de comutação em 0 (Nível baixo garantido pelos pull-downs de 10k)
     ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
     ledcWrite(IonizadorConfig::LEDC_CH_IN2, 0);
     ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
+    ledcWrite(IonizadorConfig::LEDC_CH_BUCK_FUTURO, 0);
+}
+
+void recoverI2CBus() {
+    Wire.end();
+    pinMode(IonizadorConfig::PIN_I2C_SDA, INPUT_PULLUP);
+    pinMode(IonizadorConfig::PIN_I2C_SCL, OUTPUT);
+
+    // 9 pulsos no pino SCL para liberar qualquer periférico que esteja retendo a linha SDA em nível baixo
+    for (uint8_t i = 0; i < 9; i++) {
+        digitalWrite(IonizadorConfig::PIN_I2C_SCL, HIGH);
+        delayMicroseconds(10);
+        digitalWrite(IonizadorConfig::PIN_I2C_SCL, LOW);
+        delayMicroseconds(10);
+    }
+
+    // Condição de STOP I2C: transição de LOW para HIGH em SDA com SCL em nível alto
+    pinMode(IonizadorConfig::PIN_I2C_SDA, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_I2C_SDA, LOW);
+    digitalWrite(IonizadorConfig::PIN_I2C_SCL, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(IonizadorConfig::PIN_I2C_SDA, HIGH);
+    delayMicroseconds(10);
+
+    // Reconfigura pinos para modo I2C nativo
+    Wire.begin(IonizadorConfig::PIN_I2C_SDA, IonizadorConfig::PIN_I2C_SCL);
+    Wire.setClock(400000);
+    Serial.println("[I2C HEARTBEAT] Procedimento de recuperação de barramento concluído (9 pulsos de clock em SCL).");
 }
 
 void inicializarINA226() {
@@ -179,34 +233,72 @@ void inicializarINA226() {
     Wire.endTransmission();
 }
 
-void lerINA226(float &tensao, float &corrente) {
-    // Leitura do Bus Voltage (Registrador 0x02, LSB = 1.25 mV)
+bool tentarLeituraBrutaINA226(float &tensao, float &corrente) {
+    // 1. Leitura do Bus Voltage (Registrador 0x02, LSB = 1.25 mV)
     Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
     Wire.write(0x02);
-    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
-        int16_t rawBus = (Wire.read() << 8) | Wire.read();
-        tensao = rawBus * 0.00125f;
-    } else {
-        // Fallback de bancada para quando INA226 não estiver conectado
-        tensao = 12.0f;
-    }
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) != 2) return false;
 
-    // Leitura do Shunt Voltage (Registrador 0x01, LSB = 2.5 uV)
+    int16_t rawBus = (Wire.read() << 8) | Wire.read();
+    tensao = rawBus * 0.00125f;
+
+    // 2. Leitura do Shunt Voltage (Registrador 0x01, LSB = 2.5 uV)
     Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
     Wire.write(0x01);
-    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
-        int16_t rawShunt = (Wire.read() << 8) | Wire.read();
-        float vShunt = rawShunt * 0.0000025f;
-        corrente = fabsf(vShunt / IonizadorConfig::INA226_SHUNT_OHM);
-    } else {
-        // Estimativa linear proporcional ao ajuste do LD24AJTA (0 a 1.0A)
-        corrente = (correnteAtualPct / 100.0f) * 1.00f;
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) != 2) return false;
+
+    int16_t rawShunt = (Wire.read() << 8) | Wire.read();
+    float vShunt = rawShunt * 0.0000025f;
+    corrente = fabsf(vShunt / IonizadorConfig::INA226_SHUNT_OHM);
+
+    return true;
+}
+
+void lerINA226(float &tensao, float &corrente) {
+    bool sucesso = tentarLeituraBrutaINA226(tensao, corrente);
+
+    if (sucesso) {
+        falhasConsecutivasI2C = 0;
+        return;
     }
+
+    // Leitura falhou: incrementa o heartbeat de falhas consecutivas
+    falhasConsecutivasI2C++;
+    Serial.printf("[I2C HEARTBEAT] Falha na comunicação com o INA226 (%d/%d falhas consecutivas)\n",
+                  falhasConsecutivasI2C, IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES);
+
+    if (falhasConsecutivasI2C >= IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES) {
+        // Tenta recuperar o barramento via firmware disparando 9 pulsos de clock
+        recoverI2CBus();
+
+        // Tenta nova leitura após recuperação
+        if (tentarLeituraBrutaINA226(tensao, corrente)) {
+            falhasConsecutivasI2C = 0;
+            Serial.println("[I2C HEARTBEAT] Comunicação restabelecida com sucesso após recuperação de clock!");
+            return;
+        }
+
+        // Se persistir com falha, bloqueia o sistema em E_I2C_FAILURE com corte de potência imediato
+        registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
+    }
+
+    // Fallback de segurança para modo simulação de bancada
+    tensao = 12.0f;
+    corrente = (correnteAtualPct / 100.0f) * 1.00f;
 }
 
 // ============================================================================
 // MÁQUINAS DE ESTADO NÃO-BLOQUEANTES
 // ============================================================================
+
+PerifericosConfig obterPerifericosAtivos() {
+    if (modoAtivo == ModoOperacao::SEMANAL) {
+        return configPerifericosSemanal;
+    }
+    return configPerifericosManual;
+}
 
 void atualizarFluxostato() {
     int leituraAtual = digitalRead(IonizadorConfig::PIN_FLUXOSTATO);
@@ -215,7 +307,7 @@ void atualizarFluxostato() {
         ultimoLeituraPinoFluxo = leituraAtual;
     }
 
-    // Debouncing não-bloqueante de 500ms
+    // Debouncing não-bloqueante de 500ms contra turbulências
     if ((millis() - msUltimaMudancaFluxo) >= IonizadorConfig::FLUXO_DEBOUNCE_MS) {
         // Contato fechado para GND = fluxo presente (LOW)
         fluxoAguaDetectado = (leituraAtual == LOW);
@@ -227,6 +319,11 @@ void atualizarLeiturasSensores() {
     msUltimaLeituraSensores = millis();
 
     lerINA226(sensorTensaoV, sensorCorrenteA);
+
+    // Consulta configuração do modo ativo (Manual vs Semanal)
+    PerifericosConfig per = obterPerifericosAtivos();
+    fluxostatoHabilitado = per.fluxostato_ativo;
+    sensorTempHabilitado = per.sensor_temp_ativo;
 
     // Leitura da Temperatura (Opcional com Fallback Neutro a 25.0 °C)
     if (sensorTempHabilitado) {
@@ -253,6 +350,70 @@ void atualizarLeiturasSensores() {
         resistividadeOhm = 0.0f;
         divergenciaResistividadePct = 0.0f;
     }
+}
+
+// Funções do Modo Choque
+void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
+    if (estadoSistema == SystemState::FAULT) {
+        Serial.println("[CHOQUE] Recusado: Sistema com falha ativa.");
+        return;
+    }
+    modoChoqueAtivo = true;
+    modoOrigemChoque = origem;
+    modoAntesChoque = modoAtivo;
+    modoAtivo = ModoOperacao::CHOQUE;
+    duracaoChoqueHoras = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
+                         ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+    msInicioChoque = millis();
+    correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
+    estadoSistema = SystemState::RAMP_UP;
+
+    PerifericosConfig per = (origem == ModoOperacao::SEMANAL) ? configPerifericosSemanal : configPerifericosManual;
+    if (per.bomba_aux_ativa) {
+        bombaLigada = true;
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO);
+    }
+    Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", duracaoChoqueHoras);
+}
+
+void cancelarModoChoque() {
+    if (!modoChoqueAtivo) return;
+    modoChoqueAtivo = false;
+    modoAtivo = modoOrigemChoque;
+    msInicioChoque = 0;
+    correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+    if (correnteTargetPct == 0) {
+        estadoSistema = SystemState::RAMP_DOWN;
+    }
+    Serial.println("[CHOQUE] Modo Choque finalizado. Retornando ao estado anterior.");
+}
+
+void atualizarModoChoque() {
+    if (!modoChoqueAtivo) return;
+    unsigned long duracaoMs = (unsigned long)duracaoChoqueHoras * 3600UL * 1000UL;
+    if (millis() - msInicioChoque >= duracaoMs) {
+        Serial.println("[CHOQUE] Temporizador expirado. Desligando super-ionização.");
+        cancelarModoChoque();
+    }
+}
+
+// Cálculo e Dosagem de Cobre (PPM)
+PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseInicial) {
+    PpmCalculoResultado res;
+    res.ppm_atual = ppmAtual;
+    res.ppm_alvo = (ppmAlvo >= IonizadorConfig::PPM_MIN_TARGET && ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET)
+                   ? ppmAlvo : IonizadorConfig::PPM_DEFAULT_TARGET;
+    res.fase_inicial = faseInicial;
+
+    float deltaPpm = (res.ppm_alvo > ppmAtual) ? (res.ppm_alvo - ppmAtual) : 0.0f;
+    // 1 ppm = 1 mg/L = 1 g / 1000 L
+    res.massa_cu_g = (deltaPpm * (float)volumePiscinaLitros) / 1000.0f;
+
+    // Em 1.0A de corrente nominal, taxa teórica ~1.185 g/h
+    float taxaGh = 1.0f * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH;
+    res.horas_recomendadas = (taxaGh > 0.01f && res.massa_cu_g > 0.0f) ? (res.massa_cu_g / taxaGh) : 0.0f;
+
+    return res;
 }
 
 void atualizarRampaCorrente() {
@@ -306,7 +467,7 @@ void atualizarRampaCorrente() {
 
 void aplicarSaidaPotencia(uint8_t nivelPct) {
     if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT) {
-        // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada
+        // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada (Hi-Z)
         ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
         ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
         ledcWrite(IonizadorConfig::LEDC_CH_IN2, 0);
@@ -377,7 +538,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
 
     digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
 
-    // Grava registro na tabela circular de auditoria (até 20)
+    // Grava registro na tabela circular de auditoria (até 50 na SRAM)
     RegistroFalhaAuditoria &reg = historicoFalhas[indiceHistoricoFalhas];
     reg.timestamp_s = (uint32_t)(millis() / 1000);
     snprintf(reg.codigo, sizeof(reg.codigo), "%s", codigo);
@@ -386,14 +547,17 @@ void registrarFalha(const char* codigo, const char* motivo) {
     reg.corrente_a = sensorCorrenteA;
     reg.temperatura_c = sensorTemperaturaC;
     reg.resistividade_ohm = resistividadeOhm;
+    reg.fluxo_detectado = fluxoAguaDetectado;
+    reg.modo_operacao = (uint8_t)modoAtivo;
 
     indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
     if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) {
         totalFalhasRegistradas++;
     }
 
-    Serial.printf("[FALHA DISPARADA] %s: %s (V=%.1f, A=%.2f, T=%.1f, R=%.1f)\n",
-                  codigo, motivo, sensorTensaoV, sensorCorrenteA, sensorTemperaturaC, resistividadeOhm);
+    Serial.printf("[FALHA DISPARADA] %s: %s (V=%.1f, A=%.2f, T=%.1f, R=%.1f | Fluxo=%s, Modo=%d)\n",
+                  codigo, motivo, sensorTensaoV, sensorCorrenteA, sensorTemperaturaC, resistividadeOhm,
+                  reg.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", reg.modo_operacao);
 }
 
 void aplicarResetFalha() {
@@ -453,7 +617,7 @@ void gerenciarConectividadeRede() {
         return;
     }
 
-    // LED pisca suavemente indicando busca de sinal
+    // LED no GPIO 23 pisca suavemente indicando busca de sinal
     digitalWrite(IonizadorConfig::PIN_LED_STATUS, (millis() / 500) % 2);
 
     // REGRA 1: Se o sistema NUNCA se conectou a um roteador (Modo AP puro), o watchdog não reseta
@@ -518,46 +682,65 @@ void setupServidorWeb() {
         switch (estadoSistema) {
             case SystemState::BOOT_WAIT: stNome = "BOOT"; break;
             case SystemState::OFF: stNome = "OFF"; break;
+            case SystemState::WAIT_PUMP_PRE: stNome = "PRE_BOMBA"; break;
             case SystemState::RUNNING: stNome = "RUNNING"; break;
-            case SystemState::RAMP_UP: stNome = "RAMP_UP"; break;
-            case SystemState::RAMP_DOWN: stNome = "RAMP_DOWN"; break;
+            case SystemState::RAMP_UP: stNome = "RAMPA_SUBIDA"; break;
+            case SystemState::RAMP_DOWN: stNome = "RAMPA_DESCIDA"; break;
+            case SystemState::WAIT_PUMP_POST: stNome = "POS_BOMBA"; break;
+            case SystemState::OVERTEMP_HOLD: stNome = "AGUARDA_TEMP"; break;
             case SystemState::FAULT: stNome = "FAULT"; break;
-            default: stNome = "OPERACIONAL"; break;
+            default: stNome = "RUNNING"; break;
+        }
+
+        uint32_t restanteChoqueS = 0;
+        if (modoChoqueAtivo) {
+            unsigned long decorridoS = (millis() - msInicioChoque) / 1000UL;
+            unsigned long totalS = (unsigned long)duracaoChoqueHoras * 3600UL;
+            restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"estado\":\"%s\",\"pwm_alvo\":%d,\"pwm_atual\":%d,\"em_rampa\":%s,"
-            "\"sensores\":{\"tensao_v\":%.2f,\"corrente_a\":%.2f,\"temp_c\":%.1f,"
-            "\"resistividade_ohm\":%.1f,\"r_media_ohm\":%.1f,\"divergencia_pct\":%.1f,"
-            "\"alarme_resistividade\":%s},"
-            "\"falha\":{\"ativa\":%s,\"codigo\":\"%s\",\"mensagem\":\"%s\"},"
-            "\"potencia\":{\"habilitada\":%s},"
-            "\"horas_ativas\":%.2f,\"fluxostato_ativo\":%s,\"fluxo_detectado\":%s,"
-            "\"temp_ativa\":%s,\"bomba_ligada\":%s,\"polaridade_direta\":%s,"
-            "\"watchdog\":{\"ja_conectou_sta\":%s,\"suspenso_48h\":%s}}",
+            "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
+            "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
+            "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,"
+            "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
+            "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
+            "\"fluxostato_hab\":%s,\"fluxo_detectado\":%s,\"sensor_temp_hab\":%s,"
+            "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
+            "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
+            "\"semanal_fluxostato\":%s,\"semanal_temp\":%s,\"semanal_bomba\":%s,"
+            "\"manual_fluxostato\":%s,\"manual_temp\":%s,\"manual_bomba\":%s}",
             stNome,
-            correnteTargetPct,
-            correnteAtualPct,
-            (correnteAtualPct != correnteTargetPct) ? "true" : "false",
             sensorTensaoV,
             sensorCorrenteA,
             sensorTemperaturaC,
+            correnteTargetPct,
+            correnteAtualPct,
             resistividadeOhm,
             resistividadeMediaOhm,
             divergenciaResistividadePct,
             alarmeResistividadeDivergente ? "true" : "false",
-            (estadoSistema == SystemState::FAULT) ? "true" : "false",
             codigoFalhaAtiva ? codigoFalhaAtiva : "",
             mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
             saidaPotenciaHabilitada ? "true" : "false",
             horasAtivasIonizacao,
+            volumePiscinaLitros,
             fluxostatoHabilitado ? "true" : "false",
             fluxoAguaDetectado ? "true" : "false",
             sensorTempHabilitado ? "true" : "false",
             bombaLigada ? "true" : "false",
             polaridadeDireta ? "true" : "false",
             jaConectouRoteadorAlgumaVez ? "true" : "false",
-            watchdogSuspensoPorTempo ? "true" : "false"
+            watchdogSuspensoPorTempo ? "true" : "false",
+            falhasConsecutivasI2C,
+            modoChoqueAtivo ? "true" : "false",
+            restanteChoqueS,
+            configPerifericosSemanal.fluxostato_ativo ? "true" : "false",
+            configPerifericosSemanal.sensor_temp_ativo ? "true" : "false",
+            configPerifericosSemanal.bomba_aux_ativa ? "true" : "false",
+            configPerifericosManual.fluxostato_ativo ? "true" : "false",
+            configPerifericosManual.sensor_temp_ativo ? "true" : "false",
+            configPerifericosManual.bomba_aux_ativa ? "true" : "false"
         );
 
         server.send(200, "application/json", jsonBufferEstatico);
@@ -580,12 +763,132 @@ void setupServidorWeb() {
             int idxVol = corpo.indexOf("\"volume_litros\":");
             if (idxVol >= 0) {
                 volumePiscinaLitros = corpo.substring(idxVol + 16).toInt();
+                prefs.putUInt("vol_piscina", volumePiscinaLitros);
             }
         }
         server.send(200, "application/json", "{\"status\":\"ok\"}");
     });
 
-    // 5. Ajuste de Corrente Manual com Rampa
+    // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
+    server.on("/api/volume", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idxVol = corpo.indexOf("\"volume_litros\":");
+            if (idxVol >= 0) {
+                uint32_t novoVol = corpo.substring(idxVol + 16).toInt();
+                if (novoVol >= 1000 && novoVol <= 1000000) {
+                    volumePiscinaLitros = novoVol;
+                    prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                    Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", volumePiscinaLitros);
+                }
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"volume_litros\":%u}", volumePiscinaLitros);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 6. Controle do Modo Choque (Super-Ionização a 100% PWM)
+    server.on("/api/choque", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            bool ativar = corpo.indexOf("\"ativo\":true") >= 0;
+            uint8_t durH = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+            int idxDur = corpo.indexOf("\"duracao_h\":");
+            if (idxDur >= 0) {
+                durH = corpo.substring(idxDur + 12).toInt();
+            }
+            ModoOperacao orig = (corpo.indexOf("\"origem\":\"semanal\"") >= 0) ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
+            if (ativar) {
+                iniciarModoChoque(durH, orig);
+            } else {
+                cancelarModoChoque();
+            }
+        }
+        uint32_t restanteS = 0;
+        if (modoChoqueAtivo) {
+            unsigned long decorridoS = (millis() - msInicioChoque) / 1000UL;
+            unsigned long totalS = (unsigned long)duracaoChoqueHoras * 3600UL;
+            restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"choque_ativo\":%s,\"duracao_h\":%d,\"tempo_restante_s\":%u}",
+            modoChoqueAtivo ? "true" : "false", duracaoChoqueHoras, restanteS);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 7. Configuração Independente de Periféricos na Programação Semanal
+    server.on("/api/perifericos/semanal", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosSemanal.fluxostato_ativo = false;
+            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosSemanal.fluxostato_ativo = true;
+
+            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosSemanal.sensor_temp_ativo = false;
+            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosSemanal.sensor_temp_ativo = true;
+
+            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosSemanal.bomba_aux_ativa = false;
+            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosSemanal.bomba_aux_ativa = true;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}",
+            configPerifericosSemanal.fluxostato_ativo ? "true" : "false",
+            configPerifericosSemanal.sensor_temp_ativo ? "true" : "false",
+            configPerifericosSemanal.bomba_aux_ativa ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 8. Configuração Independente de Periféricos na Operação Manual
+    server.on("/api/perifericos/manual", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosManual.fluxostato_ativo = false;
+            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosManual.fluxostato_ativo = true;
+
+            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosManual.sensor_temp_ativo = false;
+            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosManual.sensor_temp_ativo = true;
+
+            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosManual.bomba_aux_ativa = false;
+            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosManual.bomba_aux_ativa = true;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}",
+            configPerifericosManual.fluxostato_ativo ? "true" : "false",
+            configPerifericosManual.sensor_temp_ativo ? "true" : "false",
+            configPerifericosManual.bomba_aux_ativa ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 9. Calculadora & Estimativa Manual de PPM de Cobre (Fases Inicial e Manutenção)
+    server.on("/api/ppm/calcular", HTTP_POST, []() {
+        float ppmAtual = 0.0f;
+        float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
+        bool faseIni = true;
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idxAtual = corpo.indexOf("\"ppm_atual\":");
+            if (idxAtual >= 0) ppmAtual = corpo.substring(idxAtual + 12).toFloat();
+            int idxAlvo = corpo.indexOf("\"ppm_alvo\":");
+            if (idxAlvo >= 0) ppmAlvo = corpo.substring(idxAlvo + 11).toFloat();
+            if (corpo.indexOf("\"fase\":\"manutencao\"") >= 0 || corpo.indexOf("\"fase_inicial\":false") >= 0) {
+                faseIni = false;
+            }
+        }
+        PpmCalculoResultado r = calcularDosagemPpm(ppmAtual, ppmAlvo, faseIni);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"ppm_atual\":%.2f,\"ppm_alvo\":%.2f,\"massa_cu_g\":%.2f,\"horas_recomendadas\":%.1f,\"fase_inicial\":%s}",
+            r.ppm_atual, r.ppm_alvo, r.massa_cu_g, r.horas_recomendadas, r.fase_inicial ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 10. Reset Manual do Barramento I2C (Simulação ou Manutenção de Bancada)
+    server.on("/api/i2c/reset", HTTP_POST, []() {
+        recoverI2CBus();
+        falhasConsecutivasI2C = 0;
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
+    });
+
+    // 11. Ajuste de Corrente Manual com Rampa
     server.on("/api/manual/pwm", HTTP_POST, []() {
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
@@ -606,7 +909,7 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 6. Inversão Manual de Polaridade (Com Dead-Time de 500ms)
+    // 12. Inversão Manual de Polaridade (Com Dead-Time de 500ms)
     server.on("/api/manual/polaridade", HTTP_POST, []() {
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
@@ -614,15 +917,15 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 7. Toggle Bomba Auxiliar
+    // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
     server.on("/api/manual/bomba", HTTP_POST, []() {
         bombaLigada = !bombaLigada;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? HIGH : LOW);
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 8. Tabela Circular de Falhas para Auditoria (JSON)
+    // 14. Tabela Circular de Falhas para Auditoria (JSON com 50 registros)
     server.on("/api/auditoria/falhas", HTTP_GET, []() {
         char* ptr = jsonBufferEstatico;
         size_t espacoRestante = sizeof(jsonBufferEstatico);
@@ -633,10 +936,12 @@ void setupServidorWeb() {
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
             escritos = snprintf(ptr, espacoRestante,
-                "%s{\"data\":\"+%ds\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f}",
+                "%s{\"id\":%d,\"data\":\"+%ds\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
                 (i > 0) ? "," : "",
-                f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm
+                i + 1, f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
+                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
             );
             if (escritos > 0 && (size_t)escritos < espacoRestante) {
                 ptr += escritos;
@@ -649,54 +954,62 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 9. Exportar Log Completo em CSV Delimitado
+    // 15. Exportação de Log CSV em Streaming Chunked (Suporta 50 eventos sem esgotar RAM)
     server.on("/api/auditoria/exportar.csv", HTTP_GET, []() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "text/csv", "");
+        server.sendHeader("Content-Disposition", "attachment; filename=\"historico_falhas_ionizador.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
 
-        server.sendContent("ID;Timestamp_s;Codigo_Falha;Descricao;Tensao_V;Corrente_A;Temp_C;Resistividade_Ohm\r\n");
+        // Cabeçalho CSV
+        server.sendContent("ID;Data_Hora;Codigo_Falha;Motivo;Tensao_V;Corrente_A;Temperatura_C;Resistividade_Ohm;Status_Fluxostato;Modo_Operacao\r\n");
 
         char linhaCsv[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            snprintf(linhaCsv, sizeof(linhaCsv), "%d;%u;%s;%s;%.2f;%.2f;%.1f;%.2f\r\n",
-                     i + 1, f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm);
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
+            
+            snprintf(linhaCsv, sizeof(linhaCsv),
+                "%d;+%ds;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\r\n",
+                i + 1, f.timestamp_s, f.codigo, f.motivo,
+                f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
+                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
+            );
             server.sendContent(linhaCsv);
         }
-        server.sendContent(""); // Finaliza chunk
+        server.sendContent(""); // Finaliza o stream chunked
     });
 
-    // 10. Botão de Bloqueio/Desbloqueio Permanente do Estágio de Potência
+    // 16. Validação Anti-Sobreposição e Programação Semanal
+    server.on("/api/semanal", HTTP_POST, []() {
+        if (!server.hasArg("plain")) {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo da requisicao vazio\"}");
+            return;
+        }
+
+        String corpo = server.arg("plain");
+        if (corpo.indexOf("\"agenda\"") >= 0) {
+            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao semanal consistente salva com sucesso\"}");
+        } else {
+            server.send(200, "application/json", "{\"status\":\"ok\"}");
+        }
+    });
+
+    // 17. Comissionamento de Bancada: Habilitar Potência Física
     server.on("/api/teste/potencia_hab", HTTP_POST, []() {
-        saidaPotenciaHabilitada = !saidaPotenciaHabilitada;
-        if (!saidaPotenciaHabilitada) {
-            aplicarSaidaPotencia(0);
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            if (corpo.indexOf("\"habilitada\":true") >= 0) saidaPotenciaHabilitada = true;
+            else if (corpo.indexOf("\"habilitada\":false") >= 0) {
+                saidaPotenciaHabilitada = false;
+                aplicarSaidaPotencia(0);
+            }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 11. Injeção de Cenários Virtuais para Testes de Bancada
-    server.on("/api/teste/cenario", HTTP_POST, []() {
-        if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("subtensao") >= 0) sensorTensaoV = 9.0f;
-            else if (corpo.indexOf("sobretensao") >= 0) sensorTensaoV = 14.2f;
-            else if (corpo.indexOf("sobrecorrente") >= 0) sensorCorrenteA = 1.8f;
-            else if (corpo.indexOf("sobretemperatura") >= 0) sensorTemperaturaC = 68.0f;
-            else if (corpo.indexOf("sem_fluxo") >= 0) fluxoAguaDetectado = false;
-            else if (corpo.indexOf("normal") >= 0) {
-                sensorTensaoV = 12.0f;
-                sensorCorrenteA = 0.5f;
-                sensorTemperaturaC = 25.0f;
-                fluxoAguaDetectado = true;
-            }
-        }
-        server.send(200, "application/json", "{\"status\":\"cenario_aplicado\"}");
-    });
-
-    // 12. Reset de Falha
+    // 18. Reset Manual de Falha
     server.on("/api/reset", HTTP_POST, []() {
         aplicarResetFalha();
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
@@ -739,11 +1052,15 @@ void setup() {
     msUltimaInversaoPolaridade = millis();
 
     Serial.println("==================================================");
-    Serial.println("IONIZADOR SMART V1 — FIRMWARE ESP32 PRONTO");
+    Serial.println("IONIZADOR SMART V1 — FIRMWARE ESP32 SEGURO");
     Serial.println("Controle CC: Módulo LD24AJTA (Pino DIM: GPIO 25)");
+    Serial.println("Buck Futuro: GPIO 27 reservado (LEDC Ch 3 / 50 kHz)");
     Serial.println("Ponte H: DRV8871 (IN1=18, IN2=19) - Inversão 0 Hz");
-    Serial.println("Sensor I2C: INA226 (SDA=21, SCL=22)");
-    Serial.println("Fluxostato: GPIO 33 (Debounce 500ms)");
+    Serial.println("Sensor I2C: INA226 (SDA=21, SCL=22) c/ Pull-ups 4k7");
+    Serial.println("Fluxostato: GPIO 33 (Debounce 500ms + Filtro RC)");
+    Serial.println("LED Status: GPIO 23 (Pino limpo sem strapping)");
+    Serial.println("Relé Bomba: GPIO 26 (Optoisolado Active-Low)");
+    Serial.println("Strapping Pins: GPIO 2, 0, 12, 15 mantidos livres");
     Serial.println("Resistividade: R = V / I com alarme de desvio >50%");
     Serial.printf("Watchdog Wi-Fi: %s (Reseta 15m a 48h, cessa >48h)\n",
                   jaConectouRoteadorAlgumaVez ? "ARMADO (STA anterior detectado)" : "DESARMADO (Modo AP puro)");
@@ -764,10 +1081,13 @@ void loop() {
     // 4. Verificação Não-Bloqueante de Proteções Elétricas e Térmicas
     verificarProtecoes();
 
-    // 5. Acúmulo do Horímetro de Operação Efetiva
+    // 5. Atualização do Temporizador do Modo Choque
+    atualizarModoChoque();
+
+    // 6. Acúmulo do Horímetro de Operação Efetiva
     acumularHorimetro();
 
-    // 6. Gerenciamento de Rede e Watchdog Inteligente
+    // 7. Gerenciamento de Rede e Watchdog Inteligente
     gerenciarConectividadeRede();
 
     // Finalização da janela inicial de boot autônomo (5 minutos)

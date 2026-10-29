@@ -4,7 +4,8 @@
 
 | Função | Pino ESP32 | Tipo / Sinal | Conexão no Módulo / Hardware |
 | :--- | :--- | :--- | :--- |
-| **PWM Buck LD24AJTA** | **GPIO 25** | Saída LEDC Ch 2 (20 kHz) | Pino **VI / ADJ** do módulo LD24AJTA |
+| **PWM Buck LD24AJTA (Protótipo)** | **GPIO 25** | Saída LEDC Ch 2 (20 kHz) | Pino **VI / ADJ** do módulo LD24AJTA |
+| **PWM Buck Dedicado (Futuro/Final)** | **GPIO 27** | Saída LEDC Ch 3 (50 kHz) | Injeção via filtro RC no pino **FB** do Buck dedicado |
 | **Ponte H IN1** | **GPIO 18** | Saída Digital (0 Hz) | Pino **IN1** do módulo DRV8871 |
 | **Ponte H IN2** | **GPIO 19** | Saída Digital (0 Hz) | Pino **IN2** do módulo DRV8871 |
 | **I2C SDA (INA226)** | **GPIO 21** | I2C Dados (Pull-up 4k7) | Pino **SDA** do sensor INA226 |

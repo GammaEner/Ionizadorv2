@@ -1,6 +1,6 @@
 {
-  "summary":  "Plano de engenharia revisado com PWM no LD24AJTA para o protótipo (frequência, níveis lógicos 3.3V, ciclo de trabalho e linearidade), DRV8871 como comutador estático 0 Hz e adiamento da escolha do CI da fonte final para a fase pós-testes de bancada.",
-  "updatedAt":  "2026-10-29T10:28:31.122867947Z",
+  "summary":  "Plano de implementação detalhado para:\n1. I2C Heartbeat do INA226 com detecção de 5 falhas consecutivas, recuperação via 9 pulsos de clock em SCL/SDA e bloqueio seguro em E_I2C_FAILURE;\n2. Controle periférico independente (fluxostato, temperatura e bomba auxiliar) na aba Semanal e na aba Manual;\n3. Modo Choque com 100% de PWM e temporizador configurável em horas tanto na programação semanal quanto na operação manual;\n4. Botão de salvar dedicado para Volume da Piscina com retorno visual interativo de confirmação;\n5. Sistema de medição manual de PPM de cobre para Fase Inicial e Fase de Manutenção, calculando tempo de ionização necessário baseado no volume.",
+  "updatedAt":  "2026-10-29T12:13:39.560343292Z",
   "requestFeedback":  true,
   "userFacing":  true
 }

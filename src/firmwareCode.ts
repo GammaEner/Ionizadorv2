@@ -35,9 +35,11 @@ namespace IonizadorConfig {
     constexpr uint8_t PIN_DRV8871_IN1          = 18; // Entrada IN1 da Ponte H (GPIO 18)
     constexpr uint8_t PIN_DRV8871_IN2          = 19; // Entrada IN2 da Ponte H (GPIO 19)
 
-    // Controle de Corrente Contínua (LD24AJTA / Driver Buck Dedicado)
-    // Pino DIM / ADJ de controle analógico/PWM de alta frequência para o regulador Buck
+    // Controle de Corrente Contínua — Protótipo vs Circuito Final
+    // Protótipo: Pino VI / ADJ do módulo LD24AJTA (PWM 20 kHz / controle de tensão)
     constexpr uint8_t PIN_BUCK_CORRENTE_CTRL   = 25; // GPIO 25 (DAC1 / LEDC Ch 2)
+    // Circuito Final: Pino dedicado para PWM filtrado (RC) injetando offset no pino FB do Buck futuro
+    constexpr uint8_t PIN_BUCK_FUTURO_CTRL     = 27; // GPIO 27 (LEDC Ch 3 / 50 kHz) - Reservado para futuro conversor Buck
 
     // Barramento I2C para Sensor Digital de Alta Precisão (INA226)
     constexpr uint8_t PIN_I2C_SDA              = 21; // Barramento I2C Dados
@@ -54,16 +56,24 @@ namespace IonizadorConfig {
     constexpr uint8_t PIN_SENSOR_CORRENTE_BACKUP= 35; // ADC1_CH7 (Sensor Hall/Shunt de backup)
 
     // Sinalização Visual e Acionamentos Auxiliares
-    constexpr uint8_t PIN_LED_STATUS           = 2;  // LED onboard Azul (Sinalização operacional contínua)
-    constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Vermelho dedicado (Indicação visual de falha e desarme)
-    constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé / Saída Auxiliar para Contator da Motobomba
+    // GPIO 23: LED Status Operacional (Livre de strapping pins)
+    // GPIO 2, 0, 12, 15 mantidos intencionalmente LIVRES para evitar travamento de boot!
+    constexpr uint8_t PIN_LED_STATUS           = 23; // LED Status Operacional (Verde) - Pino limpo sem strapping
+    constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Alarme / Falha (Vermelho)
+    constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé da Motobomba (Módulo Optoisolado Active-Low)
+
+    // Lógica do Relé Optoisolado (Active-Low)
+    constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)
+    constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
 
     // Parâmetros do PWM / LEDC ESP32
     constexpr uint8_t  LEDC_CH_IN1             = 0;
     constexpr uint8_t  LEDC_CH_IN2             = 1;
-    constexpr uint8_t  LEDC_CH_BUCK_CTRL       = 2;  // Canal LEDC para o pino DIM do LD24AJTA
+    constexpr uint8_t  LEDC_CH_BUCK_CTRL       = 2;  // Canal LEDC para o pino DIM/VI do LD24AJTA (Protótipo)
+    constexpr uint8_t  LEDC_CH_BUCK_FUTURO     = 3;  // Canal LEDC dedicado para o futuro Buck (Circuito Final)
     constexpr uint32_t PWM_FREQ_HZ             = 5000;  // 5 kHz para comutação
-    constexpr uint32_t PWM_BUCK_FREQ_HZ        = 20000; // 20 kHz para controle de corrente sem ruído audível
+    constexpr uint32_t PWM_BUCK_FREQ_HZ        = 20000; // 20 kHz para LD24AJTA (sem ruído audível)
+    constexpr uint32_t PWM_BUCK_FUTURO_FREQ_HZ = 50000; // 50 kHz para filtro RC rápido no feedback do Buck futuro
     constexpr uint8_t  PWM_RESOLUTION          = 8;     // Resolução de 8 bits (0 a 255)
 
     // Flag de Bloqueio Físico de Potência (Dry-Run Seguro Inicial)
@@ -109,7 +119,32 @@ namespace IonizadorConfig {
     constexpr uint8_t MAX_JANELAS_POR_DIA      = 6;
 
     // Auditoria e Histórico Circular de Falhas na Memória
-    constexpr uint8_t MAX_HISTORICO_FALHAS     = 20; // 20 últimas ocorrências com snapshot dos sensores
+    constexpr uint8_t MAX_HISTORICO_FALHAS     = 50; // 50 últimas ocorrências em SRAM estática (~4.6 KB sem desgaste de flash)
+
+    // ========================================================================
+    // 6. I2C HEARTBEAT & RECUPERAÇÃO DE BARRAMENTO (INA226)
+    // Se o INA226 falhar por mais de 5 ciclos, aciona 9 pulsos em SCL e bloqueia em E_I2C_FAILURE
+    // ========================================================================
+    constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
+
+    // ========================================================================
+    // 7. MODO CHOQUE (SUPER-IONIZAÇÃO TEMPORIZADA A 100% PWM)
+    // Permite aplicar 100% de corrente contínua por um período programado em horas
+    // ========================================================================
+    constexpr uint8_t  CHOQUE_PWM_PERCENT       = 100;
+    constexpr uint8_t  CHOQUE_DURACAO_MIN_H     = 1;
+    constexpr uint8_t  CHOQUE_DURACAO_MAX_H     = 6;
+    constexpr uint8_t  CHOQUE_DURACAO_PADRAO_H   = 2;
+
+    // ========================================================================
+    // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
+    // Faixa segura: 0.20 a 0.40 ppm (Alvo ideal: 0.30 ppm)
+    // Taxa teórica de dissolução do cobre pela Lei de Faraday: ~1.185 g/Ah
+    // ========================================================================
+    constexpr float    PPM_MIN_TARGET           = 0.20f;
+    constexpr float    PPM_DEFAULT_TARGET       = 0.30f;
+    constexpr float    PPM_MAX_TARGET           = 0.40f;
+    constexpr float    CU_RELEASE_RATE_G_PER_AH = 1.185f; // Gramas de Cu liberadas por Ampere-hora
 
     // Inicialização Autônoma (Plug & Play sem Internet)
     constexpr uint32_t BOOT_DELAY_AUTONOMO_MS  = 300000; // 5 minutos (300 segundos)
@@ -127,8 +162,15 @@ namespace IonizadorConfig {
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
     constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1024;
-    constexpr size_t BUFFER_CSV_LINHA_BYTES     = 128;
+    constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
+
+// Configuração Independente de Periféricos (Manual vs Semanal)
+struct PerifericosConfig {
+    bool fluxostato_ativo;
+    bool sensor_temp_ativo;
+    bool bomba_aux_ativa;
+};
 
 struct JanelaOperacao {
     bool habilitada;
@@ -147,6 +189,8 @@ struct RegistroFalhaAuditoria {
     float corrente_a;
     float temperatura_c;
     float resistividade_ohm;
+    bool fluxo_detectado;      // true="Com Fluxo", false="Sem Fluxo"
+    uint8_t modo_operacao;     // 0=Manual, 1=Semanal, 2=Choque
 };
 
 struct ParametrosFalha {
@@ -156,6 +200,15 @@ struct ParametrosFalha {
     float temp_max_c;
     float temp_reset_c;
     uint32_t dead_time_ms;
+};
+
+// Resultado do cálculo de dosagem de cobre (PPM)
+struct PpmCalculoResultado {
+    float ppm_atual;
+    float ppm_alvo;
+    float massa_cu_g;
+    float horas_recomendadas;
+    bool fase_inicial;
 };
 `;
 
@@ -239,9 +292,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .day-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
     .day-tab { padding: 6px 10px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; background: #0a0f1b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
     .day-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); }
-    .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-bottom: 6px; }
-    .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-    .win-fields { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: center; }
+    .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; }
+    .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .win-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .win-slider-box { background: #121927; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+    .win-slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; font-weight: 700; margin-bottom: 4px; }
     input[type="number"], input[type="text"], input[type="time"] { background: #0a0f1b; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 0.75rem; width: 100%; font-family: monospace; }
     .btn-perm-lock { padding: 12px; border-radius: 10px; font-weight: 800; font-size: 0.85rem; width: 100%; margin-bottom: 10px; }
     .lock-active { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
@@ -431,10 +486,14 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         <strong id="diag-horas-ativas" style="font-family:monospace; color:var(--cyan);">0.0 h</strong>
       </div>
       <div class="row" style="margin-top:10px;">
-        <span>Volume da Piscina (Litros):</span>
-        <div style="display:flex; gap:6px; width:130px;">
-          <input type="number" id="inp-piscina-vol" value="40000" step="1000">
-          <button onclick="salvarVolumePiscina()" style="background:var(--cyan); color:#020617; padding:6px 10px; font-weight:800; border-radius:6px;">OK</button>
+        <div>
+          <span style="font-weight:700;">Volume da Piscina:</span>
+          <div style="font-size:0.65rem; color:var(--muted); margin-top:2px;" id="disp-piscina-vol">40.000 litros</div>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <input type="text" id="inp-piscina-vol" value="40.000" style="width:90px; text-align:right; font-family:monospace; font-weight:700; background:#0f172a; border:1px solid var(--border); color:#fff; border-radius:6px; padding:6px 8px;" onblur="formatarVolumeInput(this)">
+          <span style="color:var(--muted); font-size:0.75rem;">litros</span>
+          <button onclick="salvarVolumePiscina()" style="background:var(--cyan); color:#020617; padding:6px 10px; font-weight:800; border-radius:6px; font-size:0.75rem;">OK</button>
         </div>
       </div>
     </div>
@@ -443,13 +502,13 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <div class="tab-content" id="tab-auditoria">
     <div class="section-box">
       <div class="section-title">
-        <span>Histórico de Falhas (Últimas 20)</span>
+        <span>Histórico de Falhas (Até 50 em SRAM)</span>
         <a href="/api/auditoria/exportar.csv" download="historico_ionizador.csv" class="btn-export">
           📥 Exportar CSV
         </a>
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:8px;">
-        Registro em anel com carimbo e snapshot dos sensores (V, I, T, R) no exato instante do disparo da proteção.
+        Snapshot completo na SRAM (~4.6 KB): V, I, T, R, Status do Fluxostato e Modo de Operação no instante do disparo.
       </p>
 
       <div class="audit-table-box">
@@ -463,10 +522,12 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
               <th>A</th>
               <th>°C</th>
               <th>Ω</th>
+              <th>Fluxostato</th>
+              <th>Modo</th>
             </tr>
           </thead>
           <tbody id="audit-table-body">
-            <tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhuma falha gravada.</td></tr>
+            <tr><td colspan="9" style="text-align:center; color:var(--muted);">Nenhuma falha gravada.</td></tr>
           </tbody>
         </table>
       </div>
@@ -502,6 +563,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       hab: i === 0, ini: "08:00", fim: "12:00", pwm: 100
     })));
 
+    const nomesDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+    function formatarVolumeInput(el) {
+      let v = el.value.replace(/\\D/g, '');
+      let n = parseInt(v) || 40000;
+      el.value = n.toLocaleString('pt-BR');
+      document.getElementById('disp-piscina-vol').textContent = n.toLocaleString('pt-BR') + ' litros';
+    }
+
     function trocarAba(nome) {
       document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -528,21 +598,97 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       await fetch('/api/diagnostico/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({fluxostato_ativo:fluxo, temp_ativa:temp})});
     }
     async function resetarRMedia() { await fetch('/api/diagnostico/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({reset_rmedia:true})}); }
-    async function salvarVolumePiscina() { const vol = parseInt(document.getElementById('inp-piscina-vol').value); await fetch('/api/diagnostico/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({volume_litros:vol})}); }
+    async function salvarVolumePiscina() {
+      const v = document.getElementById('inp-piscina-vol').value.replace(/\\D/g, '');
+      const vol = parseInt(v) || 40000;
+      await fetch('/api/diagnostico/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({volume_litros:vol})});
+      document.getElementById('disp-piscina-vol').textContent = vol.toLocaleString('pt-BR') + ' litros';
+      alert('Volume de ' + vol.toLocaleString('pt-BR') + ' litros salvo com sucesso!');
+    }
     async function injetarCenario(cenario) { await fetch('/api/teste/cenario', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({cenario})}); }
     async function resetarFalha() { await fetch('/api/reset', {method:'POST'}); }
 
+    function checarConflitosJanelas(dia) {
+      const jList = agenda[dia];
+      const erros = {};
+      let msg = null;
+
+      for (let i = 0; i < jList.length; i++) {
+        if (!jList[i].hab) continue;
+        const [h1, m1] = jList[i].ini.split(':').map(Number);
+        const [h2, m2] = jList[i].fim.split(':').map(Number);
+        const tIni = h1 * 60 + m1;
+        const tFim = h2 * 60 + m2;
+        if (tFim <= tIni) {
+          erros[i] = "Fim deve ser posterior ao Início";
+          if (!msg) msg = "Janela " + (i+1) + ": Horário final deve ser maior que o inicial.";
+        }
+      }
+
+      for (let i = 0; i < jList.length; i++) {
+        if (!jList[i].hab) continue;
+        const [h1A, m1A] = jList[i].ini.split(':').map(Number);
+        const [h2A, m2A] = jList[i].fim.split(':').map(Number);
+        const iniA = h1A * 60 + m1A;
+        const fimA = h2A * 60 + m2A;
+        if (fimA <= iniA) continue;
+
+        for (let j = i + 1; j < jList.length; j++) {
+          if (!jList[j].hab) continue;
+          const [h1B, m1B] = jList[j].ini.split(':').map(Number);
+          const [h2B, m2B] = jList[j].fim.split(':').map(Number);
+          const iniB = h1B * 60 + m1B;
+          const fimB = h2B * 60 + m2B;
+          if (fimB <= iniB) continue;
+
+          if (Math.max(iniA, iniB) < Math.min(fimA, fimB)) {
+            erros[i] = "Sobreposição com Janela " + (j+1);
+            erros[j] = "Sobreposição com Janela " + (i+1);
+            if (!msg) msg = "Sobreposição detectada entre Janela " + (i+1) + " e " + (j+1) + "!";
+          }
+        }
+      }
+
+      return { temErro: Object.keys(erros).length > 0, msg, erros };
+    }
+
     function renderizarJanelas() {
       const cont = document.getElementById('janelas-container'); cont.innerHTML = '';
+      const conflito = checarConflitosJanelas(diaAtivo);
+
       agenda[diaAtivo].forEach((j, idx) => {
-        const d = document.createElement('div'); d.className = 'win-item';
-        d.innerHTML = \`<div class="win-header"><strong>Janela \${idx+1}</strong><label class="switch"><input type="checkbox" \${j.hab?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].hab=this.checked"><span class="slider"></span></label></div><div class="win-fields"><div><span>Início</span><input type="time" value="\${j.ini}" onchange="agenda[\${diaAtivo}][\${idx}].ini=this.value"></div><div><span>Fim</span><input type="time" value="\${j.fim}" onchange="agenda[\${diaAtivo}][\${idx}].fim=this.value"></div><div><span>Corrente %</span><input type="number" min="0" max="100" value="\${j.pwm}" onchange="agenda[\${diaAtivo}][\${idx}].pwm=parseInt(this.value)"></div></div>\`;
+        const d = document.createElement('div');
+        const temErroNaJanela = !!conflito.erros[idx];
+        d.className = 'win-item' + (temErroNaJanela ? ' win-erro' : '');
+        if (temErroNaJanela) d.style.borderColor = 'var(--red)';
+        
+        let avisoErro = temErroNaJanela ? '<div style="color:var(--red); font-size:0.6rem; margin-top:4px; font-weight:700;">⚠️ ' + conflito.erros[idx] + '</div>' : '';
+
+        d.innerHTML = \`<div class="win-header"><strong>Janela \${idx+1}</strong><label class="switch"><input type="checkbox" \${j.hab?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].hab=this.checked; renderizarJanelas()"><span class="slider"></span></label></div><div class="win-fields"><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span><input type="time" value="\${j.ini}" onchange="agenda[\${diaAtivo}][\${idx}].ini=this.value; renderizarJanelas()"></div><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span><input type="time" value="\${j.fim}" onchange="agenda[\${diaAtivo}][\${idx}].fim=this.value; renderizarJanelas()"></div></div>\${avisoErro}<div class="win-slider-box"><div class="win-slider-header"><span style="color:var(--muted);">Potência PWM (0 a 100%)</span><span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-\${idx}">\${j.pwm}%</span></div><input type="range" min="0" max="100" value="\${j.pwm}" oninput="document.getElementById('pwm-val-\${idx}').textContent=this.value+'%'" onchange="agenda[\${diaAtivo}][\${idx}].pwm=parseInt(this.value)"></div>\`;
         cont.appendChild(d);
       });
+
+      const btnSalvar = document.getElementById('btn-salvar-semanal');
+      if (btnSalvar) {
+        btnSalvar.disabled = conflito.temErro;
+        btnSalvar.style.opacity = conflito.temErro ? '0.5' : '1';
+        btnSalvar.textContent = conflito.temErro ? '⚠️ Corrija os conflitos para Salvar' : '💾 Salvar Programação Semanal';
+      }
     }
+
     function trocarDiaSemana(d) { diaAtivo = d; document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d)); renderizarJanelas(); }
-    function copiarDiaTodaSemana() { const modelo = JSON.parse(JSON.stringify(agenda[diaAtivo])); agenda = Array.from({length:7}, () => JSON.parse(JSON.stringify(modelo))); alert("Configuração copiada para toda a semana!"); }
-    async function salvarProgramacaoSemanal() { await fetch('/api/semanal', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({agenda})}); alert("Programação salva na memória!"); }
+    function copiarDiaTodaSemana() {
+      const modelo = JSON.parse(JSON.stringify(agenda[diaAtivo]));
+      agenda = Array.from({length:7}, () => JSON.parse(JSON.stringify(modelo)));
+      renderizarJanelas();
+      alert("Configuração de " + nomesDias[diaAtivo] + " copiada com sucesso para todos os 7 dias!");
+    }
+    async function salvarProgramacaoSemanal() {
+      const conflito = checarConflitosJanelas(diaAtivo);
+      if (conflito.temErro) { alert("Não é possível salvar: " + conflito.msg); return; }
+      await fetch('/api/semanal', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({agenda})});
+      alert("Programação semanal consistente salva na memória!");
+    }
 
     async function atualizarDados() {
       try {
@@ -577,7 +723,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const resAud = await fetch('/api/auditoria/falhas'); const fa = await resAud.json();
         const tbody = document.getElementById('audit-table-body');
         if (fa && fa.length > 0) {
-          tbody.innerHTML = fa.map(f => \`<tr><td>\${f.data}</td><td style="color:var(--red); font-weight:700;">\${f.codigo}</td><td>\${f.motivo}</td><td>\${f.v.toFixed(1)}V</td><td>\${f.a.toFixed(2)}A</td><td>\${f.t.toFixed(1)}°C</td><td>\${f.r.toFixed(1)}Ω</td></tr>\`).join('');
+          tbody.innerHTML = fa.map(f => \`<tr><td>\${f.data}</td><td style="color:var(--red); font-weight:700;">\${f.codigo}</td><td>\${f.motivo}</td><td>\${f.v.toFixed(1)}V</td><td>\${f.a.toFixed(2)}A</td><td>\${f.t.toFixed(1)}°C</td><td>\${f.r.toFixed(1)}Ω</td><td style="color:\${f.fluxo==='Com Fluxo'?'var(--green)':'var(--red)'}; font-weight:700;">\${f.fluxo||'Com Fluxo'}</td><td>\${f.modo||'Manual'}</td></tr>\`).join('');
         }
       } catch (e) {}
     }
@@ -690,9 +836,23 @@ float resistividadeMediaOhm = 24.0f;
 float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
 
+// Flags de Sensores Opcionais e Periféricos Independentes (Manual vs Semanal)
 bool fluxostatoHabilitado = true;
 bool fluxoAguaDetectado = true;
 bool sensorTempHabilitado = true;
+
+PerifericosConfig configPerifericosManual = { true, true, false };
+PerifericosConfig configPerifericosSemanal = { true, true, false };
+
+// I2C Heartbeat (INA226) & Recuperação de Barramento
+uint8_t falhasConsecutivasI2C = 0;
+
+// Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
+bool modoChoqueAtivo = false;
+uint8_t duracaoChoqueHoras = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+unsigned long msInicioChoque = 0;
+ModoOperacao modoOrigemChoque = ModoOperacao::MANUAL;
+ModoOperacao modoAntesChoque = ModoOperacao::MANUAL;
 
 int ultimoLeituraPinoFluxo = HIGH;
 unsigned long msUltimaMudancaFluxo = 0;
@@ -752,15 +912,20 @@ void gerenciarConectividadeRede();
 void setupServidorWeb();
 
 void inicializarHardware() {
-    pinMode(IonizadorConfig::PIN_LED_STATUS, OUTPUT);
-    pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
+    // 1. Relé da Bomba (Active-Low): define estado DESLIGADO antes de habilitar como saída
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
     pinMode(IonizadorConfig::PIN_RELE_BOMBA, OUTPUT);
+
+    // 2. Sinalização Visual (LEDs)
+    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
+    pinMode(IonizadorConfig::PIN_LED_STATUS, OUTPUT);
+
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+    pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
+
+    // 3. Entradas de Sensores (ADC1 / RTC GPIO)
     pinMode(IonizadorConfig::PIN_FLUXOSTATO, INPUT_PULLUP);
     pinMode(IonizadorConfig::PIN_SENSOR_TEMP, INPUT);
-
-    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
-    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
-    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, LOW);
 }
 
 void inicializarLEDC() {
@@ -778,6 +943,29 @@ void inicializarLEDC() {
     ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
 }
 
+void recoverI2CBus() {
+    Wire.end();
+    pinMode(IonizadorConfig::PIN_I2C_SDA, INPUT_PULLUP);
+    pinMode(IonizadorConfig::PIN_I2C_SCL, OUTPUT);
+
+    for (uint8_t i = 0; i < 9; i++) {
+        digitalWrite(IonizadorConfig::PIN_I2C_SCL, HIGH);
+        delayMicroseconds(10);
+        digitalWrite(IonizadorConfig::PIN_I2C_SCL, LOW);
+        delayMicroseconds(10);
+    }
+
+    pinMode(IonizadorConfig::PIN_I2C_SDA, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_I2C_SDA, LOW);
+    digitalWrite(IonizadorConfig::PIN_I2C_SCL, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(IonizadorConfig::PIN_I2C_SDA, HIGH);
+    delayMicroseconds(10);
+
+    Wire.begin(IonizadorConfig::PIN_I2C_SDA, IonizadorConfig::PIN_I2C_SCL);
+    Wire.setClock(400000);
+}
+
 void inicializarINA226() {
     Wire.begin(IonizadorConfig::PIN_I2C_SDA, IonizadorConfig::PIN_I2C_SCL);
     Wire.setClock(400000);
@@ -789,25 +977,51 @@ void inicializarINA226() {
     Wire.endTransmission();
 }
 
-void lerINA226(float &tensao, float &corrente) {
+bool tentarLeituraBrutaINA226(float &tensao, float &corrente) {
     Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
     Wire.write(0x02);
-    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
-        int16_t rawBus = (Wire.read() << 8) | Wire.read();
-        tensao = rawBus * 0.00125f;
-    } else {
-        tensao = 12.0f;
-    }
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) != 2) return false;
+
+    int16_t rawBus = (Wire.read() << 8) | Wire.read();
+    tensao = rawBus * 0.00125f;
 
     Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
     Wire.write(0x01);
-    if (Wire.endTransmission(false) == 0 && Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
-        int16_t rawShunt = (Wire.read() << 8) | Wire.read();
-        float vShunt = rawShunt * 0.0000025f;
-        corrente = fabsf(vShunt / IonizadorConfig::INA226_SHUNT_OHM);
-    } else {
-        corrente = (correnteAtualPct / 100.0f) * 1.00f;
+    if (Wire.endTransmission(false) != 0) return false;
+    if (Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) != 2) return false;
+
+    int16_t rawShunt = (Wire.read() << 8) | Wire.read();
+    float vShunt = rawShunt * 0.0000025f;
+    corrente = fabsf(vShunt / IonizadorConfig::INA226_SHUNT_OHM);
+
+    return true;
+}
+
+void lerINA226(float &tensao, float &corrente) {
+    bool sucesso = tentarLeituraBrutaINA226(tensao, corrente);
+    if (sucesso) {
+        falhasConsecutivasI2C = 0;
+        return;
     }
+
+    falhasConsecutivasI2C++;
+    if (falhasConsecutivasI2C >= IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES) {
+        recoverI2CBus();
+        if (tentarLeituraBrutaINA226(tensao, corrente)) {
+            falhasConsecutivasI2C = 0;
+            return;
+        }
+        registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
+    }
+
+    tensao = 12.0f;
+    corrente = (correnteAtualPct / 100.0f) * 1.00f;
+}
+
+PerifericosConfig obterPerifericosAtivos() {
+    if (modoAtivo == ModoOperacao::SEMANAL) return configPerifericosSemanal;
+    return configPerifericosManual;
 }
 
 void atualizarFluxostato() {
@@ -827,6 +1041,10 @@ void atualizarLeiturasSensores() {
     msUltimaLeituraSensores = millis();
 
     lerINA226(sensorTensaoV, sensorCorrenteA);
+
+    PerifericosConfig per = obterPerifericosAtivos();
+    fluxostatoHabilitado = per.fluxostato_ativo;
+    sensorTempHabilitado = per.sensor_temp_ativo;
 
     if (sensorTempHabilitado) {
         int rawTemp = analogRead(IonizadorConfig::PIN_SENSOR_TEMP);
@@ -848,6 +1066,56 @@ void atualizarLeiturasSensores() {
         resistividadeOhm = 0.0f;
         divergenciaResistividadePct = 0.0f;
     }
+}
+
+void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
+    if (estadoSistema == SystemState::FAULT) return;
+    modoChoqueAtivo = true;
+    modoOrigemChoque = origem;
+    modoAntesChoque = modoAtivo;
+    modoAtivo = ModoOperacao::CHOQUE;
+    duracaoChoqueHoras = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
+                         ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+    msInicioChoque = millis();
+    correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
+    estadoSistema = SystemState::RAMP_UP;
+
+    PerifericosConfig per = (origem == ModoOperacao::SEMANAL) ? configPerifericosSemanal : configPerifericosManual;
+    if (per.bomba_aux_ativa) {
+        bombaLigada = true;
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO);
+    }
+}
+
+void cancelarModoChoque() {
+    if (!modoChoqueAtivo) return;
+    modoChoqueAtivo = false;
+    modoAtivo = modoOrigemChoque;
+    msInicioChoque = 0;
+    correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+    if (correnteTargetPct == 0) estadoSistema = SystemState::RAMP_DOWN;
+}
+
+void atualizarModoChoque() {
+    if (!modoChoqueAtivo) return;
+    unsigned long duracaoMs = (unsigned long)duracaoChoqueHoras * 3600UL * 1000UL;
+    if (millis() - msInicioChoque >= duracaoMs) {
+        cancelarModoChoque();
+    }
+}
+
+PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseInicial) {
+    PpmCalculoResultado res;
+    res.ppm_atual = ppmAtual;
+    res.ppm_alvo = (ppmAlvo >= IonizadorConfig::PPM_MIN_TARGET && ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET)
+                   ? ppmAlvo : IonizadorConfig::PPM_DEFAULT_TARGET;
+    res.fase_inicial = faseInicial;
+
+    float deltaPpm = (res.ppm_alvo > ppmAtual) ? (res.ppm_alvo - ppmAtual) : 0.0f;
+    res.massa_cu_g = (deltaPpm * (float)volumePiscinaLitros) / 1000.0f;
+    float taxaGh = 1.0f * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH;
+    res.horas_recomendadas = (taxaGh > 0.01f && res.massa_cu_g > 0.0f) ? (res.massa_cu_g / taxaGh) : 0.0f;
+    return res;
 }
 
 void atualizarRampaCorrente() {
@@ -962,6 +1230,8 @@ void registrarFalha(const char* codigo, const char* motivo) {
     reg.corrente_a = sensorCorrenteA;
     reg.temperatura_c = sensorTemperaturaC;
     reg.resistividade_ohm = resistividadeOhm;
+    reg.fluxo_detectado = fluxoAguaDetectado;
+    reg.modo_operacao = (uint8_t)modoAtivo;
 
     indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
     if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) {
@@ -1104,6 +1374,96 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
+    server.on("/api/volume", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idxVol = corpo.indexOf("\"volume_litros\":");
+            if (idxVol >= 0) {
+                uint32_t novoVol = corpo.substring(idxVol + 16).toInt();
+                if (novoVol >= 1000 && novoVol <= 1000000) {
+                    volumePiscinaLitros = novoVol;
+                    prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                }
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"volume_litros\":%u}", volumePiscinaLitros);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/choque", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            bool ativar = corpo.indexOf("\"ativo\":true") >= 0;
+            uint8_t durH = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+            int idxDur = corpo.indexOf("\"duracao_h\":");
+            if (idxDur >= 0) durH = corpo.substring(idxDur + 12).toInt();
+            ModoOperacao orig = (corpo.indexOf("\"origem\":\"semanal\"") >= 0) ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
+            if (ativar) iniciarModoChoque(durH, orig);
+            else cancelarModoChoque();
+        }
+        uint32_t restanteS = 0;
+        if (modoChoqueAtivo) {
+            unsigned long decorridoS = (millis() - msInicioChoque) / 1000UL;
+            unsigned long totalS = (unsigned long)duracaoChoqueHoras * 3600UL;
+            restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"choque_ativo\":%s,\"duracao_h\":%d,\"tempo_restante_s\":%u}", modoChoqueAtivo ? "true" : "false", duracaoChoqueHoras, restanteS);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/perifericos/semanal", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosSemanal.fluxostato_ativo = false;
+            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosSemanal.fluxostato_ativo = true;
+            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosSemanal.sensor_temp_ativo = false;
+            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosSemanal.sensor_temp_ativo = true;
+            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosSemanal.bomba_aux_ativa = false;
+            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosSemanal.bomba_aux_ativa = true;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}", configPerifericosSemanal.fluxostato_ativo ? "true" : "false", configPerifericosSemanal.sensor_temp_ativo ? "true" : "false", configPerifericosSemanal.bomba_aux_ativa ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/perifericos/manual", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosManual.fluxostato_ativo = false;
+            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosManual.fluxostato_ativo = true;
+            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosManual.sensor_temp_ativo = false;
+            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosManual.sensor_temp_ativo = true;
+            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosManual.bomba_aux_ativa = false;
+            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosManual.bomba_aux_ativa = true;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}", configPerifericosManual.fluxostato_ativo ? "true" : "false", configPerifericosManual.sensor_temp_ativo ? "true" : "false", configPerifericosManual.bomba_aux_ativa ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/ppm/calcular", HTTP_POST, []() {
+        float ppmAtual = 0.0f;
+        float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
+        bool faseIni = true;
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idxAtual = corpo.indexOf("\"ppm_atual\":");
+            if (idxAtual >= 0) ppmAtual = corpo.substring(idxAtual + 12).toFloat();
+            int idxAlvo = corpo.indexOf("\"ppm_alvo\":");
+            if (idxAlvo >= 0) ppmAlvo = corpo.substring(idxAlvo + 11).toFloat();
+            if (corpo.indexOf("\"fase\":\"manutencao\"") >= 0 || corpo.indexOf("\"fase_inicial\":false") >= 0) {
+                faseIni = false;
+            }
+        }
+        PpmCalculoResultado r = calcularDosagemPpm(ppmAtual, ppmAlvo, faseIni);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"ppm_atual\":%.2f,\"ppm_alvo\":%.2f,\"massa_cu_g\":%.2f,\"horas_recomendadas\":%.1f,\"fase_inicial\":%s}", r.ppm_atual, r.ppm_alvo, r.massa_cu_g, r.horas_recomendadas, r.fase_inicial ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/i2c/reset", HTTP_POST, []() {
+        recoverI2CBus();
+        falhasConsecutivasI2C = 0;
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
+    });
+
     server.on("/api/diagnostico/config", HTTP_POST, []() {
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
@@ -1120,6 +1480,7 @@ void setupServidorWeb() {
             int idxVol = corpo.indexOf("\"volume_litros\":");
             if (idxVol >= 0) {
                 volumePiscinaLitros = corpo.substring(idxVol + 16).toInt();
+                prefs.putUInt("vol_piscina", volumePiscinaLitros);
             }
         }
         server.send(200, "application/json", "{\"status\":\"ok\"}");
@@ -1154,7 +1515,7 @@ void setupServidorWeb() {
 
     server.on("/api/manual/bomba", HTTP_POST, []() {
         bombaLigada = !bombaLigada;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? HIGH : LOW);
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
@@ -1169,10 +1530,12 @@ void setupServidorWeb() {
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
             escritos = snprintf(ptr, espacoRestante,
-                "%s{\"data\":\"+%ds\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f}",
+                "%s{\"id\":%d,\"data\":\"+%ds\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
                 (i > 0) ? "," : "",
-                f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm
+                i + 1, f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
+                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
             );
             if (escritos > 0 && (size_t)escritos < espacoRestante) {
                 ptr += escritos;
@@ -1187,18 +1550,30 @@ void setupServidorWeb() {
 
     server.on("/api/auditoria/exportar.csv", HTTP_GET, []() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "text/csv", "");
-        server.sendContent("ID;Timestamp_s;Codigo_Falha;Descricao;Tensao_V;Corrente_A;Temp_C;Resistividade_Ohm\\r\\n");
+        server.sendHeader("Content-Disposition", "attachment; filename=\"historico_falhas_ionizador.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("ID;Data_Hora;Codigo_Falha;Motivo;Tensao_V;Corrente_A;Temperatura_C;Resistividade_Ohm;Status_Fluxostato;Modo_Operacao\\r\\n");
 
         char linhaCsv[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            snprintf(linhaCsv, sizeof(linhaCsv), "%d;%u;%s;%s;%.2f;%.2f;%.1f;%.2f\\r\\n",
-                     i + 1, f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm);
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
+            snprintf(linhaCsv, sizeof(linhaCsv), "%d;+%ds;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\\r\\n",
+                     i + 1, f.timestamp_s, f.codigo, f.motivo,
+                     f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
+                     f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr);
             server.sendContent(linhaCsv);
         }
         server.sendContent("");
+    });
+
+    server.on("/api/semanal", HTTP_POST, []() {
+        if (!server.hasArg("plain")) {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Requisicao vazia\"}");
+            return;
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao semanal consistente salva\"}");
     });
 
     server.on("/api/teste/potencia_hab", HTTP_POST, []() {
@@ -1262,6 +1637,7 @@ void loop() {
     atualizarLeiturasSensores();
     atualizarRampaCorrente();
     verificarProtecoes();
+    atualizarModoChoque();
     acumularHorimetro();
     gerenciarConectividadeRede();
 

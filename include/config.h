@@ -3,7 +3,8 @@
 // ============================================================================
 // IONIZADOR SMART V1 — CONFIGURAÇÕES DE HARDWARE & PRODUÇÃO ESP32
 // Hardware: Módulo LD24AJTA (Protótipo) / Driver Buck (Final) + DRV8871 + INA226
-// Watchdog Inteligente: Ativa apenas se já conectou em STA, desativa em AP, cessa >48h
+// Topologia: Corrente Contínua Pura + Inversão Estática (0 Hz) na Ponte H
+// Imunidade a Ruídos: Pinagem blindada contra travamento no boot (Strapping Pins)
 // ============================================================================
 
 #include <Arduino.h>
@@ -12,40 +13,73 @@ namespace IonizadorConfig {
     // Comunicação Serial
     constexpr unsigned long SERIAL_BAUD = 115200;
 
-    // Pinagem de Potência e Inversor de Estado Sólido (DRV8871)
-    // Na topologia de Corrente Contínua, o DRV8871 comuta em 0 Hz (estático)
-    constexpr uint8_t PIN_DRV8871_IN1          = 18; // Entrada IN1 da Ponte H (GPIO 18)
-    constexpr uint8_t PIN_DRV8871_IN2          = 19; // Entrada IN2 da Ponte H (GPIO 19)
+    // ========================================================================
+    // 1. PINAGEM DE POTÊNCIA E INVERSOR DE ESTADO SÓLIDO (DRV8871)
+    // Proteção de Hardware Obrigatória: Pull-down externo de 10kΩ ao GND
+    // Garante que a ponte H permaneça em alta impedância (desligada) durante o boot/reset
+    // ========================================================================
+    constexpr uint8_t PIN_DRV8871_IN1          = 18; // Entrada IN1 da Ponte H (GPIO 18) - Pull-down 10k ao GND
+    constexpr uint8_t PIN_DRV8871_IN2          = 19; // Entrada IN2 da Ponte H (GPIO 19) - Pull-down 10k ao GND
 
-    // Controle de Corrente Contínua (LD24AJTA / Driver Buck Dedicado)
-    // Pino DIM / ADJ de controle analógico/PWM de alta frequência para o regulador Buck
+    // ========================================================================
+    // 2. CONTROLE DE CORRENTE CONTÍNUA — PROTÓTIPO VS CIRCUITO FINAL
+    // Proteção de Hardware Obrigatória: Pull-down externo de 10kΩ ao GND
+    // Garante 0% duty cycle / 0A de corrente durante a energização inicial do ESP32
+    // ========================================================================
+    // Protótipo: Pino VI / ADJ do módulo LD24AJTA (PWM 20 kHz sem ruído audível)
     constexpr uint8_t PIN_BUCK_CORRENTE_CTRL   = 25; // GPIO 25 (DAC1 / LEDC Ch 2)
+    // Circuito Final: Pino reservado para PWM filtrado (RC) injetando offset no FB do Buck futuro
+    constexpr uint8_t PIN_BUCK_FUTURO_CTRL     = 27; // GPIO 27 (LEDC Ch 3 / 50 kHz) - Reservado
 
-    // Barramento I2C para Sensor Digital de Alta Precisão (INA226)
+    // ========================================================================
+    // 3. BARRAMENTO I2C — SENSOR DIGITAL DE ALTA PRECISÃO (INA226)
+    // Proteção de Hardware Obrigatória: Resistores de Pull-up externos de 4.7kΩ ao +3.3V
+    // (Não confiar nos pull-ups fracos internos de ~45kΩ perto de circuitos comutados)
+    // ========================================================================
     constexpr uint8_t PIN_I2C_SDA              = 21; // Barramento I2C Dados
     constexpr uint8_t PIN_I2C_SCL              = 22; // Barramento I2C Clock
-    constexpr uint8_t INA226_I2C_ADDR          = 0x40; // Endereço I2C padrão do INA226
+    constexpr uint8_t INA226_I2C_ADDR          = 0x40;   // Endereço I2C padrão do INA226
     constexpr float   INA226_SHUNT_OHM         = 0.010f; // Resistor Shunt padrão 10 mΩ (0.010 Ω)
 
-    // Entradas e Sensores Opcionais Configuráveis via Web
-    constexpr uint8_t PIN_FLUXOSTATO           = 33; // Entrada Digital INPUT_PULLUP (Contato Seco do Fluxostato)
+    // ========================================================================
+    // 4. ENTRADAS E SENSORES (ADC1 / RTC GPIO — 100% SEGURO COM WI-FI)
+    // Proteção de Hardware:
+    // - Fluxostato: Pull-up 4.7kΩ ao +3.3V + Filtro RC passa-baixa (1kΩ em série + 100nF ao GND)
+    // - Sensor Temp: Divisor 10k NTC + Capacitor cerâmico 100nF anti-ripple
+    // ========================================================================
+    constexpr uint8_t PIN_FLUXOSTATO           = 33; // Entrada Digital INPUT_PULLUP (Contato Seco com filtro RC)
     constexpr uint8_t PIN_SENSOR_TEMP          = 32; // ADC1_CH4 (NTC 10k / LM35 / Sensor de Temperatura)
 
-    // Canais Analógicos Backup (Opcionais)
-    constexpr uint8_t PIN_SENSOR_TENSAO_BACKUP  = 34; // ADC1_CH6 (Divisor resistivo de backup)
-    constexpr uint8_t PIN_SENSOR_CORRENTE_BACKUP= 35; // ADC1_CH7 (Sensor Hall/Shunt de backup)
+    // Canais Analógicos Backup Opcionais (ADC1 dedicada)
+    constexpr uint8_t PIN_SENSOR_TENSAO_BACKUP   = 34; // ADC1_CH6 (Divisor resistivo de backup)
+    constexpr uint8_t PIN_SENSOR_CORRENTE_BACKUP = 35; // ADC1_CH7 (Sensor Hall/Shunt de backup)
 
-    // Sinalização Visual e Acionamentos Auxiliares
-    constexpr uint8_t PIN_LED_STATUS           = 2;  // LED onboard Azul (Sinalização operacional contínua)
-    constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Vermelho dedicado (Indicação visual de falha e desarme)
-    constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé / Saída Auxiliar para Contator da Motobomba
+    // ========================================================================
+    // 5. SINALIZAÇÃO VISUAL E ACIONAMENTO DE RELÉ AUXILIAR
+    // - GPIO 23: LED Status Operacional (Pino 100% livre de strapping pins)
+    // - GPIO 4:  LED Falha / Alarme (Saída digital segura)
+    // - GPIO 26: Relé Bomba (Active-Low) com Pull-up de 10kΩ ao +3.3V
+    // NOTA DE SEGURANÇA: GPIO 2, GPIO 0, GPIO 12 e GPIO 15 estão INTENCIONALMENTE
+    // DESCONECTADOS para evitar que o ESP32 trave em modo bootloader/UART download!
+    // ========================================================================
+    constexpr uint8_t PIN_LED_STATUS           = 23; // LED Status Operacional (Verde) - Pino limpo sem strapping
+    constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Alarme / Falha (Vermelho)
+    constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé da Motobomba (Módulo Optoisolado Active-Low)
 
-    // Parâmetros do PWM / LEDC ESP32
+    // Lógica do Relé Optoisolado (Active-Low)
+    constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)
+    constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
+
+    // ========================================================================
+    // PARÂMETROS DO PWM / LEDC ESP32
+    // ========================================================================
     constexpr uint8_t  LEDC_CH_IN1             = 0;
     constexpr uint8_t  LEDC_CH_IN2             = 1;
-    constexpr uint8_t  LEDC_CH_BUCK_CTRL       = 2;  // Canal LEDC para o pino DIM do LD24AJTA
+    constexpr uint8_t  LEDC_CH_BUCK_CTRL       = 2;  // Canal LEDC para pino DIM do LD24AJTA (Protótipo)
+    constexpr uint8_t  LEDC_CH_BUCK_FUTURO     = 3;  // Canal LEDC dedicado para o futuro Buck (Circuito Final)
     constexpr uint32_t PWM_FREQ_HZ             = 5000;  // 5 kHz para comutação
-    constexpr uint32_t PWM_BUCK_FREQ_HZ        = 20000; // 20 kHz para controle de corrente sem ruído audível
+    constexpr uint32_t PWM_BUCK_FREQ_HZ        = 20000; // 20 kHz para LD24AJTA (sem ruído audível)
+    constexpr uint32_t PWM_BUCK_FUTURO_FREQ_HZ = 50000; // 50 kHz para filtro RC rápido no FB do Buck futuro
     constexpr uint8_t  PWM_RESOLUTION          = 8;     // Resolução de 8 bits (0 a 255)
 
     // Flag de Bloqueio Físico de Potência (Dry-Run Seguro Inicial)
@@ -92,7 +126,32 @@ namespace IonizadorConfig {
     constexpr uint8_t MAX_JANELAS_POR_DIA      = 6;
 
     // Auditoria e Histórico Circular de Falhas na Memória
-    constexpr uint8_t MAX_HISTORICO_FALHAS     = 20; // 20 últimas ocorrências com snapshot dos sensores
+    constexpr uint8_t MAX_HISTORICO_FALHAS     = 50; // 50 últimas ocorrências em SRAM estática (~4.6 KB sem desgaste de flash)
+
+    // ========================================================================
+    // 6. I2C HEARTBEAT & RECUPERAÇÃO DE BARRAMENTO (INA226)
+    // Se o INA226 falhar por mais de 5 ciclos, aciona 9 pulsos em SCL e bloqueia em E_I2C_FAILURE
+    // ========================================================================
+    constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
+
+    // ========================================================================
+    // 7. MODO CHOQUE (SUPER-IONIZAÇÃO TEMPORIZADA A 100% PWM)
+    // Permite aplicar 100% de corrente contínua por um período programado em horas
+    // ========================================================================
+    constexpr uint8_t  CHOQUE_PWM_PERCENT       = 100;
+    constexpr uint8_t  CHOQUE_DURACAO_MIN_H     = 1;
+    constexpr uint8_t  CHOQUE_DURACAO_MAX_H     = 6;
+    constexpr uint8_t  CHOQUE_DURACAO_PADRAO_H   = 2;
+
+    // ========================================================================
+    // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
+    // Faixa segura: 0.20 a 0.40 ppm (Alvo ideal: 0.30 ppm)
+    // Taxa teórica de dissolução do cobre pela Lei de Faraday: ~1.185 g/Ah
+    // ========================================================================
+    constexpr float    PPM_MIN_TARGET           = 0.20f;
+    constexpr float    PPM_DEFAULT_TARGET       = 0.30f;
+    constexpr float    PPM_MAX_TARGET           = 0.40f;
+    constexpr float    CU_RELEASE_RATE_G_PER_AH = 1.185f; // Gramas de Cu liberadas por Ampere-hora
 
     // Inicialização Autônoma (Plug & Play sem Internet)
     constexpr uint32_t BOOT_DELAY_AUTONOMO_MS  = 300000; // 5 minutos (300 segundos)
@@ -114,8 +173,15 @@ namespace IonizadorConfig {
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
     constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1024;
-    constexpr size_t BUFFER_CSV_LINHA_BYTES     = 128;
+    constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
+
+// Configuração Independente de Periféricos (Manual vs Semanal)
+struct PerifericosConfig {
+    bool fluxostato_ativo;
+    bool sensor_temp_ativo;
+    bool bomba_aux_ativa;
+};
 
 // Estrutura de cada janela horária de operação com controle de corrente
 struct JanelaOperacao {
@@ -127,7 +193,7 @@ struct JanelaOperacao {
     uint8_t potencia_pwm; // 0% a 100% (referência para o LD24AJTA / Buck driver)
 };
 
-// Registro de Falha para Auditoria (20 últimas com snapshot completo)
+// Registro de Falha para Auditoria (50 últimas em SRAM com snapshot completo dos sensores e periféricos)
 struct RegistroFalhaAuditoria {
     uint32_t timestamp_s;
     char codigo[20];
@@ -136,6 +202,8 @@ struct RegistroFalhaAuditoria {
     float corrente_a;
     float temperatura_c;
     float resistividade_ohm;
+    bool fluxo_detectado;      // true="Com Fluxo", false="Sem Fluxo"
+    uint8_t modo_operacao;     // 0=Manual, 1=Semanal, 2=Choque
 };
 
 // Estrutura de calibração de falhas na NVS
@@ -146,4 +214,13 @@ struct ParametrosFalha {
     float temp_max_c;
     float temp_reset_c;
     uint32_t dead_time_ms;
+};
+
+// Resultado do cálculo de dosagem de cobre (PPM)
+struct PpmCalculoResultado {
+    float ppm_atual;
+    float ppm_alvo;
+    float massa_cu_g;
+    float horas_recomendadas;
+    bool fase_inicial;
 };

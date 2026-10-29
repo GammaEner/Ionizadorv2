@@ -24,7 +24,9 @@ import {
   Lock,
   Unlock,
   CheckSquare,
-  Square as SquareIcon
+  Square as SquareIcon,
+  Save,
+  Sparkles
 } from 'lucide-react';
 import { 
   CONFIG_H_CODE, 
@@ -46,6 +48,8 @@ interface RegistroFalhaUI {
   corrente: number;
   temp: number;
   resistividade: number;
+  fluxo: 'Com Fluxo' | 'Sem Fluxo';
+  modo: 'Manual' | 'Semanal' | 'Choque';
 }
 
 interface JanelaSemanal {
@@ -55,6 +59,61 @@ interface JanelaSemanal {
   pwm: number;
 }
 
+interface ConflitoJanela {
+  temErro: boolean;
+  mensagemGeral?: string;
+  errosPorJanela: { [idx: number]: string };
+}
+
+export const validarJanelasDia = (janelas: JanelaSemanal[]): ConflitoJanela => {
+  const erros: { [idx: number]: string } = {};
+  let msgGeral: string | undefined = undefined;
+
+  for (let i = 0; i < janelas.length; i++) {
+    if (!janelas[i].hab) continue;
+    const [hIni, mIni] = janelas[i].ini.split(':').map(Number);
+    const [hFim, mFim] = janelas[i].fim.split(':').map(Number);
+    const iniMin = hIni * 60 + mIni;
+    const fimMin = hFim * 60 + mFim;
+
+    if (fimMin <= iniMin) {
+      erros[i] = `Fim (${janelas[i].fim}) deve ser posterior ao início (${janelas[i].ini})`;
+      if (!msgGeral) msgGeral = `Janela ${i + 1}: Horário de término deve ser posterior ao início.`;
+    }
+  }
+
+  for (let i = 0; i < janelas.length; i++) {
+    if (!janelas[i].hab) continue;
+    const [hIniA, mIniA] = janelas[i].ini.split(':').map(Number);
+    const [hFimA, mFimA] = janelas[i].fim.split(':').map(Number);
+    const iniA = hIniA * 60 + mIniA;
+    const fimA = hFimA * 60 + mFimA;
+    if (fimA <= iniA) continue;
+
+    for (let j = i + 1; j < janelas.length; j++) {
+      if (!janelas[j].hab) continue;
+      const [hIniB, mIniB] = janelas[j].ini.split(':').map(Number);
+      const [hFimB, mFimB] = janelas[j].fim.split(':').map(Number);
+      const iniB = hIniB * 60 + mIniB;
+      const fimB = hFimB * 60 + mFimB;
+      if (fimB <= iniB) continue;
+
+      // Sobreposição temporal estrita: max(iniA, iniB) < min(fimA, fimB)
+      if (Math.max(iniA, iniB) < Math.min(fimA, fimB)) {
+        erros[i] = `Sobreposição com Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})`;
+        erros[j] = `Sobreposição com Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim})`;
+        if (!msgGeral) msgGeral = `Sobreposição detectada entre Janela ${i + 1} e Janela ${j + 1}! Ajuste os horários para evitar conflito.`;
+      }
+    }
+  }
+
+  return {
+    temErro: Object.keys(erros).length > 0,
+    mensagemGeral: msgGeral,
+    errosPorJanela: erros
+  };
+};
+
 const NOMES_DIAS = ['DOMINGO', 'SEGUNDA', 'TERÇA', 'QUARTA', 'QUINTA', 'SEXTA', 'SÁBADO'];
 const SIGLAS_DIAS = ['DOM', 'SEG', 'TER', 'QUA', 'QUI', 'SEX', 'SAB'];
 
@@ -62,7 +121,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<Tab>('simulador');
   const [selectedFile, setSelectedFile] = useState<FileKey>('main.cpp');
   const [copied, setCopied] = useState(false);
-  const [previewTab, setPreviewTab] = useState<PreviewTab>('manual');
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('semanal');
 
   // Estados do Sistema e Hardware ESP32
   const [simEstado, setSimEstado] = useState<'BOOT_WAIT' | 'OFF' | 'RUNNING' | 'RAMP_UP' | 'RAMP_DOWN' | 'FAULT'>('OFF');
@@ -93,6 +152,29 @@ export default function App() {
   const [bombaHab, setBombaHab] = useState(true);
   const [bombaLigada, setBombaLigada] = useState(false);
 
+  // Periféricos Independentes para a Programação Semanal
+  const [semanalFluxostatoHab, setSemanalFluxostatoHab] = useState(true);
+  const [semanalSensorTempHab, setSemanalSensorTempHab] = useState(true);
+  const [semanalBombaHab, setSemanalBombaHab] = useState(false);
+
+  // Modo Choque (Super-Ionização a 100% PWM com Duração Programada em Horas)
+  const [modoChoqueAtivo, setModoChoqueAtivo] = useState(false);
+  const [duracaoChoqueHoras, setDuracaoChoqueHoras] = useState(2);
+  const [tempoRestanteChoqueS, setTempoRestanteChoqueS] = useState(0);
+
+  // Salvar Volume com Feedback Visual e Tátil
+  const [salvandoVolume, setSalvandoVolume] = useState(false);
+  const [volumeSalvoFeedback, setVolumeSalvoFeedback] = useState(false);
+
+  // Medição e Calculadora Manual de PPM de Cobre (Fases Inicial e Manutenção)
+  const [ppmFase, setPpmFase] = useState<'inicial' | 'manutencao'>('inicial');
+  const [ppmMedido, setPpmMedido] = useState(0.05);
+  const [ppmAlvo, setPpmAlvo] = useState(0.30);
+
+  // I2C Heartbeat (INA226) & Recuperação de Barramento
+  const [i2cHeartbeatFalhas, setI2cHeartbeatFalhas] = useState(0);
+  const [i2cRecuperando, setI2cRecuperando] = useState(false);
+
   // Trava de Segurança da Potência Física (Dry-Run permanente)
   const [saidaPotenciaHabilitada, setSaidaPotenciaHabilitada] = useState(false);
 
@@ -100,11 +182,11 @@ export default function App() {
   const [falhaCodigo, setFalhaCodigo] = useState<string | null>(null);
   const [falhaMsg, setFalhaMsg] = useState<string | null>(null);
 
-  // Histórico de 20 Falhas com Snapshot
+  // Histórico de Falhas em SRAM Estática (Até 50 Registros com Snapshot Completo)
   const [historicoFalhas, setHistoricoFalhas] = useState<RegistroFalhaUI[]>([
-    { id: 1, hora: '10:14:02', codigo: 'E_OVERCURRENT', motivo: 'Sobrecorrente DRV8871 (>2.5A)', tensao: 12.1, corrente: 2.75, temp: 28.4, resistividade: 4.4 },
-    { id: 2, hora: '09:42:15', codigo: 'E_UNDERVOLTAGE', motivo: 'Subtensão de barramento (<10.5V)', tensao: 9.8, corrente: 0.40, temp: 26.1, resistividade: 24.5 },
-    { id: 3, hora: '08:11:50', codigo: 'E_OVERTEMP', motivo: 'Sobretemperatura controlador (>60°C)', tensao: 12.0, corrente: 1.10, temp: 64.2, resistividade: 10.9 }
+    { id: 1, hora: '10:14:02', codigo: 'E_OVERCURRENT', motivo: 'Sobrecorrente DRV8871 (>2.5A)', tensao: 12.1, corrente: 2.75, temp: 28.4, resistividade: 4.4, fluxo: 'Com Fluxo', modo: 'Manual' },
+    { id: 2, hora: '09:42:15', codigo: 'E_UNDERVOLTAGE', motivo: 'Subtensão de barramento (<10.5V)', tensao: 9.8, corrente: 0.40, temp: 26.1, resistividade: 24.5, fluxo: 'Com Fluxo', modo: 'Semanal' },
+    { id: 3, hora: '08:11:50', codigo: 'E_OVERTEMP', motivo: 'Sobretemperatura controlador (>60°C)', tensao: 12.0, corrente: 1.10, temp: 64.2, resistividade: 10.9, fluxo: 'Sem Fluxo', modo: 'Manual' }
   ]);
 
   // Programação Semanal: 7 Dias x 6 Janelas
@@ -290,6 +372,10 @@ export default function App() {
     setFalhaMsg(msg);
     setSimPwmTarget(0);
     setSimPwmAtual(0);
+    if (modoChoqueAtivo) {
+      setModoChoqueAtivo(false);
+      setTempoRestanteChoqueS(0);
+    }
 
     const novoReg: RegistroFalhaUI = {
       id: historicoFalhas.length + 1,
@@ -299,16 +385,110 @@ export default function App() {
       tensao: simTensao,
       corrente: simCorrente,
       temp: sensorTempHab ? simTemp : 25.0,
-      resistividade: resistividadeInst
+      resistividade: resistividadeInst,
+      fluxo: fluxoAguaDetectado ? 'Com Fluxo' : 'Sem Fluxo',
+      modo: modoChoqueAtivo ? 'Choque' : (previewTab === 'semanal' ? 'Semanal' : 'Manual')
     };
-    setHistoricoFalhas(prev => [novoReg, ...prev.slice(0, 19)]);
-    adicionarLog(`[FALHA] ${cod}: ${msg}`);
+    // Armazena até 50 eventos em SRAM estática sem estourar Heap
+    setHistoricoFalhas(prev => [novoReg, ...prev.slice(0, 49)]);
+    adicionarLog(`[FALHA] ${cod}: ${msg} | Fluxostato: ${novoReg.fluxo} | Modo: ${novoReg.modo}`);
   };
 
+  // Temporizador Regressivo do Modo Choque
+  useEffect(() => {
+    if (!modoChoqueAtivo) return;
+    const interval = setInterval(() => {
+      setTempoRestanteChoqueS(prev => {
+        if (prev <= 1) {
+          setModoChoqueAtivo(false);
+          setSimPwmTarget(0);
+          setSimEstado('RAMP_DOWN');
+          adicionarLog('[CHOQUE] Temporizador do Modo Choque expirado! Super-ionização desativada automaticamente.');
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [modoChoqueAtivo]);
+
+  const iniciarChoque = (horas: number, origem: string) => {
+    if (simEstado === 'FAULT') {
+      adicionarLog('[CHOQUE RECUSADO] Falha ativa no sistema! Execute o reset primeiro.');
+      return;
+    }
+    setModoChoqueAtivo(true);
+    setDuracaoChoqueHoras(horas);
+    setTempoRestanteChoqueS(horas * 3600);
+    setSimPwmTarget(100);
+    setSimEstado('RAMP_UP');
+    if (origem === 'semanal' && semanalBombaHab) setBombaLigada(true);
+    else if (origem === 'manual' && bombaHab) setBombaLigada(true);
+    adicionarLog(`[CHOQUE] Modo Choque ativado por ${horas}h a 100% de PWM. Origem: ${origem}.`);
+  };
+
+  const cancelarChoque = () => {
+    setModoChoqueAtivo(false);
+    setTempoRestanteChoqueS(0);
+    setSimPwmTarget(0);
+    setSimEstado('RAMP_DOWN');
+    adicionarLog('[CHOQUE] Modo Choque finalizado pelo usuário.');
+  };
+
+  const handleSalvarVolume = () => {
+    setSalvandoVolume(true);
+    adicionarLog(`[NVS] Gravando volume de ${piscinaVolumeLitros.toLocaleString('pt-BR')} litros na memória flash...`);
+    setTimeout(() => {
+      setSalvandoVolume(false);
+      setVolumeSalvoFeedback(true);
+      adicionarLog(`[NVS] Volume de ${piscinaVolumeLitros.toLocaleString('pt-BR')} litros salvo com sucesso!`);
+      setTimeout(() => {
+        setVolumeSalvoFeedback(false);
+      }, 2500);
+    }, 500);
+  };
+
+  const simularFalhasI2C = () => {
+    adicionarLog('[I2C HEARTBEAT] Simulando leituras consecutivas sem resposta do INA226...');
+    setI2cHeartbeatFalhas(5);
+    setTimeout(() => {
+      setI2cRecuperando(true);
+      adicionarLog('[I2C HEARTBEAT] 5 falhas atingidas! Disparando recuperação com 9 pulsos em SCL...');
+      setTimeout(() => {
+        setI2cRecuperando(false);
+        dispararFalha('E_I2C_FAILURE', 'Falha de comunicacao I2C persistente no INA226');
+        adicionarLog('[I2C HEARTBEAT] Barramento travado. Bloqueio de segurança em E_I2C_FAILURE.');
+      }, 1000);
+    }, 600);
+  };
+
+  const restaurarBarramentoI2C = () => {
+    setI2cRecuperando(true);
+    adicionarLog('[I2C] Executando rotina recoverI2CBus() com 9 pulsos em SCL...');
+    setTimeout(() => {
+      setI2cRecuperando(false);
+      setI2cHeartbeatFalhas(0);
+      adicionarLog('[I2C] Barramento I2C restaurado e comunicação restabelecida.');
+    }, 600);
+  };
+
+  const formatarTempoRestante = (seg: number) => {
+    const h = Math.floor(seg / 3600);
+    const m = Math.floor((seg % 3600) / 60);
+    const s = seg % 60;
+    return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  // Cálculo de Cobre (PPM)
+  const deltaPpm = Math.max(0, ppmAlvo - ppmMedido);
+  const massaCuNecessariaG = (deltaPpm * piscinaVolumeLitros) / 1000; // 1 ppm = 1 mg/L = 1 g / 1000 L
+  const taxaLiberacaoGh = 1.0 * 1.185; // ~1.185 g/h a 1.0A nominal
+  const horasIonizacaoPpm = taxaLiberacaoGh > 0.01 ? (massaCuNecessariaG / taxaLiberacaoGh) : 0;
+
   const exportarCSV = () => {
-    let csv = 'ID;Hora;Codigo;Motivo;Tensao_V;Corrente_A;Temp_C;Resistividade_Ohm\r\n';
+    let csv = 'ID;Hora;Codigo;Motivo;Tensao_V;Corrente_A;Temp_C;Resistividade_Ohm;Status_Fluxostato;Modo_Operacao\r\n';
     historicoFalhas.forEach(f => {
-      csv += `${f.id};${f.hora};${f.codigo};${f.motivo};${f.tensao.toFixed(2)};${f.corrente.toFixed(2)};${f.temp.toFixed(1)};${f.resistividade.toFixed(1)}\r\n`;
+      csv += `${f.id};${f.hora};${f.codigo};${f.motivo};${f.tensao.toFixed(2)};${f.corrente.toFixed(2)};${f.temp.toFixed(1)};${f.resistividade.toFixed(1)};${f.fluxo};${f.modo}\r\n`;
     });
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const link = document.createElement('a');
@@ -317,7 +497,7 @@ export default function App() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    adicionarLog('[AUDITORIA] Arquivo CSV gerado e baixado com sucesso!');
+    adicionarLog(`[AUDITORIA] Arquivo CSV exportado com sucesso (${historicoFalhas.length} eventos, incluindo Fluxostato e Modo de Operação).`);
   };
 
   const copiarCodigo = (cod: string) => {
@@ -775,48 +955,172 @@ export default function App() {
               )}
 
               {/* Sub-tela Semanal */}
-              {previewTab === 'semanal' && (
-                <div className="space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-200">Programação Semanal Exclusiva (6 Janelas/Dia)</span>
-                    <button 
-                      onClick={() => alert('Configurações replicadas para toda a semana!')}
-                      className="bg-slate-800 hover:bg-slate-700 text-cyan-300 px-3 py-1 rounded-lg text-xs font-bold"
-                    >
-                      Copiar para toda semana
-                    </button>
-                  </div>
-                  <div className="flex gap-1 overflow-x-auto pb-1">
-                    {SIGLAS_DIAS.map((sigla, idx) => (
-                      <button
-                        key={sigla}
-                        onClick={() => setDiaSemanalAtivo(idx)}
-                        className={`px-3 py-1.5 rounded-lg font-bold font-mono ${
-                          diaSemanalAtivo === idx ? 'bg-cyan-500 text-slate-950' : 'bg-slate-950 text-slate-400 border border-slate-800'
-                        }`}
-                      >
-                        {sigla}
-                      </button>
-                    ))}
-                  </div>
+              {previewTab === 'semanal' && (() => {
+                const conflitoDia = validarJanelasDia(agendaSemanal[diaSemanalAtivo]);
+                const totalConflitosSemana = agendaSemanal.reduce((acc, dia, idx) => acc + (validarJanelasDia(dia).temErro ? 1 : 0), 0);
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                    {agendaSemanal[diaSemanalAtivo].map((j, idx) => (
-                      <div key={idx} className="bg-slate-950 p-2.5 rounded-lg border border-slate-800 space-y-1.5">
-                        <div className="flex justify-between items-center">
-                          <span className="font-bold text-slate-300">Janela {idx + 1}</span>
-                          <input type="checkbox" checked={j.hab} onChange={() => {}} className="accent-cyan-400" />
-                        </div>
-                        <div className="grid grid-cols-3 gap-1 text-[11px]">
-                          <div><span className="text-slate-500 block">Início</span><input type="time" value={j.ini} readOnly className="bg-slate-900 border border-slate-800 rounded px-1 py-0.5 w-full text-slate-200" /></div>
-                          <div><span className="text-slate-500 block">Fim</span><input type="time" value={j.fim} readOnly className="bg-slate-900 border border-slate-800 rounded px-1 py-0.5 w-full text-slate-200" /></div>
-                          <div><span className="text-slate-500 block">PWM</span><input type="number" value={j.pwm} readOnly className="bg-slate-900 border border-slate-800 rounded px-1 py-0.5 w-full text-slate-200" /></div>
+                return (
+                  <div className="space-y-3 text-xs">
+                    <div className="flex flex-wrap justify-between items-center gap-2">
+                      <div>
+                        <span className="font-bold text-slate-200 block text-sm">Programação Semanal Exclusiva (6 Janelas/Dia)</span>
+                        <span className="text-slate-400 text-[11px]">Controle de potência PWM por slider independente (0 a 100%)</span>
+                      </div>
+                      <button 
+                        onClick={() => {
+                          const modelo = agendaSemanal[diaSemanalAtivo];
+                          const novaAgenda = Array.from({ length: 7 }, () => modelo.map(j => ({ ...j })));
+                          setAgendaSemanal(novaAgenda);
+                          adicionarLog(`[SEMANAL] Configuração de ${NOMES_DIAS[diaSemanalAtivo]} clonada com sucesso para toda a semana!`);
+                        }}
+                        className="bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800/80 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                        title="Replicar a configuração do dia selecionado para todos os 7 dias"
+                      >
+                        <Copy className="w-3.5 h-3.5" /> Copiar para toda semana
+                      </button>
+                    </div>
+
+                    {/* Banner de Validação Anti-Sobreposição e Inversão de Horários */}
+                    {conflitoDia.temErro && (
+                      <div className="p-3 bg-red-950/80 border border-red-700/80 rounded-xl text-red-200 flex items-start gap-2 animate-pulse">
+                        <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                        <div>
+                          <strong className="block text-red-300 font-bold">Inconsistência de Janelas em {NOMES_DIAS[diaSemanalAtivo]}:</strong>
+                          <span className="text-[11px] leading-relaxed">{conflitoDia.mensagemGeral}</span>
                         </div>
                       </div>
-                    ))}
+                    )}
+
+                    <div className="flex gap-1 overflow-x-auto pb-1">
+                      {SIGLAS_DIAS.map((sigla, idx) => {
+                        const erroNoDia = validarJanelasDia(agendaSemanal[idx]).temErro;
+                        return (
+                          <button
+                            key={sigla}
+                            onClick={() => setDiaSemanalAtivo(idx)}
+                            className={`px-3 py-1.5 rounded-lg font-bold font-mono transition relative ${
+                              diaSemanalAtivo === idx 
+                                ? (erroNoDia ? 'bg-red-600 text-white shadow-lg' : 'bg-cyan-500 text-slate-950 shadow-lg') 
+                                : (erroNoDia ? 'bg-red-950/60 text-red-300 border border-red-800' : 'bg-slate-950 text-slate-400 border border-slate-800 hover:border-slate-700')
+                            }`}
+                          >
+                            {sigla}
+                            {erroNoDia && <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-red-400 animate-ping" />}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                      {agendaSemanal[diaSemanalAtivo].map((j, idx) => {
+                        const erroEspecifico = conflitoDia.errosPorJanela[idx];
+                        return (
+                          <div 
+                            key={idx} 
+                            className={`p-3 rounded-lg border transition space-y-2 ${
+                              erroEspecifico 
+                                ? 'bg-red-950/30 border-red-500/80 shadow-md shadow-red-950/40' 
+                                : (j.hab ? 'bg-slate-950 border-slate-700/80' : 'bg-slate-950/50 border-slate-800/60 opacity-75')
+                            }`}
+                          >
+                            <div className="flex justify-between items-center">
+                              <span className={`font-bold ${erroEspecifico ? 'text-red-300' : 'text-slate-200'}`}>Janela {idx + 1}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-400">{j.hab ? 'Ativa' : 'Desativada'}</span>
+                                <input 
+                                  type="checkbox" 
+                                  checked={j.hab} 
+                                  onChange={(e) => {
+                                    const nova = [...agendaSemanal];
+                                    nova[diaSemanalAtivo][idx].hab = e.target.checked;
+                                    setAgendaSemanal(nova);
+                                  }} 
+                                  className="accent-cyan-400 w-4 h-4 rounded cursor-pointer" 
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 text-[11px]">
+                              <div>
+                                <span className="text-slate-400 block mb-0.5">Início</span>
+                                <input 
+                                  type="time" 
+                                  value={j.ini} 
+                                  disabled={!j.hab}
+                                  onChange={(e) => {
+                                    const nova = [...agendaSemanal];
+                                    nova[diaSemanalAtivo][idx].ini = e.target.value;
+                                    setAgendaSemanal(nova);
+                                  }} 
+                                  className="bg-slate-900 border border-slate-800 rounded px-2 py-1 w-full text-slate-200 font-mono disabled:opacity-50" 
+                                />
+                              </div>
+                              <div>
+                                <span className="text-slate-400 block mb-0.5">Fim</span>
+                                <input 
+                                  type="time" 
+                                  value={j.fim} 
+                                  disabled={!j.hab}
+                                  onChange={(e) => {
+                                    const nova = [...agendaSemanal];
+                                    nova[diaSemanalAtivo][idx].fim = e.target.value;
+                                    setAgendaSemanal(nova);
+                                  }} 
+                                  className="bg-slate-900 border border-slate-800 rounded px-2 py-1 w-full text-slate-200 font-mono disabled:opacity-50" 
+                                />
+                              </div>
+                            </div>
+
+                            {/* Alerta de erro da janela */}
+                            {erroEspecifico && (
+                              <div className="text-[10px] font-semibold text-red-400 bg-red-950/60 p-1.5 rounded border border-red-800/60 leading-tight">
+                                ⚠️ {erroEspecifico}
+                              </div>
+                            )}
+
+                            <div className="bg-slate-900 border border-slate-800 rounded-md p-2 space-y-1">
+                              <div className="flex justify-between items-center text-[11px]">
+                                <span className="text-slate-400">Potência PWM (0 a 100%):</span>
+                                <span className="text-cyan-400 font-mono font-bold text-xs">{j.pwm}%</span>
+                              </div>
+                              <input 
+                                type="range" 
+                                min="0" 
+                                max="100" 
+                                value={j.pwm} 
+                                disabled={!j.hab}
+                                onChange={(e) => {
+                                  const nova = [...agendaSemanal];
+                                  nova[diaSemanalAtivo][idx].pwm = parseInt(e.target.value);
+                                  setAgendaSemanal(nova);
+                                }} 
+                                className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-400 disabled:opacity-50" 
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="pt-2">
+                      <button
+                        disabled={conflitoDia.temErro}
+                        onClick={() => {
+                          if (conflitoDia.temErro) return;
+                          adicionarLog(`[SEMANAL] Programação semanal consistente salva com sucesso no ESP32!`);
+                        }}
+                        className={`w-full py-2.5 rounded-xl font-bold text-xs transition shadow-sm ${
+                          conflitoDia.temErro 
+                            ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700' 
+                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                        }`}
+                      >
+                        {conflitoDia.temErro ? '⚠️ Conflito de Horários Detectado (Corrija as Janelas para Salvar)' : '💾 Salvar Programação Semanal na Memória'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
 
               {/* Sub-tela Diagnóstico */}
               {previewTab === 'diagnostico' && (
@@ -845,19 +1149,28 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex justify-between items-center">
+                  <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-3">
                     <div>
-                      <span className="font-bold text-slate-200 block">Volume da Piscina</span>
-                      <span className="text-slate-400 text-[11px]">Capacidade volumétrica para dosagem</span>
+                      <span className="font-bold text-slate-200 block text-sm">Volume da Piscina</span>
+                      <span className="text-slate-400 text-[11px]">Capacidade volumétrica para dosagem proporcional</span>
+                      <div className="mt-1 font-mono font-bold text-cyan-400 text-sm">
+                        {piscinaVolumeLitros.toLocaleString('pt-BR')} litros
+                      </div>
                     </div>
                     <div className="flex gap-2 items-center">
-                      <input 
-                        type="number" 
-                        value={piscinaVolumeLitros} 
-                        onChange={(e) => setPiscinaVolumeLitros(parseInt(e.target.value) || 40000)}
-                        className="bg-slate-900 border border-slate-800 rounded px-2 py-1 text-slate-200 font-mono w-24 text-right"
-                      />
-                      <span className="text-slate-400">L</span>
+                      <div className="relative">
+                        <input 
+                          type="text" 
+                          value={piscinaVolumeLitros.toLocaleString('pt-BR')} 
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/\D/g, '');
+                            const num = parseInt(raw) || 0;
+                            setPiscinaVolumeLitros(num);
+                          }}
+                          className="bg-slate-900 border border-slate-800 rounded px-3 py-1.5 text-slate-200 font-mono w-36 text-right focus:border-cyan-500 focus:outline-none"
+                        />
+                      </div>
+                      <span className="text-slate-400 font-bold">litros</span>
                     </div>
                   </div>
                 </div>
@@ -866,13 +1179,16 @@ export default function App() {
               {/* Sub-tela Auditoria */}
               {previewTab === 'auditoria' && (
                 <div className="space-y-3 text-xs">
-                  <div className="flex justify-between items-center">
-                    <span className="font-bold text-slate-200">Histórico de Falhas Gravadas (Últimas 20 Ocorrências)</span>
+                  <div className="flex flex-wrap justify-between items-center gap-2">
+                    <div>
+                      <span className="font-bold text-slate-200 block text-sm">Histórico de Falhas Gravadas (Até 50 Eventos em SRAM)</span>
+                      <span className="text-slate-400 text-[11px]">4.6 KB estáticos sem desgaste de memória Flash &bull; Streaming Chunked</span>
+                    </div>
                     <button 
                       onClick={exportarCSV}
-                      className="bg-indigo-900 hover:bg-indigo-800 text-indigo-200 px-3 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 border border-indigo-700"
+                      className="bg-indigo-900 hover:bg-indigo-800 text-indigo-200 px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border border-indigo-700 transition shadow-sm"
                     >
-                      <Download className="w-3.5 h-3.5" /> Exportar CSV
+                      <Download className="w-3.5 h-3.5" /> Exportar CSV Completo
                     </button>
                   </div>
 
@@ -880,25 +1196,39 @@ export default function App() {
                     <table className="w-full text-left font-mono">
                       <thead className="bg-slate-900/80 text-slate-400 text-[11px] border-b border-slate-800">
                         <tr>
-                          <th className="py-2 px-3">Hora</th>
-                          <th className="py-2 px-3">Código</th>
-                          <th className="py-2 px-3">Motivo</th>
-                          <th className="py-2 px-3">Tensão</th>
-                          <th className="py-2 px-3">Corrente</th>
-                          <th className="py-2 px-3">Temp</th>
-                          <th className="py-2 px-3">Resistência</th>
+                          <th className="py-2.5 px-3">Hora</th>
+                          <th className="py-2.5 px-3">Código</th>
+                          <th className="py-2.5 px-3">Motivo</th>
+                          <th className="py-2.5 px-3">V</th>
+                          <th className="py-2.5 px-3">A</th>
+                          <th className="py-2.5 px-3">°C</th>
+                          <th className="py-2.5 px-3">Ω</th>
+                          <th className="py-2.5 px-3">Fluxostato</th>
+                          <th className="py-2.5 px-3">Modo</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-900 text-slate-300">
                         {historicoFalhas.map(f => (
-                          <tr key={f.id}>
-                            <td className="py-2 px-3">{f.hora}</td>
+                          <tr key={f.id} className="hover:bg-slate-900/40">
+                            <td className="py-2 px-3 text-slate-400">{f.hora}</td>
                             <td className="py-2 px-3 text-red-400 font-bold">{f.codigo}</td>
-                            <td className="py-2 px-3 font-sans">{f.motivo}</td>
+                            <td className="py-2 px-3 font-sans text-slate-200">{f.motivo}</td>
                             <td className="py-2 px-3">{f.tensao.toFixed(1)}V</td>
                             <td className="py-2 px-3">{f.corrente.toFixed(2)}A</td>
                             <td className="py-2 px-3">{f.temp.toFixed(1)}°C</td>
                             <td className="py-2 px-3">{f.resistividade.toFixed(1)}Ω</td>
+                            <td className="py-2 px-3">
+                              <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                                f.fluxo === 'Com Fluxo' ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-red-950 text-red-300 border border-red-800'
+                              }`}>
+                                {f.fluxo}
+                              </span>
+                            </td>
+                            <td className="py-2 px-3">
+                              <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-950 text-cyan-300 border border-cyan-800">
+                                {f.modo}
+                              </span>
+                            </td>
                           </tr>
                         ))}
                       </tbody>
@@ -981,46 +1311,76 @@ export default function App() {
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 text-slate-300">
                     <tr>
+                      <td className="py-2 px-3 font-bold text-cyan-400">GPIO 25</td>
+                      <td className="py-2 px-3">Buck LD24AJTA (Protótipo)</td>
+                      <td className="py-2 px-3 text-slate-400">LEDC Ch 2 (20 kHz)</td>
+                      <td className="py-2 px-3 text-cyan-300">Controle de corrente via pino VI/ADJ · <strong>Pull-down 10kΩ ao GND</strong> (0A no boot)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 px-3 font-bold text-amber-400">GPIO 27</td>
+                      <td className="py-2 px-3">Buck Dedicado (Circuito Final)</td>
+                      <td className="py-2 px-3 text-slate-400">LEDC Ch 3 (50 kHz)</td>
+                      <td className="py-2 px-3 text-amber-300">Reservado: PWM 50 kHz + filtro RC para injeção de offset no pino FB · <strong>Pull-down 10kΩ ao GND</strong></td>
+                    </tr>
+                    <tr>
                       <td className="py-2 px-3 font-bold text-cyan-400">GPIO 18</td>
                       <td className="py-2 px-3">DRV8871 IN1</td>
                       <td className="py-2 px-3 text-slate-400">LEDC Ch 0</td>
-                      <td className="py-2 px-3 text-emerald-400">Ponte H Entrada 1 (Polaridade Direta + Rampa ~8s)</td>
+                      <td className="py-2 px-3 text-emerald-400">Ponte H Entrada 1 (Polaridade Direta) · <strong>Pull-down 10kΩ ao GND</strong> (Hi-Z no boot)</td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-cyan-400">GPIO 19</td>
                       <td className="py-2 px-3">DRV8871 IN2</td>
                       <td className="py-2 px-3 text-slate-400">LEDC Ch 1</td>
-                      <td className="py-2 px-3 text-emerald-400">Ponte H Entrada 2 (Polaridade Reversa + Rampa ~8s)</td>
+                      <td className="py-2 px-3 text-emerald-400">Ponte H Entrada 2 (Polaridade Reversa) · <strong>Pull-down 10kΩ ao GND</strong> (Hi-Z no boot)</td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-blue-400">GPIO 21</td>
                       <td className="py-2 px-3">INA226 SDA</td>
                       <td className="py-2 px-3 text-slate-400">I2C Data</td>
-                      <td className="py-2 px-3 text-slate-300">Barramento I2C para leitura precisa de V e I</td>
+                      <td className="py-2 px-3 text-slate-300">Barramento I2C · <strong>Pull-up externo 4.7kΩ ao +3.3V</strong> (imune a ruídos)</td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-blue-400">GPIO 22</td>
                       <td className="py-2 px-3">INA226 SCL</td>
                       <td className="py-2 px-3 text-slate-400">I2C Clock</td>
-                      <td className="py-2 px-3 text-slate-300">Clock 400 kHz Fast Mode</td>
+                      <td className="py-2 px-3 text-slate-300">Clock 400 kHz Fast Mode · <strong>Pull-up externo 4.7kΩ ao +3.3V</strong></td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-amber-400">GPIO 33</td>
-                      <td className="py-2 px-3">Fluxostato</td>
-                      <td className="py-2 px-3 text-slate-400">INPUT_PULLUP</td>
-                      <td className="py-2 px-3 text-amber-300">Opcional via Web: Intertravamento hidráulico com debounce 500ms</td>
+                      <td className="py-2 px-3">Fluxostato (Água)</td>
+                      <td className="py-2 px-3 text-slate-400">Entrada (ADC1 / RTC)</td>
+                      <td className="py-2 px-3 text-amber-300">Intertravamento hidráulico · <strong>Pull-up 4.7kΩ ao +3.3V + Filtro RC (1kΩ / 100nF)</strong></td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-cyan-400">GPIO 32</td>
-                      <td className="py-2 px-3">Sensor Temp</td>
+                      <td className="py-2 px-3">Sensor Temp (NTC)</td>
                       <td className="py-2 px-3 text-slate-400">ADC1_CH4</td>
-                      <td className="py-2 px-3 text-slate-300">Opcional via Web: NTC com fallback neutro a 25.0 °C</td>
+                      <td className="py-2 px-3 text-slate-300">Entrada analógica pura imune a Wi-Fi · Divisor 10kΩ + <strong>Capacitor cerâmico 100nF</strong></td>
                     </tr>
                     <tr>
                       <td className="py-2 px-3 font-bold text-purple-400">GPIO 26</td>
                       <td className="py-2 px-3">Relé Bomba Auxiliar</td>
+                      <td className="py-2 px-3 text-slate-400">Saída Digital (Active-Low)</td>
+                      <td className="py-2 px-3 text-purple-300">Módulo optoisolado · <strong>Pull-up 10kΩ ao +3.3V</strong> (zero repique/clique no boot)</td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 px-3 font-bold text-emerald-400">GPIO 23</td>
+                      <td className="py-2 px-3">LED Status Operacional</td>
                       <td className="py-2 px-3 text-slate-400">Saída Digital</td>
-                      <td className="py-2 px-3 text-purple-300">Comando da motobomba (30s pré-fluxo e 30s pós-purga)</td>
+                      <td className="py-2 px-3 text-emerald-300">Sinalização contínua/pisca · <strong>Pino 100% livre (sem strapping pins)</strong></td>
+                    </tr>
+                    <tr>
+                      <td className="py-2 px-3 font-bold text-red-400">GPIO 4</td>
+                      <td className="py-2 px-3">LED Alarme / Falha</td>
+                      <td className="py-2 px-3 text-slate-400">Saída Digital</td>
+                      <td className="py-2 px-3 text-red-300">Indicação visual de desarme com resistor limitador 1kΩ</td>
+                    </tr>
+                    <tr className="bg-slate-950/60">
+                      <td className="py-2 px-3 font-bold text-slate-500">GPIO 2</td>
+                      <td className="py-2 px-3 text-slate-400">DESCONECTADO / LIVRE</td>
+                      <td className="py-2 px-3 text-slate-500">Strapping Pin</td>
+                      <td className="py-2 px-3 text-slate-400">Mantido livre para eliminar qualquer risco de travamento em modo UART download no boot</td>
                     </tr>
                   </tbody>
                 </table>
