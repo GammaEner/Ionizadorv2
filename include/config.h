@@ -10,6 +10,14 @@
 #endif
 
 // ============================================================================
+// WATCHDOG DE HARDWARE (Task WDT): reinicia o ESP32 se o loop() travar.
+// Defina como 0 para desabilitar.
+// ============================================================================
+#ifndef WATCHDOG_HARDWARE_ENABLED
+#define WATCHDOG_HARDWARE_ENABLED 1
+#endif
+
+// ============================================================================
 // IONIZADOR SMART V1 — CONFIGURAÇÕES DE HARDWARE & PRODUÇÃO ESP32
 // Hardware: Módulo LD24AJTA (Protótipo) / Driver Buck (Final) + DRV8871 + INA226
 // Topologia: Corrente Contínua Pura + Inversão Estática (0 Hz) na Ponte H
@@ -192,6 +200,9 @@ namespace IonizadorConfig {
     constexpr const char* TZ_LOCAL = "BRT3"; // Fuso de Brasília (UTC-3, sem horário de verão)
     constexpr uint32_t HORARIO_PERSIST_MS = 600000; // Grava a hora atual na NVS a cada 10 min (fallback offline)
     constexpr uint32_t AGENDA_CHECK_MS    = 1000;   // Avaliação do agendador a cada 1s
+
+    // Watchdog de Hardware (Task WDT) — reinicia em caso de travamento do loop.cpp
+    constexpr uint32_t WATCHDOG_HW_TIMEOUT_S = 30;
 
     // Watchdog de Rede Refinado
     // 1. Só reseta se já tiver sido conectado anteriormente em STA ao roteador
