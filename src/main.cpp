@@ -379,6 +379,15 @@ void atualizarLeiturasSensores() {
 
     lerINA226(sensorTensaoV, sensorCorrenteA);
 
+    // Detecção de leitura congelada: com potência aplicada, um par V/I bit-exato
+    // sem variação por tempo excessivo indica registrador travado do INA226.
+    if (leituraSensorValida && saidaPotenciaHabilitada && correnteAtualPct > 0 &&
+        (millis() - msUltimaMudancaSensor >= IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS)) {
+        leituraSensorValida = false;
+        registrarFalha("E_SENSOR_FREEZE", "Leitura do INA226 congelada com potencia aplicada");
+        return; // não propaga dados suspeitos para os cálculos
+    }
+
     // Consulta configuração do modo ativo (Manual vs Semanal)
     PerifericosConfig per = obterPerifericosAtivos();
     fluxostatoHabilitado = per.fluxostato_ativo;
@@ -388,8 +397,12 @@ void atualizarLeiturasSensores() {
     if (sensorTempHabilitado) {
         int rawTemp = analogRead(IonizadorConfig::PIN_SENSOR_TEMP);
         sensorTemperaturaC = (rawTemp / 4095.0f) * 100.0f;
+        // Plausibilidade: leitura nos extremos indica sensor aberto/curto-circuito
+        sensorTempInvalido = (rawTemp <= IonizadorConfig::TEMP_ADC_MIN_PLAUSIVEL ||
+                              rawTemp >= IonizadorConfig::TEMP_ADC_MAX_PLAUSIVEL);
     } else {
         sensorTemperaturaC = IonizadorConfig::TEMP_FALLBACK_PADRAO_C;
+        sensorTempInvalido = false;
     }
 
     // Monitoramento da Resistividade da Célula (R = V / I)
