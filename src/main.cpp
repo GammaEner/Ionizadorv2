@@ -243,7 +243,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva);
 bool horaValida();
 void gerenciarHorario();
 void atualizarAgendaSemanal();
-bool parsearAgendaJSON(const String& corpo);
+bool parsearAgendaJSON(const char* corpo);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
 void setupServidorWeb();
@@ -1154,32 +1154,44 @@ void atualizarAgendaSemanal() {
     }
 }
 
-// Parser do JSON enviado pela página: {"agenda":[[{hab,ini,fim,pwm} x6] x7}]
-// As chaves chegam sempre na mesma ordem (JSON.stringify de objetos fixos).
-bool parsearAgendaJSON(const String& corpo) {
-    int pos = corpo.indexOf("\"agenda\"");
-    if (pos < 0) return false;
+// Parser TOLERANTE do JSON da agenda: {"agenda":[[{hab,ini,fim,pwm} x6] x7}]
+// Independente de ordem de campos, espaços extras e valores negativos.
+bool parsearAgendaJSON(const char* corpo) {
+    const char* p = strstr(corpo, "\"agenda\"");
+    if (!p) return false;
 
-    int cursor = pos + 8;
     int dia = 0, jan = 0;
     for (int n = 0; n < 42; n++) {
-        int pHab = corpo.indexOf("\"hab\":", cursor);
-        if (pHab < 0) break;
-        int pIni = corpo.indexOf("\"ini\":\"", pHab);
-        int pFim = corpo.indexOf("\"fim\":\"", pIni);
-        int pPwm = corpo.indexOf("\"pwm\":", pFim);
-        if (pIni < 0 || pFim < 0 || pPwm < 0) return false;
-        if (dia >= 7) break;
+        const char* ab = strchr(p, '{');
+        if (!ab) return false;
+        const char* fe = strchr(ab, '}');
+        if (!fe) return false;
 
-        JanelaOperacao &j = agendaSemanal[dia][jan];
-        j.habilitada    = corpo.substring(pHab + 6, pHab + 10).startsWith("true");
-        j.hora_inicio   = (uint8_t)constrain(corpo.substring(pIni + 7, pIni + 9).toInt(), 0, 23);
-        j.minuto_inicio = (uint8_t)constrain(corpo.substring(pIni + 10, pIni + 12).toInt(), 0, 59);
-        j.hora_fim      = (uint8_t)constrain(corpo.substring(pFim + 7, pFim + 9).toInt(), 0, 23);
-        j.minuto_fim    = (uint8_t)constrain(corpo.substring(pFim + 10, pFim + 12).toInt(), 0, 59);
-        j.potencia_pwm  = (uint8_t)constrain(corpo.substring(pPwm + 6, pPwm + 9).toInt(), 0, 100);
+        // Copia o objeto da janela para um buffer e parseia por chave (sem depender de ordem)
+        char obj[128];
+        size_t len = (size_t)(fe - ab) + 1;
+        if (len > sizeof(obj) - 1) len = sizeof(obj) - 1;
+        memcpy(obj, ab, len);
+        obj[len] = '\0';
 
-        cursor = pPwm + 6;
+        if (dia < 7) {
+            JanelaOperacao &j = agendaSemanal[dia][jan];
+            j.habilitada = (jsonBooleano(obj, "hab") == 1);
+
+            char ini[8] = "00:00", fim[8] = "00:00";
+            if (jsonTexto(obj, "ini", ini, sizeof(ini))) {
+                j.hora_inicio = (uint8_t)constrain(atoi(ini), 0, 23);
+                const char* c = strchr(ini, ':');
+                j.minuto_inicio = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
+            }
+            if (jsonTexto(obj, "fim", fim, sizeof(fim))) {
+                j.hora_fim = (uint8_t)constrain(atoi(fim), 0, 23);
+                const char* c = strchr(fim, ':');
+                j.minuto_fim = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
+            }
+            j.potencia_pwm = (uint8_t)constrain(jsonInteiro(obj, "pwm", 100), 0, 100);
+        }
+        p = fe + 1;
         if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }
     }
     return (dia >= 7);
@@ -1488,33 +1500,24 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 14. Tabela Circular de Falhas para Auditoria (JSON com 50 registros)
+    // 14. Tabela Circular de Falhas para Auditoria (streaming — suporta os 50 registros)
     server.on("/api/auditoria/falhas", HTTP_GET, []() {
-        char* ptr = jsonBufferEstatico;
-        size_t espacoRestante = sizeof(jsonBufferEstatico);
-        int escritos = snprintf(ptr, espacoRestante, "[");
-        ptr += escritos;
-        espacoRestante -= escritos;
-
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "application/json", "");
+        server.sendContent("[");
+        char bufReg[288];
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
             const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
-            escritos = snprintf(ptr, espacoRestante,
-                "%s{\"id\":%d,\"data\":\"+%ds\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
-                (i > 0) ? "," : "",
-                i + 1, f.timestamp_s, f.codigo, f.motivo, f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
-                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
-            );
-            if (escritos > 0 && (size_t)escritos < espacoRestante) {
-                ptr += escritos;
-                espacoRestante -= escritos;
-            } else {
-                break;
-            }
+            snprintf(bufReg, sizeof(bufReg),
+                "%s{\"id\":%d,\"data\":\"+%us\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
+                (i > 0) ? "," : "", i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
+                f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
+                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr);
+            server.sendContent(bufReg);
         }
-        snprintf(ptr, espacoRestante, "]");
-        server.send(200, "application/json", jsonBufferEstatico);
+        server.sendContent("]");
     });
 
     // 15. Exportação de Log CSV em Streaming Chunked (Suporta 50 eventos sem esgotar RAM)
@@ -1720,6 +1723,17 @@ void setup() {
 
     setupServidorWeb();
 
+#if WATCHDOG_HARDWARE_ENABLED
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
+    esp_task_wdt_config_t wdtConfig = { .timeout_ms = IonizadorConfig::WATCHDOG_HW_TIMEOUT_S * 1000UL, .idle_core_mask = 0, .trigger_panic = true };
+    esp_task_wdt_init(&wdtConfig);
+  #else
+    esp_task_wdt_init(IonizadorConfig::WATCHDOG_HW_TIMEOUT_S, true);
+  #endif
+    esp_task_wdt_add(NULL);
+    Serial.println("[WDT] Task Watchdog de hardware habilitado.");
+#endif
+
     msInicioBoot = millis();
     msUltimaConexaoOk = millis();
     msUltimoTickIonizacao = millis();
@@ -1777,4 +1791,8 @@ void loop() {
             Serial.println("[BOOT] 5 minutos concluídos. Sistema em Standby.");
         }
     }
+
+#if WATCHDOG_HARDWARE_ENABLED
+    esp_task_wdt_reset(); // alimenta o watchdog de hardware
+#endif
 }
