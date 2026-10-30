@@ -1,6 +1,15 @@
 #pragma once
 
 // ============================================================================
+// FIRMWARE DE ENGENHARIA / TESTE
+// Defina como 0 no firmware de PRODUÇÃO: remove a página de Engenharia e todas
+// as rotas de bancada (economiza flash e não expõe controles de teste).
+// ============================================================================
+#ifndef FIRMWARE_ENGENHARIA
+#define FIRMWARE_ENGENHARIA 1
+#endif
+
+// ============================================================================
 // IONIZADOR SMART V1 — CONFIGURAÇÕES DE HARDWARE & PRODUÇÃO ESP32
 // Hardware: Módulo LD24AJTA (Protótipo) / Driver Buck (Final) + DRV8871 + INA226
 // Topologia: Corrente Contínua Pura + Inversão Estática (0 Hz) na Ponte H
