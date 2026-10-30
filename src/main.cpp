@@ -717,6 +717,12 @@ void gerenciarConectividadeRede() {
         msInicioDesconexao = 0;
         watchdogSuspensoPorTempo = false;
 
+        // Rede restabelecida: zera o downtime acumulado persistido na NVS
+        if (msQuedaAcumulada != 0) {
+            msQuedaAcumulada = 0;
+            prefs.putULong("net_down_ms", 0);
+        }
+
         if (!jaConectouRoteadorAlgumaVez) {
             jaConectouRoteadorAlgumaVez = true;
             prefs.putBool("sta_ok", true);
@@ -739,7 +745,9 @@ void gerenciarConectividadeRede() {
         msInicioDesconexao = millis();
     }
 
-    unsigned long tempoSemNet = millis() - msInicioDesconexao;
+    // Downtime acumulado entre reboots (NVS) + desta sessão: garante que a regra
+    // das 48h realmente cesse os resets (o contador não pode zerar a cada boot).
+    unsigned long tempoSemNet = msQuedaAcumulada + (millis() - msInicioDesconexao);
 
     // REGRA 3: Se a desconexão ultrapassar 48 horas ininterruptas (172.800.000 ms),
     // o watchdog cessa os resets. O controlador assume que o roteador foi trocado/desligado
@@ -766,6 +774,18 @@ void gerenciarConectividadeRede() {
     // REGRA 2: Se ficar desconectado entre 15 minutos e 48 horas, executa reset de software
     if (tempoSemNet >= IonizadorConfig::WATCHDOG_NET_RESET_MIN_MS) {
         Serial.println("[WATCHDOG REDE] 15 minutos sem conexão após histórico de STA. Executando ESP.restart()...");
+
+        // Persiste o downtime para que a regra das 48h seja atingida mesmo após reboot
+        prefs.putULong("net_down_ms", tempoSemNet);
+
+        // Corte controlado de potência antes do reinício (não depender só dos pull-downs)
+        correnteTargetPct = 0;
+        correnteAtualPct = 0;
+        aplicarSaidaPotencia(0);
+        bombaLigada = false;
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+        delay(20); // garante propagação das saídas antes do reset de hardware
+
         ESP.restart();
     }
 }
@@ -862,7 +882,14 @@ void setupServidorWeb() {
             if (corpo.indexOf("\"fluxostato_ativo\":false") >= 0) fluxostatoHabilitado = false;
             else if (corpo.indexOf("\"fluxostato_ativo\":true") >= 0) fluxostatoHabilitado = true;
 
-            if (corpo.indexOf("\"temp_ativa\":false") >= 0) sensorTempHabilitado = false;
+            if (corpo.indexOf("\"temp_ativa\":false") >= 0) {
+                // Bloqueia desativar a proteção térmica com potência aplicada
+                if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
+                    Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
+                } else {
+                    sensorTempHabilitado = false;
+                }
+            }
             else if (corpo.indexOf("\"temp_ativa\":true") >= 0) sensorTempHabilitado = true;
 
             if (corpo.indexOf("\"reset_rmedia\":true") >= 0) {
@@ -1012,6 +1039,12 @@ void setupServidorWeb() {
 
     // 11. Ajuste de Corrente Manual com Rampa
     server.on("/api/manual/pwm", HTTP_POST, []() {
+        // Não permite sair do estado de FAULT por este caminho: exige /api/reset
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
             int idxPwm = corpo.indexOf("\"pwm\":");
