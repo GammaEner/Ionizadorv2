@@ -183,6 +183,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <div class="badge-col">
       <span class="badge" id="st-badge">INICIANDO</span>
       <span class="badge conn-ok" id="conn-badge">● Conectado</span>
+      <span class="badge" id="pol-badge">POL: DIRETA</span>
     </div>
   </div>
 
@@ -1228,6 +1229,8 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
         // Atualização dos elementos
         document.getElementById('st-badge').textContent = d.estado || 'OFF';
+        const polBadge = document.getElementById('pol-badge');
+        if (polBadge) polBadge.textContent = polDireta ? 'POL: DIRETA' : 'POL: REVERSA';
         document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
         document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
@@ -1417,15 +1420,21 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
   <div class="box">
     <h3>Inversão de Polaridade (anti-desgaste)</h3>
     <div class="row"><span>Polaridade atual:</span><strong id="pol-atual">—</strong></div>
+    <div class="row"><span>Carga acumulada (sentido atual):</span><strong><span id="inv-carga-atual">0</span> mAh</strong></div>
+    <div class="row"><span>Tempo ionizado no ciclo:</span><strong><span id="inv-tempo">0</span> min</strong></div>
     <div class="row">
-      <span>Intervalo de ionização (min):</span>
+      <span>Carga alvo (mAh):</span>
+      <div style="width:110px;"><input type="number" id="inv-mah" min="10" max="100000" step="10" value="1000"></div>
+    </div>
+    <div class="row">
+      <span>Tempo máximo (min):</span>
       <div style="width:110px;"><input type="number" id="inv-min" min="1" max="1440" step="1" value="60"></div>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarIntervalo()">💾 Salvar intervalo</button>
+      <button class="act" onclick="salvarIntervalo()">💾 Salvar</button>
       <button class="act" onclick="inverterAgora()">🔄 Inverter agora</button>
     </div>
-    <p style="font-size:0.68rem; color:#94a3b8; margin-top:8px;">A inversão automática ocorre a cada X minutos de ionização efetiva (não conta tempo parado).</p>
+    <p style="font-size:0.68rem; color:#94a3b8; margin-top:8px;">A inversão ocorre ao atingir a CARGA ALVO (equilibra o desgaste dos eletrodos) ou o TEMPO MÁXIMO, o que vier primeiro — sempre com corrente ativa.</p>
   </div>
 
   <div class="box">
@@ -1460,8 +1469,12 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         const r2 = await fetch('/api/eng/inversao', { cache:'no-store' });
         const d2 = await r2.json();
         document.getElementById('pol-atual').textContent = d2.polaridade_direta ? 'DIRETA (IN1)' : 'REVERSA (IN2)';
+        document.getElementById('inv-carga-atual').textContent = Math.round(d2.carga_atual_mah || 0);
+        document.getElementById('inv-tempo').textContent = Math.round((d2.tempo_ion_s || 0)/60);
         const campo = document.getElementById('inv-min');
         if (campo && !campo.matches(':focus')) campo.value = Math.round((d2.intervalo_s || 3600)/60);
+        const cmah = document.getElementById('inv-mah');
+        if (cmah && !cmah.matches(':focus')) cmah.value = Math.round(d2.carga_alvo_mah || 1000);
       } catch(e){}
     }
     async function toggleLock(){
@@ -1476,8 +1489,9 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function salvarIntervalo(){
       const min = Math.max(1, Math.min(1440, parseInt(document.getElementById('inv-min').value)||60));
-      await fetch('/api/eng/inversao', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({intervalo_s: min*60})});
-      alert('Intervalo de inversão salvo: ' + min + ' min');
+      const mah = Math.max(10, Math.min(100000, parseInt(document.getElementById('inv-mah').value)||1000));
+      await fetch('/api/eng/inversao', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({intervalo_s: min*60, carga_alvo_mah: mah})});
+      alert('Salvo: carga alvo ' + mah + ' mAh / tempo máximo ' + min + ' min');
     }
     async function resetI2C(){
       await fetch('/api/i2c/reset', {method:'POST'});
