@@ -110,7 +110,8 @@ unsigned long msUltimoAcumuloHorimetro = 0;
 
 // Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
 bool bombaLigada = false;
-unsigned long msInicioFaseBomba = 0; // marca o início das fases WAIT_PUMP_PRE / WAIT_PUMP_POST
+unsigned long msInicioFaseBomba = 0; // início das fases WAIT_PUMP_PRE / WAIT_PUMP_POST
+unsigned long msInicioProbe = 0;     // início das fases PROBING_OVERCURRENT / WAIT_VOLTAGE_STABILIZATION
 
 // Temporizações Não-Bloqueantes
 unsigned long msInicioBoot = 0;
@@ -468,7 +469,13 @@ void desligarBombaAux() {
 // Inicia a ionização respeitando o atraso de pré-fluxo da bomba.
 // Se a bomba já estiver ligada / o sistema já em operação, apenas ajusta o alvo.
 void solicitarInicioIonizacao(bool bombaAuxAtiva) {
-    if (estadoSistema == SystemState::WAIT_PUMP_PRE) return; // já aguardando pré-atraso
+    // Já em sequência de partida ou em espera térmica: não reiniciar
+    if (estadoSistema == SystemState::WAIT_PUMP_PRE ||
+        estadoSistema == SystemState::PROBING_OVERCURRENT ||
+        estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION ||
+        estadoSistema == SystemState::OVERTEMP_HOLD) {
+        return;
+    }
 
     bool jaEmOperacao = bombaLigada ||
                         estadoSistema == SystemState::RUNNING ||
@@ -486,7 +493,10 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
         Serial.printf("[SEQ] Bomba ligada. Aguardando %us antes de ionizar...\n",
                       (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S);
     } else {
-        estadoSistema = SystemState::RAMP_UP;
+        // Sem bomba auxiliar: inicia direto pela sondagem de sobrecorrente
+        correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
+        msInicioProbe = millis();
+        estadoSistema = SystemState::PROBING_OVERCURRENT;
     }
 }
 
@@ -580,8 +590,10 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::WAIT_PUMP_PRE) {
         aplicarSaidaPotencia(0);
         if (millis() - msInicioFaseBomba >= IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S * 1000UL) {
-            Serial.println("[SEQ] Atraso pre-ionizacao concluido. Iniciando ionizacao.");
-            estadoSistema = SystemState::RAMP_UP;
+            Serial.println("[SEQ] Atraso pre-ionizacao concluido. Sondando celula...");
+            correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
+            msInicioProbe = millis();
+            estadoSistema = SystemState::PROBING_OVERCURRENT;
         }
         return;
     }
@@ -591,6 +603,46 @@ void atualizarRampaCorrente() {
             desligarBombaAux();
             estadoSistema = SystemState::OFF;
             Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
+        }
+        return;
+    }
+
+    // --- Sondagem de sobrecorrente: corrente baixa antes de rampar (detecta curto) ---
+    if (estadoSistema == SystemState::PROBING_OVERCURRENT) {
+        bool semFluxo = fluxostatoHabilitado && !fluxoAguaDetectado;
+        correnteAtualPct = semFluxo ? 0 : IonizadorConfig::PROBE_PWM_PERCENT;
+        aplicarSaidaPotencia(correnteAtualPct);
+        if (leituraSensorValida && sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
+            registrarFalha("E_SHORT_CIRCUIT", "Sobrecorrente na sondagem inicial (possivel curto-circuito)");
+            return;
+        }
+        if (millis() - msInicioProbe >= IonizadorConfig::PROBE_DURATION_MS) {
+            msInicioProbe = millis();
+            estadoSistema = SystemState::WAIT_VOLTAGE_STABILIZATION;
+        }
+        return;
+    }
+
+    // --- Estabilização da tensão/corrente antes da rampa completa ---
+    if (estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION) {
+        bool semFluxo = fluxostatoHabilitado && !fluxoAguaDetectado;
+        correnteAtualPct = semFluxo ? 0 : IonizadorConfig::PROBE_PWM_PERCENT;
+        aplicarSaidaPotencia(correnteAtualPct);
+        if (millis() - msInicioProbe >= IonizadorConfig::STABILIZATION_MS) {
+            Serial.println("[SEQ] Estabilizacao concluida. Iniciando rampa de ionizacao.");
+            estadoSistema = SystemState::RAMP_UP;
+        }
+        return;
+    }
+
+    // --- Espera térmica: potência em zero até esfriar (rearme automático) ---
+    if (estadoSistema == SystemState::OVERTEMP_HOLD) {
+        correnteAtualPct = 0;
+        aplicarSaidaPotencia(0);
+        if (sensorTemperaturaC < IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO) {
+            Serial.println("[TEMP] Temperatura abaixo do limiar de rearme. Retomando ionizacao.");
+            digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+            estadoSistema = SystemState::RAMP_UP;
         }
         return;
     }
@@ -653,7 +705,7 @@ void aplicarSaidaPotencia(uint8_t nivelPct) {
     // Bloqueio se: potência desabilitada, nível zero, FAULT, leitura de sensor
     // inválida/obsoleta, ou inversão de polaridade pendente (dead-time).
     if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
-        !leituraSensorValida || emDeadTimeInversao) {
+        estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida || emDeadTimeInversao) {
         // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada (Hi-Z)
         ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
         ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
@@ -682,6 +734,12 @@ void verificarProtecoes() {
     msUltimoLoopProtecoes = millis();
 
     if (estadoSistema == SystemState::FAULT) {
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+        return;
+    }
+
+    // Estado de espera térmica: potência já cortada; aguarda resfriamento (rearme automático)
+    if (estadoSistema == SystemState::OVERTEMP_HOLD) {
         digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
         return;
     }
@@ -716,9 +774,14 @@ void verificarProtecoes() {
         registrarFalha("E_TEMP_SENSOR", "Sensor de temperatura fora da faixa plausivel");
         return;
     }
-    // 4b. Sobretemperatura propriamente dita
+    // 4b. Sobretemperatura: entra em espera térmica com rearme automático (histerese).
+    // Não é uma falha latcheada: ao esfriar abaixo de TEMP_AUTO_RESET_C_PADRAO, retoma sozinho.
     if (sensorTempHabilitado && sensorTemperaturaC > IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO) {
-        registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60°C)");
+        Serial.println("[TEMP] Sobretemperatura. Potencia cortada; aguardando resfriamento (rearme automatico).");
+        correnteAtualPct = 0;
+        aplicarSaidaPotencia(0);
+        estadoSistema = SystemState::OVERTEMP_HOLD;
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
         return;
     }
 
@@ -922,6 +985,8 @@ void setupServidorWeb() {
             case SystemState::RAMP_DOWN: stNome = "RAMPA_DESCIDA"; break;
             case SystemState::WAIT_PUMP_POST: stNome = "POS_BOMBA"; break;
             case SystemState::OVERTEMP_HOLD: stNome = "AGUARDA_TEMP"; break;
+            case SystemState::PROBING_OVERCURRENT: stNome = "SONDAGEM"; break;
+            case SystemState::WAIT_VOLTAGE_STABILIZATION: stNome = "ESTABILIZANDO"; break;
             case SystemState::FAULT: stNome = "FAULT"; break;
             default: stNome = "RUNNING"; break;
         }
