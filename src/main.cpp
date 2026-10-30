@@ -101,7 +101,9 @@ bool emDeadTimeInversao = false;
 unsigned long msInicioDeadTime = 0;
 
 // Inversão automática anti-desgaste: baseada em TEMPO DE IONIZAÇÃO acumulado
-uint32_t inversaoIntervaloSeg = IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S; // ajustável (NVS)
+uint32_t inversaoIntervaloSeg = IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S; // tempo máximo (NVS)
+float alvoCargaAh = IonizadorConfig::INVERSAO_CARGA_ALVO_AH;                 // carga alvo por sentido (NVS)
+float cargaAcumuladaAh = 0.0f;           // carga transferida no sentido atual (Ah)
 unsigned long msIonizacaoAcumulada = 0;  // tempo ionizando desde a última inversão
 unsigned long msUltimoTickIonizacao = 0;
 
@@ -505,6 +507,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
 
     // Nova sessão de ionização: reinicia o ciclo de inversão de polaridade
     msIonizacaoAcumulada = 0;
+    cargaAcumuladaAh = 0.0f;
 
     if (bombaAuxAtiva) {
         ligarBombaAux();
@@ -614,6 +617,8 @@ void atualizarTempoIonizacao() {
     if (estadoSistema == SystemState::RUNNING && correnteAtualPct > 0 &&
         !emDeadTimeInversao && delta < 2000) {
         msIonizacaoAcumulada += delta;
+        // Carga transferida (Ah) no sentido atual: I * dt(h)
+        cargaAcumuladaAh += sensorCorrenteA * (delta / 3600000.0f);
     }
 }
 
@@ -688,10 +693,11 @@ void atualizarRampaCorrente() {
         alvoReal = 0;
     }
 
-    // Inversão Periódica de Polaridade (anti-desgaste dos eletrodos), baseada em
-    // TEMPO DE IONIZAÇÃO acumulado — não em tempo de relógio.
-    if (estadoSistema == SystemState::RUNNING && !emDeadTimeInversao &&
-        msIonizacaoAcumulada >= inversaoIntervaloSeg * 1000UL) {
+    // Inversão anti-desgaste: dispara ao atingir a CARGA ALVO (Ah) por sentido OU
+    // o tempo máximo de ionização, o que vier primeiro — sempre com corrente efetiva
+    // (não inverte com corrente em zero / intertravamento de fluxo).
+    if (estadoSistema == SystemState::RUNNING && !emDeadTimeInversao && correnteAtualPct > 0 &&
+        (cargaAcumuladaAh >= alvoCargaAh || msIonizacaoAcumulada >= inversaoIntervaloSeg * 1000UL)) {
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
     }
@@ -706,6 +712,7 @@ void atualizarRampaCorrente() {
             emDeadTimeInversao = false;
             polaridadeDireta = !polaridadeDireta; // Inverte o lado
             msIonizacaoAcumulada = 0;             // reinicia o ciclo de inversão
+            cargaAcumuladaAh = 0.0f;              // zera a carga do sentido (equilíbrio)
         }
         return;
     }
@@ -1393,8 +1400,9 @@ void setupServidorWeb() {
     // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
     server.on("/api/eng/inversao", HTTP_GET, []() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"intervalo_s\":%u,\"polaridade_direta\":%s}",
-            (unsigned)inversaoIntervaloSeg, polaridadeDireta ? "true" : "false");
+            "{\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f,\"carga_atual_mah\":%.0f,\"tempo_ion_s\":%u,\"polaridade_direta\":%s}",
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f, cargaAcumuladaAh * 1000.0f,
+            (unsigned)(msIonizacaoAcumulada / 1000UL), polaridadeDireta ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1408,11 +1416,21 @@ void setupServidorWeb() {
                 if (val > 86400) val = 86400;
                 inversaoIntervaloSeg = (uint32_t)val;
                 prefs.putUInt("inv_int", inversaoIntervaloSeg);
-                Serial.printf("[ENG] Intervalo de inversao ajustado para %u s.\n", (unsigned)inversaoIntervaloSeg);
             }
+            int idxc = corpo.indexOf("\"carga_alvo_mah\":");
+            if (idxc >= 0) {
+                long mah = corpo.substring(idxc + 17).toInt();
+                if (mah < 10) mah = 10;         // mínimo 10 mAh
+                if (mah > 100000) mah = 100000; // máximo 100 Ah
+                alvoCargaAh = mah / 1000.0f;
+                prefs.putFloat("inv_carga", alvoCargaAh);
+            }
+            Serial.printf("[ENG] Inversao: carga alvo=%.0f mAh, tempo max=%u s.\n",
+                          alvoCargaAh * 1000.0f, (unsigned)inversaoIntervaloSeg);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"intervalo_s\":%u}", (unsigned)inversaoIntervaloSeg);
+            "{\"status\":\"ok\",\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f}",
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 #endif
@@ -1631,6 +1649,9 @@ void setup() {
     inversaoIntervaloSeg = prefs.getUInt("inv_int", IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S);
     if (inversaoIntervaloSeg < 60) inversaoIntervaloSeg = 60;       // mínimo 1 min (teste)
     if (inversaoIntervaloSeg > 86400) inversaoIntervaloSeg = 86400; // máximo 24 h
+    alvoCargaAh = prefs.getFloat("inv_carga", IonizadorConfig::INVERSAO_CARGA_ALVO_AH);
+    if (alvoCargaAh < 0.01f) alvoCargaAh = 0.01f;   // mínimo 10 mAh
+    if (alvoCargaAh > 100.0f) alvoCargaAh = 100.0f; // máximo 100 Ah
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
