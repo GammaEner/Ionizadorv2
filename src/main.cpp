@@ -953,8 +953,15 @@ void gerenciarConectividadeRede() {
         WiFi.reconnect();
     }
 
-    // REGRA 2: Se ficar desconectado entre 15 minutos e 48 horas, executa reset de software
+    // REGRA 2: Se ficar desconectado entre 15 minutos e 48 horas, executa reset de software.
+    // Não reinicia com operação em andamento (protege a agenda offline e a ionização).
     if (tempoSemNet >= IonizadorConfig::WATCHDOG_NET_RESET_MIN_MS) {
+        if (agendaRodando || correnteAtualPct > 0 ||
+            estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP ||
+            estadoSistema == SystemState::WAIT_PUMP_PRE || estadoSistema == SystemState::PROBING_OVERCURRENT ||
+            estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION) {
+            return; // adia o reset enquanto houver operação em curso
+        }
         Serial.println("[WATCHDOG REDE] 15 minutos sem conexão após histórico de STA. Executando ESP.restart()...");
 
         // Persiste o downtime para que a regra das 48h seja atingida mesmo após reboot
