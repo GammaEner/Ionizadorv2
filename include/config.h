@@ -133,7 +133,8 @@ namespace IonizadorConfig {
     constexpr uint32_t STABILIZATION_MS    = 2000; // 2s de estabilização antes da rampa
 
     // Inversão Periódica de Polaridade do DRV8871 (0 Hz estático durante o ciclo)
-    constexpr uint32_t INVERSAO_INTERVALO_PADRAO_S     = 3600; // Troca padrão a cada 1 hora (3600s)
+    constexpr uint32_t INVERSAO_INTERVALO_PADRAO_S     = 3600; // Tempo MÁXIMO entre inversões (s)
+    constexpr float    INVERSAO_CARGA_ALVO_AH          = 1.0f; // Carga alvo por sentido (Ah) ~1h a 1A
 
     // Dimensionamento da Piscina (Volume em Litros)
     constexpr uint32_t VOLUME_PISCINA_PADRAO_L = 40000; // 40.000 Litros (40 m³)
