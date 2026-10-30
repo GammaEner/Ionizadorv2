@@ -1240,7 +1240,7 @@ void setupServidorWeb() {
             restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
             "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
             "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,"
@@ -1278,6 +1278,9 @@ void setupServidorWeb() {
             configPerifericos.bomba_aux_ativa ? "true" : "false",
             modoManualAtivo ? "true" : "false"
         );
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/estado TRUNCADA (buffer JSON insuficiente).");
+        }
 
         server.send(200, "application/json", jsonBufferEstatico);
     });
