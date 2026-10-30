@@ -178,7 +178,10 @@ struct JanelaOperacao {
     uint8_t minuto_inicio;
     uint8_t hora_fim;
     uint8_t minuto_fim;
-    uint8_t potencia_pwm;
+    uint8_t potencia_pwm;   // 0% a 100% (referência para o LD24AJTA / Buck driver)
+    bool fluxostato_ativo;  // Controle individual do fluxostato nesta janela
+    bool bomba_aux_ativa;   // Controle individual da motobomba auxiliar nesta janela
+    bool sensor_temp_ativo; // Controle individual do sensor de temperatura nesta janela
 };
 
 struct RegistroFalhaAuditoria {
@@ -560,7 +563,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <script>
     let diaAtivo = 1;
     let agenda = Array.from({length: 7}, () => Array.from({length: 6}, (_, i) => ({
-      hab: i === 0, ini: "08:00", fim: "12:00", pwm: 100
+      hab: i === 0, ini: "08:00", fim: "12:00", pwm: 100, fluxo: true, bomba: false, temp: true
     })));
 
     const nomesDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -664,7 +667,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         
         let avisoErro = temErroNaJanela ? '<div style="color:var(--red); font-size:0.6rem; margin-top:4px; font-weight:700;">⚠️ ' + conflito.erros[idx] + '</div>' : '';
 
-        d.innerHTML = \`<div class="win-header"><strong>Janela \${idx+1}</strong><label class="switch"><input type="checkbox" \${j.hab?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].hab=this.checked; renderizarJanelas()"><span class="slider"></span></label></div><div class="win-fields"><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span><input type="time" value="\${j.ini}" onchange="agenda[\${diaAtivo}][\${idx}].ini=this.value; renderizarJanelas()"></div><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span><input type="time" value="\${j.fim}" onchange="agenda[\${diaAtivo}][\${idx}].fim=this.value; renderizarJanelas()"></div></div>\${avisoErro}<div class="win-slider-box"><div class="win-slider-header"><span style="color:var(--muted);">Potência PWM (0 a 100%)</span><span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-\${idx}">\${j.pwm}%</span></div><input type="range" min="0" max="100" value="\${j.pwm}" oninput="document.getElementById('pwm-val-\${idx}').textContent=this.value+'%'" onchange="agenda[\${diaAtivo}][\${idx}].pwm=parseInt(this.value)"></div>\`;
+        d.innerHTML = \`<div class="win-header"><strong>Janela \${idx+1}</strong><label class="switch"><input type="checkbox" \${j.hab?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].hab=this.checked; renderizarJanelas()"><span class="slider"></span></label></div><div class="win-fields"><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span><input type="time" value="\${j.ini}" onchange="agenda[\${diaAtivo}][\${idx}].ini=this.value; renderizarJanelas()"></div><div><span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span><input type="time" value="\${j.fim}" onchange="agenda[\${diaAtivo}][\${idx}].fim=this.value; renderizarJanelas()"></div></div>\${avisoErro}<div class="win-slider-box"><div class="win-slider-header"><span style="color:var(--muted);">Potência PWM (0 a 100%)</span><span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-\${idx}">\${j.pwm}%</span></div><input type="range" min="0" max="100" value="\${j.pwm}" oninput="document.getElementById('pwm-val-\${idx}').textContent=this.value+'%'" onchange="agenda[\${diaAtivo}][\${idx}].pwm=parseInt(this.value)"></div><div style="margin-top:6px; padding-top:6px; border-top:1px solid #1e293b;"><div style="font-size:0.6rem; color:var(--muted); font-weight:700; margin-bottom:4px;">PERIFÉRICOS DESTA JANELA:</div><div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:4px;"><label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; background:#0f172a; padding:4px 6px; border-radius:6px; border:1px solid #1e293b; cursor:pointer;"><input type="checkbox" \${j.fluxo!==false?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].fluxo=this.checked"><span>Fluxo</span></label><label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; background:#0f172a; padding:4px 6px; border-radius:6px; border:1px solid #1e293b; cursor:pointer;"><input type="checkbox" \${j.bomba?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].bomba=this.checked"><span>Bomba</span></label><label style="display:flex; align-items:center; gap:4px; font-size:0.65rem; background:#0f172a; padding:4px 6px; border-radius:6px; border:1px solid #1e293b; cursor:pointer;"><input type="checkbox" \${j.temp!==false?'checked':''} onchange="agenda[\${diaAtivo}][\${idx}].temp=this.checked"><span>Temp</span></label></div></div>\`;
         cont.appendChild(d);
       });
 
@@ -835,6 +838,7 @@ float resistividadeOhm = 0.0f;
 float resistividadeMediaOhm = 24.0f;
 float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
+bool leituraSensorValida = true; // false enquanto INA226 estiver com leitura não confiável
 
 // Flags de Sensores Opcionais e Periféricos Independentes (Manual vs Semanal)
 bool fluxostatoHabilitado = true;
@@ -1000,23 +1004,39 @@ bool tentarLeituraBrutaINA226(float &tensao, float &corrente) {
 
 void lerINA226(float &tensao, float &corrente) {
     bool sucesso = tentarLeituraBrutaINA226(tensao, corrente);
+
     if (sucesso) {
         falhasConsecutivasI2C = 0;
+        leituraSensorValida = true;
         return;
     }
 
+    // Leitura falhou: incrementa o heartbeat de falhas consecutivas
     falhasConsecutivasI2C++;
+    leituraSensorValida = false;
+    Serial.printf("[I2C HEARTBEAT] Falha na comunicacao com o INA226 (%d/%d falhas consecutivas)\\n",
+                  falhasConsecutivasI2C, IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES);
+
+    // Mantém os últimos valores válidos (tensao/corrente são referências para
+    // sensorTensaoV/sensorCorrenteA — não sobrescrever evita inserir dados falsos)
+    tensao = sensorTensaoV;
+    corrente = sensorCorrenteA;
+
     if (falhasConsecutivasI2C >= IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES) {
+        // Tenta recuperar o barramento via firmware disparando 9 pulsos de clock
         recoverI2CBus();
+
+        // Tenta nova leitura após recuperação
         if (tentarLeituraBrutaINA226(tensao, corrente)) {
             falhasConsecutivasI2C = 0;
+            leituraSensorValida = true;
+            Serial.println("[I2C HEARTBEAT] Comunicacao restabelecida com sucesso apos recuperacao de clock!");
             return;
         }
+
+        // Se persistir com falha, bloqueia o sistema em E_I2C_FAILURE com corte de potência imediato
         registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
     }
-
-    tensao = 12.0f;
-    corrente = (correnteAtualPct / 100.0f) * 1.00f;
 }
 
 PerifericosConfig obterPerifericosAtivos() {
@@ -1191,17 +1211,24 @@ void verificarProtecoes() {
         return;
     }
 
-    if (sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
-        registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
-        return;
-    }
-    if (sensorTensaoV > IonizadorConfig::TENSAO_MAX_V_PADRAO) {
-        registrarFalha("E_OVERVOLTAGE", "Sobretensão de barramento (>13.8V)");
-        return;
-    }
-    if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && estadoSistema == SystemState::RUNNING) {
-        registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
-        return;
+    // 1-3. Proteções elétricas (sobrecorrente, sobre/subtensão) — só avaliadas
+    // com leitura do INA226 confirmada como confiável; dados obsoletos/fallback
+    // não devem mascarar nem disparar falsos positivos.
+    if (leituraSensorValida) {
+        if (sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
+            registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
+            return;
+        }
+
+        if (sensorTensaoV > IonizadorConfig::TENSAO_MAX_V_PADRAO) {
+            registrarFalha("E_OVERVOLTAGE", "Sobretensão de barramento (>13.8V)");
+            return;
+        }
+
+        if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && estadoSistema == SystemState::RUNNING) {
+            registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
+            return;
+        }
     }
     if (sensorTempHabilitado && sensorTemperaturaC > IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO) {
         registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60°C)");
@@ -1420,6 +1447,10 @@ void setupServidorWeb() {
             else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosSemanal.sensor_temp_ativo = true;
             if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosSemanal.bomba_aux_ativa = false;
             else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosSemanal.bomba_aux_ativa = true;
+
+            prefs.putBool("sem_fluxo", configPerifericosSemanal.fluxostato_ativo);
+            prefs.putBool("sem_temp", configPerifericosSemanal.sensor_temp_ativo);
+            prefs.putBool("sem_bomba", configPerifericosSemanal.bomba_aux_ativa);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}", configPerifericosSemanal.fluxostato_ativo ? "true" : "false", configPerifericosSemanal.sensor_temp_ativo ? "true" : "false", configPerifericosSemanal.bomba_aux_ativa ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
@@ -1434,6 +1465,10 @@ void setupServidorWeb() {
             else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosManual.sensor_temp_ativo = true;
             if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosManual.bomba_aux_ativa = false;
             else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosManual.bomba_aux_ativa = true;
+
+            prefs.putBool("man_fluxo", configPerifericosManual.fluxostato_ativo);
+            prefs.putBool("man_temp", configPerifericosManual.sensor_temp_ativo);
+            prefs.putBool("man_bomba", configPerifericosManual.bomba_aux_ativa);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}", configPerifericosManual.fluxostato_ativo ? "true" : "false", configPerifericosManual.sensor_temp_ativo ? "true" : "false", configPerifericosManual.bomba_aux_ativa ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
@@ -1585,24 +1620,65 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    server.on("/api/teste/cenario", HTTP_POST, []() {
-        if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("subtensao") >= 0) sensorTensaoV = 9.0f;
-            else if (corpo.indexOf("sobretensao") >= 0) sensorTensaoV = 14.2f;
-            else if (corpo.indexOf("sobrecorrente") >= 0) sensorCorrenteA = 1.8f;
-            else if (corpo.indexOf("sobretemperatura") >= 0) sensorTemperaturaC = 68.0f;
-            else if (corpo.indexOf("sem_fluxo") >= 0) fluxoAguaDetectado = false;
-            else if (corpo.indexOf("normal") >= 0) {
-                sensorTensaoV = 12.0f; sensorCorrenteA = 0.5f; sensorTemperaturaC = 25.0f; fluxoAguaDetectado = true;
-            }
-        }
-        server.send(200, "application/json", "{\"status\":\"cenario_aplicado\"}");
-    });
-
     server.on("/api/reset", HTTP_POST, []() {
         aplicarResetFalha();
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
+    });
+
+    // 19. Injeção de Cenários de Bancada (Simulação Não-Destrutiva)
+    server.on("/api/teste/cenario", HTTP_POST, []() {
+        String cenario = "";
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idx = corpo.indexOf("\"cenario\":\"");
+            if (idx >= 0) {
+                int inicio = idx + 11;
+                int fim = corpo.indexOf("\"", inicio);
+                if (fim > inicio) cenario = corpo.substring(inicio, fim);
+            }
+        }
+
+        if (cenario == "normal") {
+            sensorTensaoV = 12.0f;
+            sensorTemperaturaC = 25.0f;
+            fluxoAguaDetectado = true;
+            resistividadeMediaOhm = 24.0f;
+            resistividadeOhm = 24.0f;
+            divergenciaResistividadePct = 0.0f;
+            alarmeResistividadeDivergente = false;
+            Serial.println("[SIM] Sensores normalizados: 12.0V, 25C, Fluxo OK.");
+        } else if (cenario == "subtensao") {
+            sensorTensaoV = 9.2f;
+            registrarFalha("E_UNDERVOLTAGE", "Subtensao de barramento (<10.5V)");
+        } else if (cenario == "sobretensao") {
+            sensorTensaoV = 14.5f;
+            registrarFalha("E_OVERVOLTAGE", "Sobretensao de barramento (>13.8V)");
+        } else if (cenario == "sobrecorrente") {
+            sensorCorrenteA = 2.85f;
+            registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
+        } else if (cenario == "sobretemperatura") {
+            sensorTemperaturaC = 68.0f;
+            if (sensorTempHabilitado) {
+                registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60C)");
+            } else {
+                Serial.println("[SIM] Sobretemperatura ignorada: sensor desativado (fallback 25C).");
+            }
+        } else if (cenario == "sem_fluxo") {
+            fluxoAguaDetectado = false;
+            Serial.println("[FLUXOSTATO] Simulacao: fluxo de agua interrompido.");
+        } else if (cenario == "calcificacao") {
+            resistividadeOhm = 42.0f;
+            divergenciaResistividadePct = 75.0f;
+            alarmeResistividadeDivergente = true;
+            Serial.println("[RESISTIVIDADE] Incrustacao injetada: R=42 Ohm (+75% divergencia).");
+        } else {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Cenario desconhecido\"}");
+            return;
+        }
+
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario.c_str());
+        server.send(200, "application/json", jsonBufferEstatico);
     });
 
     server.begin();
@@ -1619,6 +1695,14 @@ void setup() {
     resistividadeMediaOhm = prefs.getFloat("r_med", 24.0f);
     volumePiscinaLitros = prefs.getUInt("vol_piscina", IonizadorConfig::VOLUME_PISCINA_PADRAO_L);
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
+
+    configPerifericosManual.fluxostato_ativo   = prefs.getBool("man_fluxo", true);
+    configPerifericosManual.sensor_temp_ativo  = prefs.getBool("man_temp", true);
+    configPerifericosManual.bomba_aux_ativa    = prefs.getBool("man_bomba", false);
+
+    configPerifericosSemanal.fluxostato_ativo  = prefs.getBool("sem_fluxo", true);
+    configPerifericosSemanal.sensor_temp_ativo = prefs.getBool("sem_temp", true);
+    configPerifericosSemanal.bomba_aux_ativa   = prefs.getBool("sem_bomba", false);
 
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, IonizadorConfig::AP_PASS_DEFAULT);

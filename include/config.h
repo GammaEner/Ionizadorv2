@@ -183,14 +183,17 @@ struct PerifericosConfig {
     bool bomba_aux_ativa;
 };
 
-// Estrutura de cada janela horária de operação com controle de corrente
+// Estrutura de cada janela horária de operação com controle de corrente e periféricos individuais
 struct JanelaOperacao {
     bool habilitada;
     uint8_t hora_inicio;
     uint8_t minuto_inicio;
     uint8_t hora_fim;
     uint8_t minuto_fim;
-    uint8_t potencia_pwm; // 0% a 100% (referência para o LD24AJTA / Buck driver)
+    uint8_t potencia_pwm;   // 0% a 100% (referência para o LD24AJTA / Buck driver)
+    bool fluxostato_ativo;  // Controle individual do fluxostato nesta janela
+    bool bomba_aux_ativa;   // Controle individual da motobomba auxiliar nesta janela
+    bool sensor_temp_ativo; // Controle individual do sensor de temperatura nesta janela
 };
 
 // Registro de Falha para Auditoria (50 últimas em SRAM com snapshot completo dos sensores e periféricos)

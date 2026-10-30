@@ -37,7 +37,7 @@ import {
 
 type Tab = 'auditoria' | 'firmware' | 'simulador' | 'preview_web';
 type FileKey = 'main.cpp' | 'config.h' | 'web_pages.h' | 'platformio.ini';
-type PreviewTab = 'manual' | 'semanal' | 'diagnostico' | 'auditoria' | 'testes';
+type PreviewTab = 'manual' | 'semanal' | 'configuracao' | 'diagnostico' | 'auditoria' | 'testes';
 
 interface RegistroFalhaUI {
   id: number;
@@ -57,6 +57,9 @@ interface JanelaSemanal {
   ini: string;
   fim: string;
   pwm: number;
+  fluxo: boolean;
+  bomba: boolean;
+  temp: boolean;
 }
 
 interface ConflitoJanela {
@@ -189,18 +192,21 @@ export default function App() {
     { id: 3, hora: '08:11:50', codigo: 'E_OVERTEMP', motivo: 'Sobretemperatura controlador (>60°C)', tensao: 12.0, corrente: 1.10, temp: 64.2, resistividade: 10.9, fluxo: 'Sem Fluxo', modo: 'Manual' }
   ]);
 
-  // Programação Semanal: 7 Dias x 6 Janelas
+  // Programação Semanal: 7 Dias x 6 Janelas com controles individuais de periféricos
   const [diaSemanalAtivo, setDiaSemanalAtivo] = useState(1); // 1 = Segunda
   const [agendaSemanal, setAgendaSemanal] = useState<JanelaSemanal[][]>(() => {
-    return Array.from({ length: 7 }, () => 
-      Array.from({ length: 6 }, (_, idx) => ({
-        hab: idx === 0,
-        ini: '08:00',
-        fim: '12:00',
-        pwm: 100
-      }))
-    );
+    const padrao: JanelaSemanal[] = [
+      { hab: true,  ini: '08:00', fim: '12:00', pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: '13:00', fim: '15:00', pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: '16:00', fim: '18:00', pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: '19:00', fim: '21:00', pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: '22:00', fim: '23:00', pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: '00:00', fim: '00:00', pwm: 100, fluxo: true,  bomba: false, temp: true }
+    ];
+    return Array.from({ length: 7 }, () => padrao.map(j => ({ ...j })));
   });
+
+  const [agendaModificada, setAgendaModificada] = useState(false);
 
   const [logTerminal, setLogTerminal] = useState<string[]>([
     '[BOOT] ESP32 Inicializado com sucesso.',
@@ -755,6 +761,80 @@ export default function App() {
                 </div>
               </div>
 
+              {/* BLOCO DO MODO CHOQUE INTERTRAVADO */}
+              <div className="bg-purple-950/40 border border-purple-800/60 p-4 rounded-xl space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-purple-400" />
+                    <span className="text-xs font-bold uppercase text-purple-200">
+                      Modo Choque (Super-Ionização)
+                    </span>
+                  </div>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    modoChoqueAtivo 
+                      ? 'bg-purple-900 text-purple-200 border-purple-500 animate-pulse' 
+                      : 'bg-slate-900 text-slate-400 border-slate-700'
+                  }`}>
+                    {modoChoqueAtivo ? 'EM ANDAMENTO (100% PWM)' : 'DESATIVADO'}
+                  </span>
+                </div>
+
+                <p className="text-[11px] text-purple-300/80 leading-relaxed">
+                  Super-ionização a 100% de PWM com duração programada em horas. Intertravado para desativar automaticamente se ocorrer qualquer falha do sistema ou se o tempo esgotar.
+                </p>
+
+                <div className="bg-slate-950/80 p-3 rounded-lg border border-purple-900/50 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <span className="text-xs font-bold text-slate-200 block">Duração do Choque:</span>
+                      <span className="text-[10px] text-slate-400">Desligamento automático ao término</span>
+                    </div>
+                    <select
+                      value={duracaoChoqueHoras}
+                      disabled={modoChoqueAtivo}
+                      onChange={(e) => setDuracaoChoqueHoras(Number(e.target.value))}
+                      className="bg-slate-900 border border-purple-800/80 rounded-lg px-2.5 py-1.5 text-xs text-purple-200 font-mono font-bold focus:outline-none focus:border-purple-500 disabled:opacity-50"
+                    >
+                      <option value={1}>1 hora</option>
+                      <option value={2}>2 horas</option>
+                      <option value={3}>3 horas</option>
+                      <option value={4}>4 horas</option>
+                      <option value={6}>6 horas</option>
+                      <option value={8}>8 horas</option>
+                      <option value={12}>12 horas</option>
+                    </select>
+                  </div>
+
+                  {modoChoqueAtivo && (
+                    <div className="bg-purple-950/80 border border-purple-700 rounded-lg p-2.5 text-center space-y-1">
+                      <span className="text-[10px] font-bold uppercase text-purple-300 tracking-wider block">
+                        Tempo Restante do Choque
+                      </span>
+                      <div className="text-2xl font-black font-mono text-purple-100 tracking-wider">
+                        {String(Math.floor(tempoRestanteChoqueS / 3600)).padStart(2, '0')}:
+                        {String(Math.floor((tempoRestanteChoqueS % 3600) / 60)).padStart(2, '0')}:
+                        {String(tempoRestanteChoqueS % 60).padStart(2, '0')}
+                      </div>
+                      <span className="text-[9px] text-purple-400 block">
+                        Intertravamento ativo: desliga imediatamente em caso de falha ou término
+                      </span>
+                    </div>
+                  )}
+
+                  <button
+                    onClick={() => modoChoqueAtivo ? cancelarChoque() : iniciarChoque(duracaoChoqueHoras, 'manual')}
+                    className={`w-full py-2.5 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition ${
+                      modoChoqueAtivo
+                        ? 'bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800'
+                        : 'bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-lg shadow-purple-950/50'
+                    }`}
+                  >
+                    <Zap className="w-4 h-4 fill-current" />
+                    {modoChoqueAtivo ? 'Cancelar Choque' : 'Ativar Choque (100% PWM)'}
+                  </button>
+                </div>
+              </div>
+
               {/* HARDWARE DRV8871 & SENSORES OPCIONAIS */}
               <div className="bg-slate-900 border border-slate-800 p-4 rounded-xl space-y-3">
                 <span className="text-xs font-bold uppercase text-slate-300 block mb-2">
@@ -864,6 +944,22 @@ export default function App() {
 
             {/* Sub-Navegação interna da página embarcada */}
             <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-4">
+              {/* Header do Dispositivo com Badge Fixo de Conexão */}
+              <div className="flex justify-between items-center pb-3 border-b border-slate-800">
+                <div>
+                  <div className="font-extrabold text-sm text-slate-100">Ionizador <span className="text-cyan-400">Smart V1</span></div>
+                  <div className="text-[10px] text-slate-400 font-mono">ESP32 &bull; DRV8871 + INA226</div>
+                </div>
+                <div className="flex flex-col items-end gap-1">
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800 uppercase">
+                    {simEstado}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-800">
+                    ● Conectado
+                  </span>
+                </div>
+              </div>
+
               <div className="flex gap-2 overflow-x-auto pb-2 border-b border-slate-800">
                 <button
                   onClick={() => setPreviewTab('manual')}
@@ -882,12 +978,12 @@ export default function App() {
                   📅 Semanal
                 </button>
                 <button
-                  onClick={() => setPreviewTab('diagnostico')}
+                  onClick={() => setPreviewTab('configuracao')}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                    previewTab === 'diagnostico' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                    previewTab === 'configuracao' || previewTab === 'diagnostico' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                   }`}
                 >
-                  🔬 Diagnóstico
+                  ⚙️ Configuração
                 </button>
                 <button
                   onClick={() => setPreviewTab('auditoria')}
@@ -930,6 +1026,74 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* BLOCO DO MODO CHOQUE INTERTRAVADO (PRÉVIA WEB) */}
+                  <div className="bg-purple-950/40 p-4 rounded-xl border border-purple-800/70 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <div className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-purple-400" />
+                        <span className="font-bold text-purple-200">Modo Choque (Super-Ionização)</span>
+                      </div>
+                      <span className={`text-[9px] font-bold px-2 py-0.5 rounded-full border ${
+                        modoChoqueAtivo ? 'bg-purple-900 text-purple-200 border-purple-500' : 'bg-slate-900 text-slate-400 border-slate-700'
+                      }`}>
+                        {modoChoqueAtivo ? 'ATIVO (100% PWM)' : 'DESATIVADO'}
+                      </span>
+                    </div>
+
+                    {/* AVISO VISUAL DE ALTA POTÊNCIA (100% PWM CONTÍNUO) */}
+                    <div className="bg-purple-950/90 border border-purple-600/80 rounded-lg p-2.5 flex items-start gap-2 text-purple-200">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="text-[11px] leading-tight">
+                        <strong className="text-amber-300 uppercase block mb-0.5">Aviso: Modo de Alta Potência (100% PWM Contínuo)</strong>
+                        Aplica corrente máxima nos eletrodos para dosagem acelerada. Intertravado automaticamente com corte imediato em caso de falha do sistema, falta de fluxo de água ou término do tempo programado.
+                      </div>
+                    </div>
+
+                    <div className="flex justify-between items-center bg-slate-950 p-2.5 rounded-lg border border-purple-900/40">
+                      <div>
+                        <span className="font-bold text-slate-200 block">Duração Programada:</span>
+                        <span className="text-[10px] text-slate-400">Seletor de 1 a 6 horas (config.h)</span>
+                      </div>
+                      <select
+                        value={duracaoChoqueHoras}
+                        disabled={modoChoqueAtivo}
+                        onChange={(e) => setDuracaoChoqueHoras(Number(e.target.value))}
+                        className="bg-slate-900 border border-purple-800 text-purple-200 rounded px-2 py-1 font-mono font-bold"
+                      >
+                        <option value={1}>1 hora</option>
+                        <option value={2}>2 horas (Padrão)</option>
+                        <option value={3}>3 horas</option>
+                        <option value={4}>4 horas</option>
+                        <option value={5}>5 horas</option>
+                        <option value={6}>6 horas (Máx)</option>
+                      </select>
+                    </div>
+
+                    {modoChoqueAtivo && (
+                      <div className="bg-purple-950 border border-purple-700 rounded-lg p-2 text-center">
+                        <span className="text-[10px] text-purple-300 block">Tempo Restante de Super-Ionização</span>
+                        <div className="text-xl font-black font-mono text-purple-100">
+                          {String(Math.floor(tempoRestanteChoqueS / 3600)).padStart(2, '0')}:
+                          {String(Math.floor((tempoRestanteChoqueS % 3600) / 60)).padStart(2, '0')}:
+                          {String(tempoRestanteChoqueS % 60).padStart(2, '0')}
+                        </div>
+                        <span className="text-[9px] text-purple-300/80 block mt-0.5">⚡ 100% PWM Ativo &bull; Desligamento automático garantido</span>
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => modoChoqueAtivo ? cancelarChoque() : iniciarChoque(duracaoChoqueHoras, 'manual')}
+                      className={`w-full py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-1.5 transition ${
+                        modoChoqueAtivo 
+                          ? 'bg-rose-950 text-rose-200 border border-rose-800 hover:bg-rose-900' 
+                          : 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow hover:opacity-95'
+                      }`}
+                    >
+                      <Zap className="w-3.5 h-3.5 fill-current" />
+                      {modoChoqueAtivo ? '⏹ Cancelar Modo Choque' : '⚡ Iniciar Modo Choque'}
+                    </button>
+                  </div>
+
                   <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
                     <span className="font-bold text-slate-200 block">Opções de Entrada &amp; Periféricos</span>
                     <div className="flex justify-between items-center py-1 border-b border-slate-900">
@@ -958,6 +1122,10 @@ export default function App() {
               {previewTab === 'semanal' && (() => {
                 const conflitoDia = validarJanelasDia(agendaSemanal[diaSemanalAtivo]);
                 const totalConflitosSemana = agendaSemanal.reduce((acc, dia, idx) => acc + (validarJanelasDia(dia).temErro ? 1 : 0), 0);
+                const atualizarAgenda = (nova: JanelaSemanal[][]) => {
+                  setAgendaSemanal(nova);
+                  setAgendaModificada(true);
+                };
 
                 return (
                   <div className="space-y-3 text-xs">
@@ -971,6 +1139,7 @@ export default function App() {
                           const modelo = agendaSemanal[diaSemanalAtivo];
                           const novaAgenda = Array.from({ length: 7 }, () => modelo.map(j => ({ ...j })));
                           setAgendaSemanal(novaAgenda);
+                          setAgendaModificada(true);
                           adicionarLog(`[SEMANAL] Configuração de ${NOMES_DIAS[diaSemanalAtivo]} clonada com sucesso para toda a semana!`);
                         }}
                         className="bg-cyan-950 hover:bg-cyan-900 text-cyan-300 border border-cyan-800/80 px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
@@ -1033,7 +1202,7 @@ export default function App() {
                                   onChange={(e) => {
                                     const nova = [...agendaSemanal];
                                     nova[diaSemanalAtivo][idx].hab = e.target.checked;
-                                    setAgendaSemanal(nova);
+                                    atualizarAgenda(nova);
                                   }} 
                                   className="accent-cyan-400 w-4 h-4 rounded cursor-pointer" 
                                 />
@@ -1050,7 +1219,7 @@ export default function App() {
                                   onChange={(e) => {
                                     const nova = [...agendaSemanal];
                                     nova[diaSemanalAtivo][idx].ini = e.target.value;
-                                    setAgendaSemanal(nova);
+                                    atualizarAgenda(nova);
                                   }} 
                                   className="bg-slate-900 border border-slate-800 rounded px-2 py-1 w-full text-slate-200 font-mono disabled:opacity-50" 
                                 />
@@ -1064,7 +1233,7 @@ export default function App() {
                                   onChange={(e) => {
                                     const nova = [...agendaSemanal];
                                     nova[diaSemanalAtivo][idx].fim = e.target.value;
-                                    setAgendaSemanal(nova);
+                                    atualizarAgenda(nova);
                                   }} 
                                   className="bg-slate-900 border border-slate-800 rounded px-2 py-1 w-full text-slate-200 font-mono disabled:opacity-50" 
                                 />
@@ -1092,10 +1261,72 @@ export default function App() {
                                 onChange={(e) => {
                                   const nova = [...agendaSemanal];
                                   nova[diaSemanalAtivo][idx].pwm = parseInt(e.target.value);
-                                  setAgendaSemanal(nova);
+                                  atualizarAgenda(nova);
                                 }} 
                                 className="w-full h-1.5 bg-slate-800 rounded appearance-none cursor-pointer accent-cyan-400 disabled:opacity-50" 
                               />
+                            </div>
+
+                            {/* Controles individuais de periféricos para esta janela */}
+                            <div className="pt-1 border-t border-slate-800/80">
+                              <div className="text-[10px] text-slate-400 font-bold uppercase tracking-wider mb-1.5">
+                                Periféricos desta Janela:
+                              </div>
+                              <div className="grid grid-cols-3 gap-1.5">
+                                <label className={`flex items-center gap-1.5 p-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer select-none ${
+                                  !j.hab ? 'opacity-40 pointer-events-none bg-slate-900 border-slate-800 text-slate-500' :
+                                  j.fluxo ? 'bg-cyan-950/60 border-cyan-800/70 text-cyan-300' : 'bg-slate-900 border-slate-800 text-slate-400'
+                                }`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={j.fluxo}
+                                    disabled={!j.hab}
+                                    onChange={(e) => {
+                                      const nova = [...agendaSemanal];
+                                      nova[diaSemanalAtivo][idx].fluxo = e.target.checked;
+                                      atualizarAgenda(nova);
+                                    }}
+                                    className="rounded border-slate-700 bg-slate-800 text-cyan-500 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5"
+                                  />
+                                  <span>Fluxo</span>
+                                </label>
+
+                                <label className={`flex items-center gap-1.5 p-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer select-none ${
+                                  !j.hab ? 'opacity-40 pointer-events-none bg-slate-900 border-slate-800 text-slate-500' :
+                                  j.bomba ? 'bg-amber-950/60 border-amber-800/70 text-amber-300' : 'bg-slate-900 border-slate-800 text-slate-400'
+                                }`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={j.bomba}
+                                    disabled={!j.hab}
+                                    onChange={(e) => {
+                                      const nova = [...agendaSemanal];
+                                      nova[diaSemanalAtivo][idx].bomba = e.target.checked;
+                                      atualizarAgenda(nova);
+                                    }}
+                                    className="rounded border-slate-700 bg-slate-800 text-amber-500 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5"
+                                  />
+                                  <span>Bomba</span>
+                                </label>
+
+                                <label className={`flex items-center gap-1.5 p-1.5 rounded-lg border text-[11px] font-medium transition cursor-pointer select-none ${
+                                  !j.hab ? 'opacity-40 pointer-events-none bg-slate-900 border-slate-800 text-slate-500' :
+                                  j.temp ? 'bg-emerald-950/60 border-emerald-800/70 text-emerald-300' : 'bg-slate-900 border-slate-800 text-slate-400'
+                                }`}>
+                                  <input
+                                    type="checkbox"
+                                    checked={j.temp}
+                                    disabled={!j.hab}
+                                    onChange={(e) => {
+                                      const nova = [...agendaSemanal];
+                                      nova[diaSemanalAtivo][idx].temp = e.target.checked;
+                                      atualizarAgenda(nova);
+                                    }}
+                                    className="rounded border-slate-700 bg-slate-800 text-emerald-500 focus:ring-0 focus:ring-offset-0 w-3.5 h-3.5"
+                                  />
+                                  <span>Temp</span>
+                                </label>
+                              </div>
                             </div>
                           </div>
                         );
@@ -1104,27 +1335,143 @@ export default function App() {
 
                     <div className="pt-2">
                       <button
-                        disabled={conflitoDia.temErro}
+                        disabled={conflitoDia.temErro || !agendaModificada}
                         onClick={() => {
                           if (conflitoDia.temErro) return;
+                          setAgendaModificada(false);
                           adicionarLog(`[SEMANAL] Programação semanal consistente salva com sucesso no ESP32!`);
                         }}
                         className={`w-full py-2.5 rounded-xl font-bold text-xs transition shadow-sm ${
                           conflitoDia.temErro 
                             ? 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700' 
-                            : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950'
+                            : agendaModificada
+                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 cursor-pointer shadow-lg'
+                              : 'bg-slate-900 text-emerald-400 border border-emerald-800/80 cursor-default'
                         }`}
                       >
-                        {conflitoDia.temErro ? '⚠️ Conflito de Horários Detectado (Corrija as Janelas para Salvar)' : '💾 Salvar Programação Semanal na Memória'}
+                        {conflitoDia.temErro 
+                          ? '⚠️ Conflito de Horários Detectado (Corrija as Janelas para Salvar)' 
+                          : agendaModificada 
+                            ? '💾 Salvar Programação Semanal na Memória' 
+                            : '✅ Programação Salva (Sem alterações pendentes)'}
                       </button>
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Sub-tela Diagnóstico */}
-              {previewTab === 'diagnostico' && (
+              {/* Sub-tela Configuração & Calculadora PPM */}
+              {(previewTab === 'configuracao' || previewTab === 'diagnostico') && (
                 <div className="space-y-4 text-xs">
+                  {/* CALCULADORA DE DOSAGEM DE COBRE (PPM) */}
+                  <div className="bg-slate-950 p-4 rounded-xl border border-cyan-800/80 space-y-3">
+                    <div className="flex justify-between items-center">
+                      <div className="flex items-center gap-1.5">
+                        <Waves className="w-4 h-4 text-cyan-400" />
+                        <span className="font-bold text-cyan-200 text-sm">💧 Dosagem de Cobre (Calculadora PPM)</span>
+                      </div>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-cyan-950 text-cyan-300 border border-cyan-800">
+                        LEI DE FARADAY
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">
+                      Informe o residual medido via reagente/fotômetro. O algoritmo calcula a massa de cobre e o tempo recomendado a 1.0A (1.185 g/Ah).
+                    </p>
+
+                    {/* SELETOR FASE INICIAL VS MANUTENÇÃO */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        onClick={() => { setPpmFase('inicial'); setPpmAlvo(0.40); }}
+                        className={`py-2 px-3 rounded-lg font-bold text-xs border transition ${
+                          ppmFase === 'inicial'
+                            ? 'bg-cyan-950/80 border-cyan-500 text-cyan-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        🚀 Fase Inicial (Frequente)
+                      </button>
+                      <button
+                        onClick={() => { setPpmFase('manutencao'); setPpmAlvo(0.30); }}
+                        className={`py-2 px-3 rounded-lg font-bold text-xs border transition ${
+                          ppmFase === 'manutencao'
+                            ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
+                            : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        🛡️ Fase Manutenção (Espaçada)
+                      </button>
+                    </div>
+
+                    <div className="bg-slate-900/90 border border-slate-800 rounded-lg p-2.5 text-[11px] text-slate-300">
+                      {ppmFase === 'inicial' ? (
+                        <span><strong>Fase Inicial:</strong> Medições a cada 2 a 3 dias até atingir 0.30 a 0.40 PPM de residual.</span>
+                      ) : (
+                        <span><strong>Fase Manutenção:</strong> Medições espaçadas a cada 7 a 15 dias para residual estável de 0.20 a 0.40 PPM.</span>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <span className="text-slate-400 block mb-1">PPM Medido Atual:</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0"
+                          max="2.0"
+                          value={ppmMedido}
+                          onChange={(e) => setPpmMedido(parseFloat(e.target.value) || 0)}
+                          className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 w-full font-mono text-slate-200 text-xs focus:border-cyan-500 focus:outline-none"
+                        />
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block mb-1">PPM Alvo (0.20 a 0.40):</span>
+                        <input
+                          type="number"
+                          step="0.05"
+                          min="0.20"
+                          max="0.40"
+                          value={ppmAlvo}
+                          onChange={(e) => setPpmAlvo(parseFloat(e.target.value) || 0.30)}
+                          className="bg-slate-900 border border-slate-800 rounded-lg px-3 py-1.5 w-full font-mono text-slate-200 text-xs focus:border-cyan-500 focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    {/* RESULTADO DO CÁLCULO */}
+                    <div className="bg-cyan-950/40 border border-cyan-800/80 rounded-xl p-3 text-center space-y-1">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-cyan-400 block">Massa de Cobre</span>
+                          <span className="text-xl font-black font-mono text-cyan-200">{massaCuNecessariaG.toFixed(2)} g</span>
+                        </div>
+                        <div>
+                          <span className="text-[10px] font-bold uppercase text-cyan-400 block">Horas Recomendadas</span>
+                          <span className="text-xl font-black font-mono text-cyan-200">{horasIonizacaoPpm.toFixed(1)} h</span>
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-cyan-300 pt-1">
+                        {horasIonizacaoPpm <= 0.05 
+                          ? 'PPM já atingiu a meta. Nenhuma dosagem necessária.' 
+                          : `Necessário dosar ~${massaCuNecessariaG.toFixed(2)}g de cobre puro (~${horasIonizacaoPpm.toFixed(1)}h a 1.0A).`}
+                      </p>
+                    </div>
+
+                    <div className="flex gap-2">
+                      <button
+                        onClick={() => {
+                          const horas = Math.max(1, Math.min(6, Math.round(horasIonizacaoPpm || 2)));
+                          setDuracaoChoqueHoras(horas);
+                          setPreviewTab('manual');
+                          adicionarLog(`[PPM] Tempo de ${horas}h configurado para o Modo Choque!`);
+                        }}
+                        className="flex-1 bg-purple-900 hover:bg-purple-800 text-purple-200 py-2 rounded-lg font-bold text-xs border border-purple-700 transition"
+                      >
+                        ⚡ Usar no Modo Choque
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* RESISTIVIDADE DA CÉLULA */}
                   <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-3">
                     <span className="font-bold text-slate-200 block text-sm">Resistividade da Célula &amp; Qualidade da Água</span>
                     <div className="grid grid-cols-2 gap-3">
@@ -1149,6 +1496,7 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* VOLUME DA PISCINA */}
                   <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-wrap justify-between items-center gap-3">
                     <div>
                       <span className="font-bold text-slate-200 block text-sm">Volume da Piscina</span>
@@ -1254,6 +1602,27 @@ export default function App() {
                     <p className="text-[11px] text-slate-400">
                       O botão acima permanece permanentemente visível nesta aba, garantindo total controle antes e depois de liberar a corrente física.
                     </p>
+
+                    {/* RECUPERAÇÃO DO BARRAMENTO I2C (INA226) */}
+                    <div className="bg-slate-900 border border-slate-800 rounded-lg p-3 space-y-2 mt-2">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-cyan-300 text-xs">🔄 Recuperação Manual do Barramento I2C</span>
+                        {i2cRecuperando && (
+                          <span className="text-[10px] text-amber-300 animate-pulse font-mono">9 pulsos em SCL...</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400 leading-relaxed">
+                        <strong>Quando usar:</strong> Utilize após falhas I2C recorrentes (<code>E_I2C_FAILURE</code>) ou congelamento das leituras do sensor INA226 (SDA=GPIO 21, SCL=GPIO 22). Executa rotina de clock manual para liberar escravos travados.
+                      </p>
+                      <button
+                        onClick={restaurarBarramentoI2C}
+                        disabled={i2cRecuperando}
+                        className="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-800/80 font-bold text-xs transition flex items-center justify-center gap-2"
+                      >
+                        <RotateCcw className={`w-3.5 h-3.5 ${i2cRecuperando ? 'animate-spin' : ''}`} />
+                        {i2cRecuperando ? 'Executando pulsos em SCL...' : '🔄 Executar Reset Manual do I2C (9 Pulsos SCL)'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               )}
