@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Bancada de Testes - Ionizador Smart V1</title>
+  <style>
+    body { background: #090d16; color: #e2e8f0; font-family: sans-serif; padding: 12px; }
+    .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+    .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 12px; cursor: pointer; }
+    .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
+    .unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
+    a { color: #06b6d4; text-decoration: none; font-size: 0.8rem; font-weight:700; }
+  </style>
+</head>
+<body>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <h2>Bancada de Comissionamento 🛠️</h2>
+    <a href="/">← Voltar ao Painel</a>
+  </div>
+
+  <div class="box">
+    <button class="btn-lock locked" id="teste-btn-lock" onclick="toggleLock()">
+      🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)
+    </button>
+    <p style="font-size:0.75rem; color:#94a3b8;">
+      Esta opção permanece visível antes e depois do desbloqueio, permitindo ligar e desligar a corrente física dos eletrodos a qualquer momento.
+    </p>
+  </div>
+
+  <script>
+    async function toggleLock() {
+      const res = await fetch('/api/teste/potencia_hab', {method:'POST'});
+      const d = await res.json();
+      const b = document.getElementById('teste-btn-lock');
+      if (d.potencia_habilitada) {
+        b.className = "btn-lock unlocked";
+        b.textContent = "⚡ ESTÁGIO DE POTÊNCIA: LIBERADO";
+      } else {
+        b.className = "btn-lock locked";
+        b.textContent = "🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)";
+      }
+    }
+  </script>
+</body>
+</html>
