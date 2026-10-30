@@ -1273,11 +1273,12 @@ void setupServidorWeb() {
     // 4. API de Diagnóstico e Configuração de Sensores
     server.on("/api/diagnostico/config", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("\"fluxostato_ativo\":false") >= 0) { configPerifericos.fluxostato_ativo = false; prefs.putBool("per_fluxo", false); }
-            else if (corpo.indexOf("\"fluxostato_ativo\":true") >= 0) { configPerifericos.fluxostato_ativo = true; prefs.putBool("per_fluxo", true); }
+            const char* corpo = server.arg("plain").c_str();
+            int fl = jsonBooleano(corpo, "fluxostato_ativo");
+            if (fl >= 0) { configPerifericos.fluxostato_ativo = (fl == 1); prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo); }
 
-            if (corpo.indexOf("\"temp_ativa\":false") >= 0) {
+            int tp = jsonBooleano(corpo, "temp_ativa");
+            if (tp == 0) {
                 // Bloqueia desativar a proteção térmica com potência aplicada
                 if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
                     Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
@@ -1285,16 +1286,15 @@ void setupServidorWeb() {
                     configPerifericos.sensor_temp_ativo = false;
                     prefs.putBool("per_temp", false);
                 }
-            }
-            else if (corpo.indexOf("\"temp_ativa\":true") >= 0) { configPerifericos.sensor_temp_ativo = true; prefs.putBool("per_temp", true); }
+            } else if (tp == 1) { configPerifericos.sensor_temp_ativo = true; prefs.putBool("per_temp", true); }
 
-            if (corpo.indexOf("\"reset_rmedia\":true") >= 0) {
+            if (jsonBooleano(corpo, "reset_rmedia") == 1) {
                 resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
             }
 
-            int idxVol = corpo.indexOf("\"volume_litros\":");
-            if (idxVol >= 0) {
-                volumePiscinaLitros = corpo.substring(idxVol + 16).toInt();
+            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
+            if (novoVol > 0) {
+                volumePiscinaLitros = (uint32_t)novoVol;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
             }
         }
@@ -1304,15 +1304,12 @@ void setupServidorWeb() {
     // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
     server.on("/api/volume", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            int idxVol = corpo.indexOf("\"volume_litros\":");
-            if (idxVol >= 0) {
-                uint32_t novoVol = corpo.substring(idxVol + 16).toInt();
-                if (novoVol >= 1000 && novoVol <= 1000000) {
-                    volumePiscinaLitros = novoVol;
-                    prefs.putUInt("vol_piscina", volumePiscinaLitros);
-                    Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", volumePiscinaLitros);
-                }
+            const char* corpo = server.arg("plain").c_str();
+            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
+            if (novoVol >= 1000 && novoVol <= 1000000) {
+                volumePiscinaLitros = (uint32_t)novoVol;
+                prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", volumePiscinaLitros);
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
@@ -1323,17 +1320,13 @@ void setupServidorWeb() {
     // 6. Controle do Modo Choque (Super-Ionização a 100% PWM)
     server.on("/api/choque", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            bool ativar = corpo.indexOf("\"ativo\":true") >= 0;
-            uint8_t durH = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
-            int idxDur = corpo.indexOf("\"duracao_horas\":");
-            if (idxDur >= 0) {
-                durH = corpo.substring(idxDur + 16).toInt();
-            } else {
-                idxDur = corpo.indexOf("\"duracao_h\":");
-                if (idxDur >= 0) durH = corpo.substring(idxDur + 12).toInt();
-            }
-            ModoOperacao orig = (corpo.indexOf("\"origem\":\"semanal\"") >= 0) ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
+            const char* corpo = server.arg("plain").c_str();
+            bool ativar = (jsonBooleano(corpo, "ativo") == 1);
+            long dh = jsonInteiro(corpo, "duracao_horas", jsonInteiro(corpo, "duracao_h", IonizadorConfig::CHOQUE_DURACAO_PADRAO_H));
+            uint8_t durH = (uint8_t)constrain(dh, 0, 255);
+            char origemStr[16];
+            ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
+                                ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
             if (ativar) {
                 iniciarModoChoque(durH, orig);
             } else {
@@ -1355,15 +1348,10 @@ void setupServidorWeb() {
     // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
     server.on("/api/perifericos", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericos.fluxostato_ativo = false;
-            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericos.fluxostato_ativo = true;
-
-            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericos.sensor_temp_ativo = false;
-            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericos.sensor_temp_ativo = true;
-
-            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericos.bomba_aux_ativa = false;
-            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericos.bomba_aux_ativa = true;
+            const char* corpo = server.arg("plain").c_str();
+            int fl = jsonBooleano(corpo, "fluxostato"); if (fl >= 0) configPerifericos.fluxostato_ativo = (fl == 1);
+            int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
+            int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
 
             prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo);
             prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
@@ -1383,14 +1371,12 @@ void setupServidorWeb() {
         float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
         bool faseIni = true;
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            int idxAtual = corpo.indexOf("\"ppm_atual\":");
-            if (idxAtual >= 0) ppmAtual = corpo.substring(idxAtual + 12).toFloat();
-            int idxAlvo = corpo.indexOf("\"ppm_alvo\":");
-            if (idxAlvo >= 0) ppmAlvo = corpo.substring(idxAlvo + 11).toFloat();
-            if (corpo.indexOf("\"fase\":\"manutencao\"") >= 0 || corpo.indexOf("\"fase_inicial\":false") >= 0) {
-                faseIni = false;
-            }
+            const char* corpo = server.arg("plain").c_str();
+            ppmAtual = jsonDecimal(corpo, "ppm_atual", 0.0f);
+            ppmAlvo  = jsonDecimal(corpo, "ppm_alvo", IonizadorConfig::PPM_DEFAULT_TARGET);
+            char fase[16];
+            if (jsonTexto(corpo, "fase", fase, sizeof(fase)) && strcmp(fase, "manutencao") == 0) faseIni = false;
+            if (jsonBooleano(corpo, "fase_inicial") == 0) faseIni = false;
         }
         PpmCalculoResultado r = calcularDosagemPpm(ppmAtual, ppmAlvo, faseIni);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
@@ -1423,10 +1409,10 @@ void setupServidorWeb() {
             return;
         }
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            int idxPwm = corpo.indexOf("\"pwm\":");
-            if (idxPwm >= 0) {
-                int novoPwm = corpo.substring(idxPwm + 6).toInt();
+            const char* corpo = server.arg("plain").c_str();
+            long pwmLido = jsonInteiro(corpo, "pwm", -1);
+            if (pwmLido >= 0) {
+                int novoPwm = (int)pwmLido;
                 if (novoPwm >= 0 && novoPwm <= 100) {
                     // Guarda a preferência manual do usuário (fonte de verdade)
                     potenciaManualPct = novoPwm;
@@ -1469,18 +1455,16 @@ void setupServidorWeb() {
 
     server.on("/api/eng/inversao", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            int idx = corpo.indexOf("\"intervalo_s\":");
-            if (idx >= 0) {
-                long val = corpo.substring(idx + 14).toInt();
+            const char* corpo = server.arg("plain").c_str();
+            long val = jsonInteiro(corpo, "intervalo_s", -1);
+            if (val >= 0) {
                 if (val < 60) val = 60;
                 if (val > 86400) val = 86400;
                 inversaoIntervaloSeg = (uint32_t)val;
                 prefs.putUInt("inv_int", inversaoIntervaloSeg);
             }
-            int idxc = corpo.indexOf("\"carga_alvo_mah\":");
-            if (idxc >= 0) {
-                long mah = corpo.substring(idxc + 17).toInt();
+            long mah = jsonInteiro(corpo, "carga_alvo_mah", -1);
+            if (mah >= 0) {
                 if (mah < 10) mah = 10;         // mínimo 10 mAh
                 if (mah > 100000) mah = 100000; // máximo 100 Ah
                 alvoCargaAh = mah / 1000.0f;
@@ -1588,7 +1572,7 @@ void setupServidorWeb() {
             return;
         }
 
-        String corpo = server.arg("plain");
+        const char* corpo = server.arg("plain").c_str();
         if (parsearAgendaJSON(corpo)) {
             prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
             server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
@@ -1601,9 +1585,9 @@ void setupServidorWeb() {
 #if FIRMWARE_ENGENHARIA
     server.on("/api/teste/potencia_hab", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("\"habilitada\":true") >= 0) saidaPotenciaHabilitada = true;
-            else if (corpo.indexOf("\"habilitada\":false") >= 0) {
+            int hab = jsonBooleano(server.arg("plain").c_str(), "habilitada");
+            if (hab == 1) saidaPotenciaHabilitada = true;
+            else if (hab == 0) {
                 saidaPotenciaHabilitada = false;
                 aplicarSaidaPotencia(0);
             }
@@ -1622,18 +1606,12 @@ void setupServidorWeb() {
     // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/teste/cenario", HTTP_POST, []() {
-        String cenario = "";
+        char cenario[24] = "";
         if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            int idx = corpo.indexOf("\"cenario\":\"");
-            if (idx >= 0) {
-                int inicio = idx + 11;
-                int fim = corpo.indexOf("\"", inicio);
-                if (fim > inicio) cenario = corpo.substring(inicio, fim);
-            }
+            jsonTexto(server.arg("plain").c_str(), "cenario", cenario, sizeof(cenario));
         }
 
-        if (cenario == "normal") {
+        if (strcmp(cenario, "normal") == 0) {
             sensorTensaoV = 12.0f;
             sensorTemperaturaC = 25.0f;
             fluxoAguaDetectado = true;
@@ -1642,26 +1620,26 @@ void setupServidorWeb() {
             divergenciaResistividadePct = 0.0f;
             alarmeResistividadeDivergente = false;
             Serial.println("[SIM] Sensores normalizados: 12.0V, 25C, Fluxo OK.");
-        } else if (cenario == "subtensao") {
+        } else if (strcmp(cenario, "subtensao") == 0) {
             sensorTensaoV = 9.2f;
             registrarFalha("E_UNDERVOLTAGE", "Subtensao de barramento (<10.5V)");
-        } else if (cenario == "sobretensao") {
+        } else if (strcmp(cenario, "sobretensao") == 0) {
             sensorTensaoV = 14.5f;
             registrarFalha("E_OVERVOLTAGE", "Sobretensao de barramento (>13.8V)");
-        } else if (cenario == "sobrecorrente") {
+        } else if (strcmp(cenario, "sobrecorrente") == 0) {
             sensorCorrenteA = 2.85f;
             registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
-        } else if (cenario == "sobretemperatura") {
+        } else if (strcmp(cenario, "sobretemperatura") == 0) {
             sensorTemperaturaC = 68.0f;
             if (sensorTempHabilitado) {
                 registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60C)");
             } else {
                 Serial.println("[SIM] Sobretemperatura ignorada: sensor desativado (fallback 25C).");
             }
-        } else if (cenario == "sem_fluxo") {
+        } else if (strcmp(cenario, "sem_fluxo") == 0) {
             fluxoAguaDetectado = false;
             Serial.println("[FLUXOSTATO] Simulacao: fluxo de agua interrompido.");
-        } else if (cenario == "calcificacao") {
+        } else if (strcmp(cenario, "calcificacao") == 0) {
             resistividadeOhm = 42.0f;
             divergenciaResistividadePct = 75.0f;
             alarmeResistividadeDivergente = true;
@@ -1672,7 +1650,7 @@ void setupServidorWeb() {
         }
 
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario.c_str());
+            "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 #endif
