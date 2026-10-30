@@ -246,6 +246,22 @@ void inicializarINA226() {
     Wire.write(0x45); // MSB
     Wire.write(0x27); // LSB
     Wire.endTransmission();
+
+    // Verificação de identidade do dispositivo (Manufacturer ID = 0x5449 "TI")
+    // Evita aceitar dados de um dispositivo errado que responda em 0x40.
+    Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
+    Wire.write(0xFE); // Manufacturer ID
+    if (Wire.endTransmission(false) == 0 &&
+        Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
+        uint16_t mfg = (Wire.read() << 8) | Wire.read();
+        if (mfg != 0x5449) {
+            Serial.printf("[I2C] AVISO: Manufacturer ID inesperado (0x%04X) no endereco 0x40.\n", mfg);
+        } else {
+            Serial.println("[I2C] INA226 identificado com sucesso (Manufacturer ID 0x5449).");
+        }
+    } else {
+        Serial.println("[I2C] AVISO: INA226 nao respondeu a leitura de identidade no boot.");
+    }
 }
 
 bool tentarLeituraBrutaINA226(float &tensao, float &corrente) {
