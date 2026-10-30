@@ -225,7 +225,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <button class="nav-tab" onclick="trocarAba('semanal')">📅 Semanal</button>
     <button class="nav-tab" onclick="trocarAba('configuracao')">⚙️ Configuração</button>
     <button class="nav-tab" onclick="trocarAba('auditoria')">📋 Auditoria</button>
-    <button class="nav-tab" onclick="trocarAba('testes')">🛠️ Testes</button>
   </div>
 
   <!-- 1. ABA MANUAL -->
@@ -259,12 +258,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         <button id="btn-manual-parar" class="btn-act btn-stop" onclick="pararManual()">⏹ Parar</button>
       </div>
 
-      <div class="row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-        <span>Inversão de Polaridade (Ponte H):</span>
-        <button onclick="inverterPolaridade()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:6px 12px;">
-          🔄 <span id="btn-pol-txt">DIRETA (IN1)</span>
-        </button>
-      </div>
       
       <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1a2436;" id="btn-reset-box">
         <button class="btn-act btn-reset" onclick="resetarFalha()">⚠️ Resetar Falha e Reativar Sistema</button>
@@ -518,44 +511,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             <tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhuma falha gravada.</td></tr>
           </tbody>
         </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- 5. ABA TESTES -->
-  <div class="tab-content" id="tab-testes">
-    <div class="section-box">
-      <div class="section-title">Bancada de Testes &amp; Modo Seguro</div>
-      
-      <button class="btn-perm-lock lock-active" id="btn-perm-lock" onclick="alternarTravaPotencia()">
-        🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)
-      </button>
-      <p style="font-size:0.65rem; color:var(--muted); margin-bottom:12px;">
-        O botão acima permanece permanentemente visível para comissionamento não-destrutivo em bancada.
-      </p>
-
-      <!-- RESET MANUAL DO BARRAMENTO I2C (BLOCO 3B) -->
-      <div style="background:#0a0f1b; border:1px solid #1e3a5f; border-radius:10px; padding:10px; margin-bottom:12px;">
-        <div style="font-weight:700; color:var(--cyan); font-size:0.75rem; margin-bottom:3px;">
-          🔄 Recuperação Manual do Barramento I2C
-        </div>
-        <p style="font-size:0.65rem; color:var(--muted); line-height:1.35; margin-bottom:8px;">
-          <strong>Quando usar:</strong> Utilize após falhas I2C recorrentes (<code>E_I2C_FAILURE</code>) ou congelamento das leituras de tensão/corrente do sensor INA226 (SDA=21, SCL=22). Dispara 9 pulsos manuais de clock no barramento para liberar escravos travados.
-        </p>
-        <button id="btn-i2c-reset" onclick="resetarBarramentoI2C()" style="background:#1e293b; color:var(--amber); border:1px solid #d97706; padding:9px 12px; font-size:0.75rem; border-radius:8px; width:100%; font-weight:800;">
-          🔄 Executar Reset I2C (9 Pulsos SCL)
-        </button>
-      </div>
-
-      <div class="section-title" style="margin-top:14px;">Injeção de Cenários Virtuais</div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-        <button onclick="injetarCenario('normal')" style="background:#1e293b; color:var(--green); border:1px solid var(--border); padding:8px; border-radius:8px;">Normal (12V, 0.5A, 25°C)</button>
-        <button onclick="injetarCenario('subtensao')" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px;">Subtensão (9.2V)</button>
-        <button onclick="injetarCenario('sobretensao')" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobretensão (14.5V)</button>
-        <button onclick="injetarCenario('sobrecorrente')" style="background:#1e293b; color:var(--red); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobrecorrente (2.85A)</button>
-        <button onclick="injetarCenario('sobretemperatura')" style="background:#1e293b; color:var(--red); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobretemp (68°C)</button>
-        <button onclick="injetarCenario('sem_fluxo')" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; border-radius:8px;">Sem Fluxo (GPIO 33)</button>
-        <button onclick="injetarCenario('calcificacao')" style="background:#1e293b; color:#d8b4fe; border:1px solid var(--border); padding:8px; border-radius:8px; grid-column:span 2;">Incrustação / Calcificação (42Ω, +75%)</button>
       </div>
     </div>
   </div>
@@ -855,15 +810,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       }
     }
 
-    async function inverterPolaridade() {
-      try {
-        const res = await fetch('/api/manual/polaridade', {method: 'POST'});
-        const dados = await res.json();
-        document.getElementById('btn-pol-txt').textContent = dados.polaridade_direta ? "DIRETA (IN1)" : "REVERSA (IN2)";
-        exibirToast("Inversão de polaridade acionada", "info");
-      } catch (e) { console.error(e); }
-    }
-
     // =========================================================================
     // BLOCO 3A: MEDIÇÃO E CALCULADORA DE DOSAGEM DE COBRE (PPM)
     // =========================================================================
@@ -968,29 +914,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo na NVS!`, "sucesso");
       } catch (e) {
         exibirToast("Volume salvo localmente", "info");
-      }
-    }
-
-    // =========================================================================
-    // BLOCO 3B: BOTÃO DE RESET MANUAL DO BARRAMENTO I2C (INA226)
-    // =========================================================================
-    async function resetarBarramentoI2C() {
-      const btn = document.getElementById('btn-i2c-reset');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '⏳ Recuperando barramento...';
-      }
-      try {
-        const res = await fetch('/api/i2c/reset', { method: 'POST' });
-        const d = await res.json();
-        exibirToast(d.mensagem || "Barramento I2C reinicializado com 9 pulsos em SCL!", "sucesso");
-      } catch (e) {
-        exibirToast("Falha ao comunicar reset I2C com o ESP32", "erro");
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '🔄 Executar Reset I2C (9 Pulsos SCL)';
-        }
       }
     }
 
@@ -1239,41 +1162,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       }
     }
 
-    // =========================================================================
-    // TRAVA DE POTÊNCIA E CENÁRIOS DE TESTE
-    // =========================================================================
-    async function alternarTravaPotencia() {
-      try {
-        const res = await fetch('/api/teste/potencia_hab', {method: 'POST'});
-        const dados = await res.json();
-        atualizarBotaoTrava(dados.potencia_habilitada);
-        exibirToast(dados.potencia_habilitada ? "Potência liberada (saída física ativa)" : "Potência bloqueada (modo dry-run)", dados.potencia_habilitada ? "aviso" : "info");
-      } catch (e) { console.error(e); }
-    }
-
-    function atualizarBotaoTrava(hab) {
-      const btn = document.getElementById('btn-perm-lock');
-      if (!btn) return;
-      if (hab) {
-        btn.className = "btn-perm-lock lock-unlocked";
-        btn.textContent = "⚡ ESTÁGIO DE POTÊNCIA: LIBERADO (CORRENTE ATIVA)";
-      } else {
-        btn.className = "btn-perm-lock lock-active";
-        btn.textContent = "🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)";
-      }
-    }
-
-    async function injetarCenario(cenario) {
-      try {
-        await fetch('/api/teste/cenario', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({cenario})
-        });
-        exibirToast(`Cenário injetado: ${cenario}`, "info");
-      } catch (e) { console.error(e); }
-    }
-
     async function resetarFalha() {
       try {
         await fetch('/api/reset', {method: 'POST'});
@@ -1413,9 +1301,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Horímetro
         document.getElementById('diag-horas-ativas').textContent = Number(horasAtivas).toFixed(1) + ' h';
 
-        // Trava de Potência
-        atualizarBotaoTrava(potHab);
-
         // Estado dos Switches (periféricos comuns)
         if (document.getElementById('chk-fluxo')) document.getElementById('chk-fluxo').checked = fluxoAtivo;
         if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
@@ -1425,7 +1310,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Exclusão mútua Manual x Choque (estado vindo do ESP32)
         manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
         atualizarBloqueiosModo();
-        if (document.getElementById('btn-pol-txt')) document.getElementById('btn-pol-txt').textContent = polDireta ? "DIRETA (IN1)" : "REVERSA (IN2)";
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
         atualizarIndicadorConexao();
