@@ -47,6 +47,7 @@ enum class SystemState {
 
 WebServer server(80);
 Preferences prefs;
+String apiSenha; // senha da API (HTTP Basic), carregada da NVS
 
 SystemState estadoSistema = SystemState::BOOT_WAIT;
 ModoOperacao modoAtivo = ModoOperacao::MANUAL;
@@ -219,6 +220,26 @@ static bool jsonTexto(const char* corpo, const char* chave, char* out, size_t ou
     while (*v && *v != '"' && i < outSize - 1) out[i++] = *v++;
     out[i] = '\0';
     return true;
+}
+
+// ============================================================================
+// SEGURANÇA DA API: autenticação básica (S1) + verificação de origem anti-CSRF (S4)
+// ============================================================================
+
+// Exige autenticação HTTP Basic. Se falhar, envia o desafio 401 e retorna false.
+static bool autenticado() {
+    if (server.authenticate(IonizadorConfig::API_USER, apiSenha.c_str())) return true;
+    server.requestAuthentication();
+    return false;
+}
+
+// Bloqueia requisições cross-site. Se houver cabeçalho Origin, ele deve casar com o host.
+// Navegadores enviam Origin em requisições POST (inclusive cross-site/CSRF); clientes
+// diretos não enviam e ficam cobertos pela autenticação.
+static bool origemConfiavel() {
+    String origem = server.header("Origin");
+    if (origem.length() == 0) return true;
+    return origem.indexOf(server.hostHeader()) >= 0;
 }
 
 // ============================================================================
@@ -1202,6 +1223,10 @@ bool parsearAgendaJSON(const char* corpo) {
 // ============================================================================
 
 void setupServidorWeb() {
+    // Coleta o cabeçalho Origin (proteção anti-CSRF nas rotas POST)
+    static const char* hdrsCSRF[] = {"Origin"};
+    server.collectHeaders(hdrsCSRF, 1);
+
     // 1. Página Principal em PROGMEM
     server.on("/", HTTP_GET, []() {
         server.send_P(200, "text/html", PAGE_INDEX);
@@ -1617,6 +1642,24 @@ void setupServidorWeb() {
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
     });
 
+    // 18b. Troca da senha da API (autenticado)
+    server.on("/api/auth/senha", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String cs = server.arg("plain");
+            char nova[40] = "";
+            jsonTexto(cs.c_str(), "senha", nova, sizeof(nova));
+            if (strlen(nova) >= 4) {
+                apiSenha = nova;
+                prefs.putString("api_pass", apiSenha);
+                server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Senha atualizada\"}");
+            } else {
+                server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Senha muito curta (min 4)\"}");
+            }
+        } else {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo vazio\"}");
+        }
+    });
+
     // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/teste/cenario", HTTP_POST, []() {
@@ -1723,6 +1766,15 @@ void setup() {
         prefs.getBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
         Serial.println("[AGENDA] Programacao semanal carregada da NVS.");
     }
+
+    // Senha da API (HTTP Basic) — persistida na NVS; grava a padrão no 1º boot
+    if (prefs.isKey("api_pass")) {
+        apiSenha = prefs.getString("api_pass", IonizadorConfig::API_PASS_PADRAO);
+    } else {
+        apiSenha = IonizadorConfig::API_PASS_PADRAO;
+        prefs.putString("api_pass", apiSenha);
+    }
+    Serial.printf("[AUTH] API protegida (usuario '%s'). Troque a senha padrao.\n", IonizadorConfig::API_USER);
 
     // Inicialização da Rede Wi-Fi em Modo Híbrido (AP + STA)
     WiFi.mode(WIFI_AP_STA);
