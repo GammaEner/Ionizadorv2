@@ -176,6 +176,13 @@ namespace IonizadorConfig {
     // Inicialização Autônoma (Plug & Play sem Internet)
     constexpr uint32_t BOOT_DELAY_AUTONOMO_MS  = 300000; // 5 minutos (300 segundos)
 
+    // ========================================================================
+    // HORÁRIO E AGENDA SEMANAL (opera ONLINE via NTP e OFFLINE via relógio interno)
+    // ========================================================================
+    constexpr const char* TZ_LOCAL = "BRT3"; // Fuso de Brasília (UTC-3, sem horário de verão)
+    constexpr uint32_t HORARIO_PERSIST_MS = 600000; // Grava a hora atual na NVS a cada 10 min (fallback offline)
+    constexpr uint32_t AGENDA_CHECK_MS    = 1000;   // Avaliação do agendador a cada 1s
+
     // Watchdog de Rede Refinado
     // 1. Só reseta se já tiver sido conectado anteriormente em STA ao roteador
     // 2. Em modo AP nunca reseta
