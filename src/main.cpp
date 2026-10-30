@@ -64,6 +64,7 @@ float ultimaTensaoConfiavel = -1.0e9f;   // último par V/I lido com sucesso (bi
 float ultimaCorrenteConfiavel = -1.0e9f;
 unsigned long msUltimaMudancaSensor = 0;   // instante da última variação real dos sensores
 unsigned long msUltimaLeituraValida = 0;   // instante da última leitura I2C confirmada
+bool potenciaEstavaAtiva = false;          // baseline para detecção de congelamento
 
 // Diagnóstico de barramento I2C instável (janela deslizante)
 uint16_t amostrasJanelaI2C = 0;
@@ -397,7 +398,14 @@ void atualizarLeiturasSensores() {
 
     // Detecção de leitura congelada: com potência aplicada, um par V/I bit-exato
     // sem variação por tempo excessivo indica registrador travado do INA226.
-    if (leituraSensorValida && saidaPotenciaHabilitada && correnteAtualPct > 0 &&
+    // O baseline é reiniciado no instante em que a potência passa a ser aplicada.
+    bool potenciaAtiva = saidaPotenciaHabilitada && correnteAtualPct > 0;
+    if (potenciaAtiva && !potenciaEstavaAtiva) {
+        msUltimaMudancaSensor = millis();
+    }
+    potenciaEstavaAtiva = potenciaAtiva;
+
+    if (leituraSensorValida && potenciaAtiva &&
         (millis() - msUltimaMudancaSensor >= IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS)) {
         leituraSensorValida = false;
         registrarFalha("E_SENSOR_FREEZE", "Leitura do INA226 congelada com potencia aplicada");
