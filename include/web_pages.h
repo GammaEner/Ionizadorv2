@@ -691,15 +691,17 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({pwm: pwm, acao: "iniciar"})
         });
+        let dados = {};
+        try { dados = await res.json(); } catch (e) {}
         if (!res.ok) {
-          exibirToast("Não foi possível ligar o manual (verifique o modo atual).", "erro");
+          exibirToast(dados.mensagem || ("Falha ao ligar o manual (HTTP " + res.status + ")"), "erro");
           return;
         }
         manualAtivoUI = true;
         atualizarBloqueiosModo();
         exibirToast("Ionização manual ligada", "sucesso");
       } catch (e) {
-        exibirToast("Erro ao iniciar ionização manual", "erro");
+        exibirToast("Sem comunicação com o ESP32 (a pré-visualização não controla o hardware).", "erro");
       }
     }
 
