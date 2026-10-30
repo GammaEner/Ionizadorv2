@@ -201,7 +201,7 @@ namespace IonizadorConfig {
     constexpr uint32_t HORARIO_PERSIST_MS = 600000; // Grava a hora atual na NVS a cada 10 min (fallback offline)
     constexpr uint32_t AGENDA_CHECK_MS    = 1000;   // Avaliação do agendador a cada 1s
 
-    // Watchdog de Hardware (Task WDT) — reinicia em caso de travamento do loop.cpp
+    // Watchdog de Hardware (Task WDT) — reinicia em caso de travamento do loop()
     constexpr uint32_t WATCHDOG_HW_TIMEOUT_S = 30;
 
     // Watchdog de Rede Refinado
