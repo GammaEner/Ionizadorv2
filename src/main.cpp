@@ -1128,9 +1128,12 @@ void setupServidorWeb() {
     });
 
     // 2. Página de Teste Exclusiva em PROGMEM
-    server.on("/teste", HTTP_GET, []() {
+#if FIRMWARE_ENGENHARIA
+    // Página de ENGENHARIA (somente em firmware de teste)
+    server.on("/engenharia", HTTP_GET, []() {
         server.send_P(200, "text/html", PAGE_TESTE);
     });
+#endif
 
     // 3. API de Estado Geral (/api/estado)
     server.on("/api/estado", HTTP_GET, []() {
@@ -1328,12 +1331,14 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 10. Reset Manual do Barramento I2C (Simulação ou Manutenção de Bancada)
+    // 10. Reset Manual do Barramento I2C (rota de bancada)
+#if FIRMWARE_ENGENHARIA
     server.on("/api/i2c/reset", HTTP_POST, []() {
         recoverI2CBus();
         falhasConsecutivasI2C = 0;
         server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
     });
+#endif
 
     // 11. Ajuste de Corrente Manual com Rampa
     server.on("/api/manual/pwm", HTTP_POST, []() {
@@ -1376,13 +1381,41 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 12. Inversão Manual de Polaridade (Com Dead-Time de 500ms)
+    // 12. Inversão de Polaridade e intervalo automático (rota de ENGENHARIA)
+#if FIRMWARE_ENGENHARIA
     server.on("/api/manual/polaridade", HTTP_POST, []() {
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
+
+    // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
+    server.on("/api/eng/inversao", HTTP_GET, []() {
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"intervalo_s\":%u,\"polaridade_direta\":%s}",
+            (unsigned)inversaoIntervaloSeg, polaridadeDireta ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/inversao", HTTP_POST, []() {
+        if (server.hasArg("plain")) {
+            String corpo = server.arg("plain");
+            int idx = corpo.indexOf("\"intervalo_s\":");
+            if (idx >= 0) {
+                long val = corpo.substring(idx + 14).toInt();
+                if (val < 60) val = 60;
+                if (val > 86400) val = 86400;
+                inversaoIntervaloSeg = (uint32_t)val;
+                prefs.putUInt("inv_int", inversaoIntervaloSeg);
+                Serial.printf("[ENG] Intervalo de inversao ajustado para %u s.\n", (unsigned)inversaoIntervaloSeg);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"intervalo_s\":%u}", (unsigned)inversaoIntervaloSeg);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+#endif
 
     // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
     server.on("/api/manual/bomba", HTTP_POST, []() {
@@ -1485,7 +1518,8 @@ void setupServidorWeb() {
         }
     });
 
-    // 17. Comissionamento de Bancada: Habilitar Potência Física
+    // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
+#if FIRMWARE_ENGENHARIA
     server.on("/api/teste/potencia_hab", HTTP_POST, []() {
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
@@ -1498,6 +1532,7 @@ void setupServidorWeb() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
+#endif
 
     // 18. Reset Manual de Falha
     server.on("/api/reset", HTTP_POST, []() {
@@ -1505,7 +1540,8 @@ void setupServidorWeb() {
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
     });
 
-    // 19. Injeção de Cenários de Bancada (Simulação Não-Destrutiva)
+    // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
+#if FIRMWARE_ENGENHARIA
     server.on("/api/teste/cenario", HTTP_POST, []() {
         String cenario = "";
         if (server.hasArg("plain")) {
@@ -1560,6 +1596,7 @@ void setupServidorWeb() {
             "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario.c_str());
         server.send(200, "application/json", jsonBufferEstatico);
     });
+#endif
 
     server.begin();
     Serial.println("[HTTP] Servidor Web iniciado na porta 80.");
