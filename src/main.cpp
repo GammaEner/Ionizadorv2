@@ -5,6 +5,7 @@
 #include <ESPmDNS.h>
 #include <Wire.h>
 #include <time.h>
+#include <sys/time.h>
 #include "config.h"
 #include "web_pages.h"
 
@@ -125,6 +126,15 @@ bool jaConectouRoteadorAlgumaVez = false;
 unsigned long msUltimaConexaoOk = 0;
 unsigned long msInicioDesconexao = 0;
 unsigned long msQuedaAcumulada = 0; // tempo total sem rede acumulado entre reboots (persistido na NVS)
+
+// ============================================================================
+// HORÁRIO E AGENDA SEMANAL (NTP + relógio interno, agendador de janelas)
+// ============================================================================
+unsigned long msUltimoSalvamentoHorario = 0;
+unsigned long msUltimaChecagemAgenda = 0;
+int8_t agendaDiaAtivo = -1;    // dia da semana da janela em curso (-1 = nenhuma)
+int8_t agendaJanelaAtiva = -1; // índice da janela em curso (-1 = nenhuma)
+bool agendaRodando = false;    // true quando a AGENDA iniciou a ionização atual
 unsigned long msUltimaTentativaReconexao = 0;
 bool watchdogSuspensoPorTempo = false;
 
@@ -161,6 +171,10 @@ void aplicarResetFalha();
 void ligarBombaAux();
 void desligarBombaAux();
 void solicitarInicioIonizacao(bool bombaAuxAtiva);
+bool horaValida();
+void gerenciarHorario();
+void atualizarAgendaSemanal();
+bool parsearAgendaJSON(const String& corpo);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
 void setupServidorWeb();
