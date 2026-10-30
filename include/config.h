@@ -220,7 +220,7 @@ namespace IonizadorConfig {
     constexpr const char* MDNS_HOSTNAME        = "ionizador"; // http://ionizador.local
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
-    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1024;
+    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1536; // margem p/ /api/estado (antes 1024, perto do limite)
     constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
 
