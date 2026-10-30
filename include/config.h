@@ -133,6 +133,19 @@ namespace IonizadorConfig {
     // Se o INA226 falhar por mais de 5 ciclos, aciona 9 pulsos em SCL e bloqueia em E_I2C_FAILURE
     // ========================================================================
     constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
+    // Janela deslizante para detectar falha I2C INTERMITENTE (sucessos esporádicos
+    // não podem mascarar um barramento instável fazendo o contador consecutivo zerar).
+    constexpr unsigned long I2C_JANELA_DIAGNOSTICO_MS   = 10000; // 10 s de janela
+    constexpr uint8_t       I2C_TAXA_FALHA_LIMIAR_PCT   = 25;    // >=25% de falhas na janela = barramento instável
+    // Tempo máximo sem nenhuma leitura válida antes de forçar recuperação/latch
+    constexpr unsigned long I2C_DADOS_OBSOLETOS_MS      = 2000;
+    // Detecção de leitura CONGELADA: par V/I bit-exato sem variação com potência aplicada
+    constexpr unsigned long SENSOR_FREEZE_TIMEOUT_MS    = 30000; // 30 s
+
+    // Faixa de plausibilidade do ADC do sensor de temperatura (0..4095)
+    // Valores nos extremos indicam sensor desconectado / curto-circuito
+    constexpr int TEMP_ADC_MIN_PLAUSIVEL = 3;
+    constexpr int TEMP_ADC_MAX_PLAUSIVEL = 4092;
 
     // ========================================================================
     // 7. MODO CHOQUE (SUPER-IONIZAÇÃO TEMPORIZADA A 100% PWM)
