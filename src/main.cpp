@@ -973,6 +973,135 @@ void gerenciarConectividadeRede() {
 }
 
 // ============================================================================
+// HORÁRIO (NTP + RELÓGIO INTERNO) E AGENDA SEMANAL
+// ============================================================================
+
+// Retorna true se o relógio tem hora plausível (sincronizada por NTP ou restaurada da NVS).
+bool horaValida() {
+    return (time(nullptr) > 1700000000); // > ~nov/2023
+}
+
+void gerenciarHorario() {
+    // NTP: sincroniza apenas quando há Wi-Fi. Uma vez sincronizado, o RTC interno
+    // continua contando mesmo que a internet caia (operação offline).
+    static bool ntpIniciado = false;
+    if (!ntpIniciado && WiFi.status() == WL_CONNECTED) {
+        configTzTime(IonizadorConfig::TZ_LOCAL, "pool.ntp.org", "a.ntp.br", "time.google.com");
+        ntpIniciado = true;
+        Serial.println("[NTP] Sincronizacao de horario iniciada (pool.ntp.org / a.ntp.br).");
+    }
+
+    // Persiste a hora atual na NVS para servir de base offline no próximo boot.
+    if (horaValida() && (millis() - msUltimoSalvamentoHorario > IonizadorConfig::HORARIO_PERSIST_MS)) {
+        msUltimoSalvamentoHorario = millis();
+        prefs.putULong("epoch", (uint32_t)time(nullptr));
+    }
+}
+
+// Aplica os periféricos individuais de uma janela ao modo SEMANAL.
+void aplicarPerifericosJanela(const JanelaOperacao &j) {
+    configPerifericosSemanal.fluxostato_ativo   = j.fluxostato_ativo;
+    configPerifericosSemanal.sensor_temp_ativo  = j.sensor_temp_ativo;
+    configPerifericosSemanal.bomba_aux_ativa    = j.bomba_aux_ativa;
+}
+
+// Agendador: verifica a cada segundo se há uma janela habilitada em curso.
+void atualizarAgendaSemanal() {
+    if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
+    msUltimaChecagemAgenda = millis();
+
+    // Não interfere durante falha, espera térmica, choque ou boot autônomo
+    if (estadoSistema == SystemState::FAULT || estadoSistema == SystemState::OVERTEMP_HOLD ||
+        estadoSistema == SystemState::BOOT_WAIT || modoChoqueAtivo) {
+        return;
+    }
+    if (!horaValida()) return; // sem relógio confiável: não opera por horário
+
+    struct tm t;
+    if (!getLocalTime(&t, 5)) return;
+    int minutos = t.tm_hour * 60 + t.tm_min;
+    int dia = t.tm_wday; // 0=Domingo .. 6=Sábado
+
+    // Procura uma janela habilitada ativa agora (janelas não cruzam meia-noite)
+    int achou = -1;
+    for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
+        JanelaOperacao &j = agendaSemanal[dia][i];
+        if (!j.habilitada) continue;
+        int ini = j.hora_inicio * 60 + j.minuto_inicio;
+        int fim = j.hora_fim * 60 + j.minuto_fim;
+        if (fim <= ini) continue;
+        if (minutos >= ini && minutos < fim) { achou = i; break; }
+    }
+
+    if (achou >= 0) {
+        if (agendaDiaAtivo != dia || agendaJanelaAtiva != achou) {
+            agendaDiaAtivo = dia;
+            agendaJanelaAtiva = achou;
+            JanelaOperacao &j = agendaSemanal[dia][achou];
+            if (estadoSistema == SystemState::OFF) {
+                aplicarPerifericosJanela(j);
+                modoAtivo = ModoOperacao::SEMANAL;
+                correnteTargetPct = j.potencia_pwm;
+                agendaRodando = true;
+                solicitarInicioIonizacao(j.bomba_aux_ativa);
+                Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
+            } else {
+                agendaRodando = false; // já havia operação em curso (manual)
+            }
+        }
+    } else {
+        if (agendaDiaAtivo >= 0 || agendaJanelaAtiva >= 0) {
+            bool eraAgenda = agendaRodando;
+            agendaDiaAtivo = -1;
+            agendaJanelaAtiva = -1;
+            agendaRodando = false;
+            if (eraAgenda) {
+                correnteTargetPct = 0;
+                if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
+                Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
+            }
+        }
+    }
+}
+
+// Parser do JSON enviado pela página: {"agenda":[[{hab,ini,fim,pwm,fluxo,bomba,temp} x6] x7]}
+// As chaves chegam sempre na mesma ordem (JSON.stringify de objetos fixos).
+bool parsearAgendaJSON(const String& corpo) {
+    int pos = corpo.indexOf("\"agenda\"");
+    if (pos < 0) return false;
+
+    int cursor = pos + 8;
+    int dia = 0, jan = 0;
+    for (int n = 0; n < 42; n++) {
+        int pHab   = corpo.indexOf("\"hab\":", cursor);
+        if (pHab < 0) break;
+        int pIni   = corpo.indexOf("\"ini\":\"", pHab);
+        int pFim   = corpo.indexOf("\"fim\":\"", pIni);
+        int pPwm   = corpo.indexOf("\"pwm\":", pFim);
+        int pFluxo = corpo.indexOf("\"fluxo\":", pPwm);
+        int pBomba = corpo.indexOf("\"bomba\":", pFluxo);
+        int pTemp  = corpo.indexOf("\"temp\":", pBomba);
+        if (pIni < 0 || pFim < 0 || pPwm < 0 || pFluxo < 0 || pBomba < 0 || pTemp < 0) return false;
+        if (dia >= 7) break;
+
+        JanelaOperacao &j = agendaSemanal[dia][jan];
+        j.habilitada        = corpo.substring(pHab + 6, pHab + 10).startsWith("true");
+        j.hora_inicio       = (uint8_t)constrain(corpo.substring(pIni + 7, pIni + 9).toInt(), 0, 23);
+        j.minuto_inicio     = (uint8_t)constrain(corpo.substring(pIni + 10, pIni + 12).toInt(), 0, 59);
+        j.hora_fim          = (uint8_t)constrain(corpo.substring(pFim + 7, pFim + 9).toInt(), 0, 23);
+        j.minuto_fim        = (uint8_t)constrain(corpo.substring(pFim + 10, pFim + 12).toInt(), 0, 59);
+        j.potencia_pwm      = (uint8_t)constrain(corpo.substring(pPwm + 6, pPwm + 9).toInt(), 0, 100);
+        j.fluxostato_ativo  = corpo.substring(pFluxo + 8, pFluxo + 12).startsWith("true");
+        j.bomba_aux_ativa   = corpo.substring(pBomba + 8, pBomba + 12).startsWith("true");
+        j.sensor_temp_ativo = corpo.substring(pTemp + 7, pTemp + 11).startsWith("true");
+
+        cursor = pTemp + 7;
+        if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }
+    }
+    return (dia >= 7);
+}
+
+// ============================================================================
 // ENDPOINTS REST DA API (BUFFERS ESTÁTICOS / ZERO FRAGMENTAÇÃO)
 // ============================================================================
 
