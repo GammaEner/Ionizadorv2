@@ -1285,7 +1285,8 @@ void setupServidorWeb() {
     // 4. API de Diagnóstico e Configuração de Sensores
     server.on("/api/diagnostico/config", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             int fl = jsonBooleano(corpo, "fluxostato_ativo");
             if (fl >= 0) { configPerifericos.fluxostato_ativo = (fl == 1); prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo); }
 
@@ -1316,7 +1317,8 @@ void setupServidorWeb() {
     // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
     server.on("/api/volume", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             long novoVol = jsonInteiro(corpo, "volume_litros", -1);
             if (novoVol >= 1000 && novoVol <= 1000000) {
                 volumePiscinaLitros = (uint32_t)novoVol;
@@ -1332,7 +1334,8 @@ void setupServidorWeb() {
     // 6. Controle do Modo Choque (Super-Ionização a 100% PWM)
     server.on("/api/choque", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             bool ativar = (jsonBooleano(corpo, "ativo") == 1);
             long dh = jsonInteiro(corpo, "duracao_horas", jsonInteiro(corpo, "duracao_h", IonizadorConfig::CHOQUE_DURACAO_PADRAO_H));
             uint8_t durH = (uint8_t)constrain(dh, 0, 255);
@@ -1360,7 +1363,8 @@ void setupServidorWeb() {
     // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
     server.on("/api/perifericos", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             int fl = jsonBooleano(corpo, "fluxostato"); if (fl >= 0) configPerifericos.fluxostato_ativo = (fl == 1);
             int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
             int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
@@ -1383,7 +1387,8 @@ void setupServidorWeb() {
         float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
         bool faseIni = true;
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             ppmAtual = jsonDecimal(corpo, "ppm_atual", 0.0f);
             ppmAlvo  = jsonDecimal(corpo, "ppm_alvo", IonizadorConfig::PPM_DEFAULT_TARGET);
             char fase[16];
@@ -1421,7 +1426,8 @@ void setupServidorWeb() {
             return;
         }
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             long pwmLido = jsonInteiro(corpo, "pwm", -1);
             if (pwmLido >= 0) {
                 int novoPwm = (int)pwmLido;
@@ -1467,7 +1473,8 @@ void setupServidorWeb() {
 
     server.on("/api/eng/inversao", HTTP_POST, []() {
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
             long val = jsonInteiro(corpo, "intervalo_s", -1);
             if (val >= 0) {
                 if (val < 60) val = 60;
