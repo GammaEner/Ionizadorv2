@@ -18,6 +18,14 @@
 #endif
 
 // ============================================================================
+// HTTPS / TLS (opcional). Requer a biblioteca esp32_https_server e a troca do
+// servidor HTTP por um servidor TLS. Enquanto HTTPS_ENABLED=0, usa HTTP padrão.
+// ============================================================================
+#ifndef HTTPS_ENABLED
+#define HTTPS_ENABLED 0
+#endif
+
+// ============================================================================
 // IONIZADOR SMART V1 — CONFIGURAÇÕES DE HARDWARE & PRODUÇÃO ESP32
 // Hardware: Módulo LD24AJTA (Protótipo) / Driver Buck (Final) + DRV8871 + INA226
 // Topologia: Corrente Contínua Pura + Inversão Estática (0 Hz) na Ponte H
@@ -218,6 +226,11 @@ namespace IonizadorConfig {
     constexpr const char* AP_SSID_DEFAULT      = "IONIZADOR-SMART-AP";
     constexpr const char* AP_PASS_DEFAULT      = "12345678";
     constexpr const char* MDNS_HOSTNAME        = "ionizador"; // http://ionizador.local
+
+    // Autenticação da API (HTTP Basic). Usuário fixo; a senha é persistida na NVS
+    // e pode ser trocada em POST /api/auth/senha. TROQUE A SENHA PADRÃO no 1º uso.
+    constexpr const char* API_USER        = "admin";
+    constexpr const char* API_PASS_PADRAO = "ionizador";
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
     constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1536; // margem p/ /api/estado (antes 1024, perto do limite)
