@@ -150,6 +150,7 @@ void inicializarHardware();
 void inicializarLEDC();
 void inicializarINA226();
 void lerINA226(float &tensao, float &corrente);
+bool verificarTaxaFalhasI2C();
 void atualizarLeiturasSensores();
 void atualizarFluxostato();
 void atualizarRampaCorrente();
@@ -270,17 +271,34 @@ bool tentarLeituraBrutaINA226(float &tensao, float &corrente) {
     return true;
 }
 
-void lerINA226(float &tensao, float &corrente) {
-    bool sucesso = tentarLeituraBrutaINA226(tensao, corrente);
+// Registra uma leitura I2C bem-sucedida e atualiza os marcadores de frescor/variação.
+static void confirmarLeituraSensorValida(float tensao, float corrente) {
+    leituraSensorValida = true;
+    msUltimaLeituraValida = millis();
 
-    if (sucesso) {
+    // Detecção de leitura CONGELADA: se o par V/I vier bit-exato e repetido com
+    // potência aplicada por tempo excessivo, o registrador do INA226 está travado.
+    if (tensao != ultimaTensaoConfiavel || corrente != ultimaCorrenteConfiavel) {
+        ultimaTensaoConfiavel = tensao;
+        ultimaCorrenteConfiavel = corrente;
+        msUltimaMudancaSensor = millis();
+    }
+}
+
+void lerINA226(float &tensao, float &corrente) {
+    // Registra a amostra (sucesso ou falha) na janela deslizante de diagnóstico
+    amostrasJanelaI2C++;
+
+    if (tentarLeituraBrutaINA226(tensao, corrente)) {
         falhasConsecutivasI2C = 0;
-        leituraSensorValida = true;
+        confirmarLeituraSensorValida(tensao, corrente);
+        verificarTaxaFalhasI2C();
         return;
     }
 
-    // Leitura falhou: incrementa o heartbeat de falhas consecutivas
+    // Leitura falhou: incrementa o heartbeat de falhas consecutivas e a janela
     falhasConsecutivasI2C++;
+    falhasJanelaI2C++;
     leituraSensorValida = false;
     Serial.printf("[I2C HEARTBEAT] Falha na comunicacao com o INA226 (%d/%d falhas consecutivas)\n",
                   falhasConsecutivasI2C, IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES);
@@ -290,14 +308,19 @@ void lerINA226(float &tensao, float &corrente) {
     tensao = sensorTensaoV;
     corrente = sensorCorrenteA;
 
-    if (falhasConsecutivasI2C >= IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES) {
+    // Condições de bloqueio: falhas consecutivas, barramento instável na janela
+    // ou dados obsoletos por tempo excessivo (cobre falha intermitente).
+    bool dadosObsoletos = (millis() - msUltimaLeituraValida > IonizadorConfig::I2C_DADOS_OBSOLETOS_MS);
+    bool instavel = verificarTaxaFalhasI2C();
+
+    if (falhasConsecutivasI2C >= IonizadorConfig::I2C_HEARTBEAT_MAX_FAILURES || dadosObsoletos || instavel) {
         // Tenta recuperar o barramento via firmware disparando 9 pulsos de clock
         recoverI2CBus();
 
         // Tenta nova leitura após recuperação
         if (tentarLeituraBrutaINA226(tensao, corrente)) {
             falhasConsecutivasI2C = 0;
-            leituraSensorValida = true;
+            confirmarLeituraSensorValida(tensao, corrente);
             Serial.println("[I2C HEARTBEAT] Comunicacao restabelecida com sucesso apos recuperacao de clock!");
             return;
         }
@@ -305,6 +328,24 @@ void lerINA226(float &tensao, float &corrente) {
         // Se persistir com falha, bloqueia o sistema em E_I2C_FAILURE com corte de potência imediato
         registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
     }
+}
+
+// Avalia a janela deslizante de amostras I2C. Retorna true se a taxa de falhas
+// ultrapassar o limiar (barramento instável, mesmo com sucessos esporádicos).
+bool verificarTaxaFalhasI2C() {
+    unsigned long agora = millis();
+    if (msInicioJanelaI2C == 0) msInicioJanelaI2C = agora;
+    if (agora - msInicioJanelaI2C < IonizadorConfig::I2C_JANELA_DIAGNOSTICO_MS) {
+        return false;
+    }
+
+    bool instavel = (amostrasJanelaI2C > 0) &&
+                    ((uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C >= IonizadorConfig::I2C_TAXA_FALHA_LIMIAR_PCT);
+
+    msInicioJanelaI2C = agora;
+    amostrasJanelaI2C = 0;
+    falhasJanelaI2C = 0;
+    return instavel;
 }
 
 // ============================================================================
