@@ -1493,53 +1493,120 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 )rawliteral";
 
 // ----------------------------------------------------------------------------
-// 2. PÁGINA EXCLUSIVA DE TESTES E COMISSIONAMENTO ("/teste")
+// 2. PÁGINA DE ENGENHARIA (servida apenas em firmware de teste — FIRMWARE_ENGENHARIA)
 // ----------------------------------------------------------------------------
+#if FIRMWARE_ENGENHARIA
 static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Bancada de Testes - Ionizador Smart V1</title>
+  <title>Engenharia - Ionizador Smart V1</title>
   <style>
     body { background: #090d16; color: #e2e8f0; font-family: sans-serif; padding: 12px; }
     .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 12px; cursor: pointer; }
+    .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 6px; cursor: pointer; }
     .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
     .unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
-    a { color: #06b6d4; text-decoration: none; font-size: 0.8rem; font-weight:700; }
+    a { color: #06b6d4; text-decoration: none; font-size: 0.8rem; font-weight: 700; }
+    h3 { font-size: 0.85rem; text-transform: uppercase; color: #06b6d4; margin-bottom: 8px; }
+    input, button { font-family: inherit; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    button.act { background: #1e293b; color: #e2e8f0; border: 1px solid #1f2a3f; padding: 8px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    input[type=number] { background: #0a0f1b; border: 1px solid #1f2a3f; color: #e2e8f0; border-radius: 6px; padding: 6px 8px; width: 100%; font-family: monospace; }
   </style>
 </head>
 <body>
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-    <h2>Bancada de Comissionamento 🛠️</h2>
+    <h2>Engenharia 🛠️</h2>
     <a href="/">← Voltar ao Painel</a>
   </div>
 
   <div class="box">
-    <button class="btn-lock locked" id="teste-btn-lock" onclick="toggleLock()">
-      🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)
-    </button>
-    <p style="font-size:0.75rem; color:#94a3b8;">
-      Esta opção permanece visível antes e depois do desbloqueio, permitindo ligar e desligar a corrente física dos eletrodos a qualquer momento.
-    </p>
+    <h3>Estágio de Potência</h3>
+    <button class="btn-lock locked" id="btn-lock" onclick="toggleLock()">🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)</button>
+    <p style="font-size:0.72rem; color:#94a3b8;">Comissionamento não-destrutivo: libera a corrente física nos eletrodos.</p>
+  </div>
+
+  <div class="box">
+    <h3>Inversão de Polaridade (anti-desgaste)</h3>
+    <div class="row"><span>Polaridade atual:</span><strong id="pol-atual">—</strong></div>
+    <div class="row">
+      <span>Intervalo de ionização (min):</span>
+      <div style="width:110px;"><input type="number" id="inv-min" min="1" max="1440" step="1" value="60"></div>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarIntervalo()">💾 Salvar intervalo</button>
+      <button class="act" onclick="inverterAgora()">🔄 Inverter agora</button>
+    </div>
+    <p style="font-size:0.68rem; color:#94a3b8; margin-top:8px;">A inversão automática ocorre a cada X minutos de ionização efetiva (não conta tempo parado).</p>
+  </div>
+
+  <div class="box">
+    <h3>Recuperação do Barramento I2C</h3>
+    <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Utilize após <code>E_I2C_FAILURE</code> (INA226, SDA=21/SCL=22). Dispara 9 pulsos de clock.</p>
+    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Executar Reset I2C</button>
+  </div>
+
+  <div class="box">
+    <h3>Injeção de Cenários Virtuais</h3>
+    <div class="grid2">
+      <button class="act" onclick="cenario('normal')" style="color:#10b981;">Normal</button>
+      <button class="act" onclick="cenario('subtensao')" style="color:#f59e0b;">Subtensão 9.2V</button>
+      <button class="act" onclick="cenario('sobretensao')" style="color:#f59e0b;">Sobretensão 14.5V</button>
+      <button class="act" onclick="cenario('sobrecorrente')" style="color:#ef4444;">Sobrecorrente 2.85A</button>
+      <button class="act" onclick="cenario('sobretemperatura')" style="color:#ef4444;">Sobretemp 68°C</button>
+      <button class="act" onclick="cenario('sem_fluxo')" style="color:#06b6d4;">Sem Fluxo</button>
+      <button class="act" onclick="cenario('calcificacao')" style="color:#a855f7; grid-column:span 2;">Incrustação (42Ω)</button>
+    </div>
   </div>
 
   <script>
-    async function toggleLock() {
-      const res = await fetch('/api/teste/potencia_hab', {method:'POST'});
-      const d = await res.json();
-      const b = document.getElementById('teste-btn-lock');
-      if (d.potencia_habilitada) {
-        b.className = "btn-lock unlocked";
-        b.textContent = "⚡ ESTÁGIO DE POTÊNCIA: LIBERADO";
-      } else {
-        b.className = "btn-lock locked";
-        b.textContent = "🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)";
-      }
+    async function lerEstado(){
+      try {
+        const r = await fetch('/api/estado', { cache:'no-store' });
+        const d = await r.json();
+        const b = document.getElementById('btn-lock');
+        if (d.potencia_habilitada) { b.className='btn-lock unlocked'; b.textContent='⚡ POTÊNCIA: LIBERADO'; }
+        else { b.className='btn-lock locked'; b.textContent='🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)'; }
+      } catch(e){}
+      try {
+        const r2 = await fetch('/api/eng/inversao', { cache:'no-store' });
+        const d2 = await r2.json();
+        document.getElementById('pol-atual').textContent = d2.polaridade_direta ? 'DIRETA (IN1)' : 'REVERSA (IN2)';
+        const campo = document.getElementById('inv-min');
+        if (campo && !campo.matches(':focus')) campo.value = Math.round((d2.intervalo_s || 3600)/60);
+      } catch(e){}
     }
+    async function toggleLock(){
+      const b = document.getElementById('btn-lock');
+      const ligado = b.classList.contains('unlocked');
+      await fetch('/api/teste/potencia_hab', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({habilitada: !ligado})});
+      lerEstado();
+    }
+    async function inverterAgora(){
+      await fetch('/api/manual/polaridade', {method:'POST'});
+      setTimeout(lerEstado, 700);
+    }
+    async function salvarIntervalo(){
+      const min = Math.max(1, Math.min(1440, parseInt(document.getElementById('inv-min').value)||60));
+      await fetch('/api/eng/inversao', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({intervalo_s: min*60})});
+      alert('Intervalo de inversão salvo: ' + min + ' min');
+    }
+    async function resetI2C(){
+      await fetch('/api/i2c/reset', {method:'POST'});
+      alert('Reset I2C executado (9 pulsos SCL).');
+    }
+    async function cenario(n){
+      await fetch('/api/teste/cenario', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({cenario:n})});
+      alert('Cenário injetado: ' + n);
+    }
+    lerEstado();
+    setInterval(lerEstado, 2000);
   </script>
 </body>
 </html>
 )rawliteral";
+#endif
