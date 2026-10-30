@@ -78,6 +78,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     button { font-family: inherit; border: none; cursor: pointer; border-radius: 8px; font-weight: 700; transition: 0.15s; }
     .btn-act { padding: 11px; font-size: 0.85rem; border-radius: 10px; width: 100%; }
     .btn-start { background: var(--green); color: #020617; }
+    .btn-start.manual-on { background: linear-gradient(135deg, #06b6d4, #0ea5e9); color: #020617; box-shadow: 0 0 14px rgba(6,182,212,0.6); }
     .btn-stop { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
     .btn-reset { background: var(--amber); color: #020617; }
     .btn-choque-start { background: linear-gradient(135deg, #a855f7, #7c3aed); color: #fff; box-shadow: 0 0 12px rgba(168,85,247,0.35); }
@@ -254,8 +255,8 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       </div>
 
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
-        <button class="btn-act btn-start" onclick="iniciarManual()">▶ Ligar Manual</button>
-        <button class="btn-act btn-stop" onclick="pararManual()">⏹ Parar</button>
+        <button id="btn-manual-ligar" class="btn-act btn-start" onclick="iniciarManual()">▶ Ligar Manual</button>
+        <button id="btn-manual-parar" class="btn-act btn-stop" onclick="pararManual()">⏹ Parar</button>
       </div>
 
       <div class="row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
@@ -562,6 +563,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <script>
     let diaAtivo = 1; // Segunda
     let modoChoqueAtivo = false;
+    let manualAtivoUI = false; // estado do controle manual informado pelo ESP32
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
     let fasePpmAtual = 'inicial';
@@ -678,15 +680,25 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     async function iniciarManual() {
+      if (modoChoqueAtivo) {
+        exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
+        return;
+      }
       try {
         const pwm = parseInt(document.getElementById('pwm-slider').value);
-        await fetch('/api/manual/pwm', {
+        const res = await fetch('/api/manual/pwm', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({pwm: pwm, acao: "iniciar"})
         });
+        if (!res.ok) {
+          exibirToast("Não foi possível ligar o manual (verifique o modo atual).", "erro");
+          return;
+        }
+        manualAtivoUI = true;
+        atualizarBloqueiosModo();
         exibirToast("Ionização manual ligada", "sucesso");
-      } catch (e) { 
+      } catch (e) {
         exibirToast("Erro ao iniciar ionização manual", "erro");
       }
     }
@@ -700,6 +712,8 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         });
         document.getElementById('pwm-slider').value = 0;
         document.getElementById('pwm-slider-val').textContent = '0%';
+        manualAtivoUI = false;
+        atualizarBloqueiosModo();
         exibirToast("Ionização manual desligada", "info");
       } catch (e) { console.error(e); }
     }
@@ -709,6 +723,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // =========================================================================
     async function toggleModoChoque() {
       const novoEstado = !modoChoqueAtivo;
+      if (novoEstado && manualAtivoUI) {
+        exibirToast("Desligue o controle Manual antes de ativar o Modo Choque.", "aviso");
+        return;
+      }
       const horas = parseInt(document.getElementById('sel-choque-horas').value) || 2;
       
       const payload = novoEstado 
@@ -789,6 +807,31 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
           intervaloChoqueLocal = null;
         }
       }
+      atualizarBloqueiosModo();
+    }
+
+    // Bloqueios mútuos Manual x Modo Choque + aparência do botão de controle manual
+    function atualizarBloqueiosModo() {
+      const btnLigar = document.getElementById('btn-manual-ligar');
+      const btnParar = document.getElementById('btn-manual-parar');
+      const btnChoque = document.getElementById('btn-choque-toggle');
+      const slider = document.getElementById('pwm-slider');
+
+      // Manual ativo -> inibe o Modo Choque
+      if (btnChoque) {
+        btnChoque.disabled = manualAtivoUI;
+        btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
+        btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
+      }
+      // Choque ativo -> inibe o controle Manual
+      if (slider) slider.disabled = modoChoqueAtivo;
+      if (btnLigar) {
+        btnLigar.disabled = modoChoqueAtivo;
+        btnLigar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+        btnLigar.classList.toggle('manual-on', manualAtivoUI);
+        btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
+      }
+      if (btnParar) btnParar.disabled = !manualAtivoUI;
     }
 
     // =========================================================================
@@ -1376,6 +1419,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
         const bombaHab = d.bomba_hab !== undefined ? d.bomba_hab : false;
         if (document.getElementById('chk-bomba')) document.getElementById('chk-bomba').checked = bombaHab;
+
+        // Exclusão mútua Manual x Choque (estado vindo do ESP32)
+        manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
+        atualizarBloqueiosModo();
         if (document.getElementById('btn-pol-txt')) document.getElementById('btn-pol-txt').textContent = polDireta ? "DIRETA (IN1)" : "REVERSA (IN2)";
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
