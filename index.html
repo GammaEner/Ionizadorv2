@@ -1450,9 +1450,32 @@
       }
     }
 
+    // Hidrata a agenda salva no ESP32 (sobrevive a recarregamentos da página)
+    async function carregarAgendaServidor() {
+      try {
+        const res = await fetch('/api/semanal', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d && Array.isArray(d.agenda) && d.agenda.length === 7) {
+          agenda = d.agenda.map(dia => dia.map(j => ({
+            hab: !!j.hab,
+            ini: j.ini || "00:00",
+            fim: j.fim || "00:00",
+            pwm: (typeof j.pwm === 'number') ? j.pwm : 100,
+            fluxo: j.fluxo !== false,
+            bomba: !!j.bomba,
+            temp: j.temp !== false
+          })));
+          agendaModificada = false;
+          renderizarJanelas();
+        }
+      } catch (e) { /* mantém os padrões locais */ }
+    }
+
     // Inicialização da interface
     selecionarFasePPM('inicial');
     renderizarJanelas();
+    carregarAgendaServidor();
 
     // Timer de 1s para o badge de conexão com contador regressivo/progressivo
     setInterval(atualizarIndicadorConexao, 1000);
