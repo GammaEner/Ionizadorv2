@@ -116,6 +116,13 @@ namespace IonizadorConfig {
     constexpr uint32_t BOMBA_ATRASO_PRE_FLUXO_PADRAO_S = 30; // Aguarda água fluir antes da ionização
     constexpr uint32_t BOMBA_ATRASO_POS_PURGA_PADRAO_S = 30; // Mantém bomba ligada para purga de gases
 
+    // Sondagem de sobrecorrente e estabilização da tensão na partida
+    // Aplica uma corrente baixa antes de rampar, detectando curto-circuito na célula,
+    // e aguarda a estabilização do barramento antes da rampa completa.
+    constexpr uint8_t  PROBE_PWM_PERCENT   = 5;    // nível baixo de sondagem (0-100%)
+    constexpr uint32_t PROBE_DURATION_MS   = 3000; // 3s monitorando sobrecorrente/curto
+    constexpr uint32_t STABILIZATION_MS    = 2000; // 2s de estabilização antes da rampa
+
     // Inversão Periódica de Polaridade do DRV8871 (0 Hz estático durante o ciclo)
     constexpr uint32_t INVERSAO_INTERVALO_PADRAO_S     = 3600; // Troca padrão a cada 1 hora (3600s)
 
