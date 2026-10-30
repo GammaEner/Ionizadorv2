@@ -88,7 +88,6 @@ bool modoChoqueAtivo = false;
 uint8_t duracaoChoqueHoras = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
 unsigned long msInicioChoque = 0;
 ModoOperacao modoOrigemChoque = ModoOperacao::MANUAL;
-ModoOperacao modoAntesChoque = ModoOperacao::MANUAL;
 
 // Debounce do Fluxostato
 int ultimoLeituraPinoFluxo = HIGH;
@@ -110,9 +109,7 @@ uint32_t volumePiscinaLitros = IonizadorConfig::VOLUME_PISCINA_PADRAO_L;
 unsigned long msUltimoAcumuloHorimetro = 0;
 
 // Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
-bool bombaHabilitada = true;
 bool bombaLigada = false;
-unsigned long msInicioFaseBomba = 0;
 
 // Temporizações Não-Bloqueantes
 unsigned long msInicioBoot = 0;
@@ -456,7 +453,6 @@ void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
     }
     modoChoqueAtivo = true;
     modoOrigemChoque = origem;
-    modoAntesChoque = modoAtivo;
     modoAtivo = ModoOperacao::CHOQUE;
     duracaoChoqueHoras = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
                          ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
@@ -478,6 +474,9 @@ void cancelarModoChoque() {
     modoAtivo = modoOrigemChoque;
     msInicioChoque = 0;
     correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+    // Desliga a bomba auxiliar ao encerrar o choque (segurança)
+    bombaLigada = false;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
     // NUNCA sobrescrever um estado de FAULT: o latch de falha só pode ser
     // liberado por aplicarResetFalha() com confirmação real de segurança.
     if (estadoSistema != SystemState::FAULT && correnteTargetPct == 0) {
@@ -493,6 +492,16 @@ void atualizarModoChoque() {
     if (estadoSistema == SystemState::FAULT) {
         Serial.println("[CHOQUE INTERTRAVAMENTO] Falha do sistema detectada! Modo Choque desativado imediatamente.");
         cancelarModoChoque();
+        return;
+    }
+
+    // Intertravamento de Fluxostato: perder fluxo cancela o choque (segurança)
+    if (fluxostatoHabilitado && !fluxoAguaDetectado) {
+        Serial.println("[CHOQUE] Sem fluxo de agua. Cancelando Modo Choque por seguranca.");
+        cancelarModoChoque();
+        // Garante corte total da ionização (não retoma automaticamente)
+        correnteTargetPct = 0;
+        if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
         return;
     }
 
@@ -557,15 +566,17 @@ void atualizarRampaCorrente() {
     if (correnteAtualPct < alvoReal) {
         correnteAtualPct = (correnteAtualPct + IonizadorConfig::RAMP_INC_PERCENT > alvoReal) 
                            ? alvoReal : (correnteAtualPct + IonizadorConfig::RAMP_INC_PERCENT);
-        if (estadoSistema == SystemState::RAMP_UP && correnteAtualPct == alvoReal) {
-            estadoSistema = SystemState::RUNNING;
-        }
     } else if (correnteAtualPct > alvoReal) {
         correnteAtualPct = (correnteAtualPct < IonizadorConfig::RAMP_INC_PERCENT) 
                            ? 0 : (correnteAtualPct - IonizadorConfig::RAMP_INC_PERCENT);
-        if (estadoSistema == SystemState::RAMP_DOWN && correnteAtualPct == 0) {
-            estadoSistema = SystemState::OFF;
-        }
+    }
+
+    // Transições de estado avaliadas APÓS a rampa, tanto na subida quanto na descida.
+    // Evita ficar preso em RAMP_UP quando o alvo é reduzido abaixo da corrente atual.
+    if (estadoSistema == SystemState::RAMP_UP && correnteAtualPct == alvoReal) {
+        estadoSistema = SystemState::RUNNING;
+    } else if (estadoSistema == SystemState::RAMP_DOWN && correnteAtualPct == 0) {
+        estadoSistema = SystemState::OFF;
     }
 
     aplicarSaidaPotencia(correnteAtualPct);
@@ -663,6 +674,9 @@ void registrarFalha(const char* codigo, const char* motivo) {
     correnteAtualPct = 0;
     emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
     aplicarSaidaPotencia(0);
+    // Desliga a bomba auxiliar em qualquer falha
+    bombaLigada = false;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
 
     digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
 
@@ -1075,16 +1089,21 @@ void setupServidorWeb() {
             if (idxPwm >= 0) {
                 int novoPwm = corpo.substring(idxPwm + 6).toInt();
                 if (novoPwm >= 0 && novoPwm <= 100) {
-                    correnteTargetPct = novoPwm;
-                    if (novoPwm > 0) {
-                        estadoSistema = SystemState::RAMP_UP;
-                    } else {
-                        estadoSistema = SystemState::RAMP_DOWN;
+                    // Guarda a preferência manual do usuário (fonte de verdade)
+                    potenciaManualPct = novoPwm;
+                    // Durante o Modo Choque o alvo é fixo em 100%: não sobrescrever
+                    if (!modoChoqueAtivo) {
+                        correnteTargetPct = novoPwm;
+                        if (novoPwm > 0) {
+                            estadoSistema = SystemState::RAMP_UP;
+                        } else {
+                            estadoSistema = SystemState::RAMP_DOWN;
+                        }
                     }
                 }
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d}", correnteTargetPct);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d}", correnteTargetPct, potenciaManualPct);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
