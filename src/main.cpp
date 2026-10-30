@@ -1368,6 +1368,9 @@ void setupServidorWeb() {
                     potenciaManualPct = novoPwm;
                     // Durante o Modo Choque o alvo é fixo em 100%: não sobrescrever
                     if (!modoChoqueAtivo) {
+                        // Comando manual assume o controle: a agenda deixa de comandar a run atual
+                        modoAtivo = ModoOperacao::MANUAL;
+                        agendaRodando = false;
                         correnteTargetPct = novoPwm;
                         if (novoPwm > 0) {
                             solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
@@ -1453,7 +1456,30 @@ void setupServidorWeb() {
         server.sendContent(""); // Finaliza o stream chunked
     });
 
-    // 16. Validação Anti-Sobreposição e Programação Semanal
+    // 16. Programação Semanal: GET devolve a agenda salva; POST valida e persiste na NVS
+    server.on("/api/semanal", HTTP_GET, []() {
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "application/json", "");
+        server.sendContent("{\"agenda\":[");
+        char bufJanela[160];
+        for (int d = 0; d < 7; d++) {
+            if (d) server.sendContent(",");
+            server.sendContent("[");
+            for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
+                JanelaOperacao &j = agendaSemanal[d][i];
+                if (i) server.sendContent(",");
+                snprintf(bufJanela, sizeof(bufJanela),
+                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u,\"fluxo\":%s,\"bomba\":%s,\"temp\":%s}",
+                    j.habilitada ? "true" : "false", j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
+                    j.potencia_pwm, j.fluxostato_ativo ? "true" : "false",
+                    j.bomba_aux_ativa ? "true" : "false", j.sensor_temp_ativo ? "true" : "false");
+                server.sendContent(bufJanela);
+            }
+            server.sendContent("]");
+        }
+        server.sendContent("]}");
+    });
+
     server.on("/api/semanal", HTTP_POST, []() {
         if (!server.hasArg("plain")) {
             server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo da requisicao vazio\"}");
@@ -1461,10 +1487,11 @@ void setupServidorWeb() {
         }
 
         String corpo = server.arg("plain");
-        if (corpo.indexOf("\"agenda\"") >= 0) {
-            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao semanal consistente salva com sucesso\"}");
+        if (parsearAgendaJSON(corpo)) {
+            prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
+            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
         } else {
-            server.send(200, "application/json", "{\"status\":\"ok\"}");
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"JSON da agenda invalido\"}");
         }
     });
 
@@ -1576,6 +1603,24 @@ void setup() {
     configPerifericosSemanal.sensor_temp_ativo = prefs.getBool("sem_temp", true);
     configPerifericosSemanal.bomba_aux_ativa   = prefs.getBool("sem_bomba", false);
 
+    // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
+    setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
+    tzset();
+    uint32_t epochSalvo = prefs.getULong("epoch", 0);
+    if (epochSalvo > 1700000000UL) {
+        struct timeval tv;
+        tv.tv_sec = (time_t)epochSalvo;
+        tv.tv_usec = 0;
+        settimeofday(&tv, nullptr);
+        Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", epochSalvo);
+    }
+
+    // Carrega a agenda semanal persistida (fallback: nenhuma janela habilitada)
+    if (prefs.getBytesLength("agenda") == sizeof(agendaSemanal)) {
+        prefs.getBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
+        Serial.println("[AGENDA] Programacao semanal carregada da NVS.");
+    }
+
     // Inicialização da Rede Wi-Fi em Modo Híbrido (AP + STA)
     WiFi.mode(WIFI_AP_STA);
     WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, IonizadorConfig::AP_PASS_DEFAULT);
@@ -1630,6 +1675,10 @@ void loop() {
 
     // 7. Gerenciamento de Rede e Watchdog Inteligente
     gerenciarConectividadeRede();
+
+    // 8. Horário (NTP + relógio interno) e Agenda Semanal
+    gerenciarHorario();
+    atualizarAgendaSemanal();
 
     // Finalização da janela inicial de boot autônomo (5 minutos)
     if (estadoSistema == SystemState::BOOT_WAIT) {
