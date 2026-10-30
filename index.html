@@ -1,18 +1,1464 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ionizador Smart V1 - Estação ESP32</title>
-    <meta name="description" content="Painel de controle, simulador de proteções e gerador de firmware otimizado para Ionizador baseado em ESP32." />
-    <meta property="og:title" content="Ionizador Smart V1 - Estação ESP32" />
-    <meta property="og:description" content="Painel de controle, simulador de proteções e gerador de firmware otimizado para Ionizador baseado em ESP32." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
-</html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Ionizador Smart V1</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --card: #121927;
+      --border: #1f2a3f;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cyan: #06b6d4;
+      --cyan-glow: #06b6d433;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 12px; }
+    
+    /* TOPBAR & STATUS DE CONEXÃO */
+    .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+    .title { font-size: 1.1rem; font-weight: 800; }
+    .title span { color: var(--cyan); }
+    .badge-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+    .badge { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #083344; color: #67e8f9; border: 1px solid #155e75; white-space: nowrap; }
+    
+    /* CORES DINÂMICAS DO INDICADOR DE CONEXÃO */
+    .conn-ok { background: #064e3b !important; color: #a7f3d0 !important; border: 1px solid #059669 !important; }
+    .conn-warn { background: #451a03 !important; color: #fde68a !important; border: 1px solid #d97706 !important; }
+    .conn-err { background: #450a0a !important; color: #fca5a5 !important; border: 1px solid #dc2626 !important; }
+    
+    /* NAVEGAÇÃO DE ABAS */
+    .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+    .nav-tab { padding: 8px 12px; font-size: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--card); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; cursor: pointer; }
+    .nav-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan-glow); }
+    
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    
+    /* BANNERS */
+    .banner { padding: 10px; border-radius: 10px; font-size: 0.75rem; margin-bottom: 10px; display: none; line-height: 1.35; }
+    .banner.alert { background: #451a03; border: 1px solid #b45309; color: #fde68a; }
+    .banner.warn { background: #4c0519; border: 1px solid #be123c; color: #fecdd3; }
+    .banner.info { background: #172554; border: 1px solid #1e40af; color: #bfdbfe; }
+    .banner.choque { background: #3b0764; border: 1px solid #9333ea; color: #f3e8ff; display: none; }
+    
+    /* CARDS SUPERIORES */
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+    .card-label { font-size: 0.65rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+    .card-val { font-size: 1.1rem; font-weight: 800; font-family: monospace; margin-top: 2px; }
+    .card-val span { font-size: 0.7rem; color: var(--cyan); margin-left: 2px; }
+    
+    /* SEÇÕES E ELEMENTOS */
+    .section-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 0.75rem; }
+    .section-title { font-weight: 800; font-size: 0.75rem; text-transform: uppercase; color: var(--cyan); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .row:last-child { margin-bottom: 0; }
+    
+    button { font-family: inherit; border: none; cursor: pointer; border-radius: 8px; font-weight: 700; transition: 0.15s; }
+    .btn-act { padding: 11px; font-size: 0.85rem; border-radius: 10px; width: 100%; }
+    .btn-start { background: var(--green); color: #020617; }
+    .btn-stop { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+    .btn-reset { background: var(--amber); color: #020617; }
+    .btn-choque-start { background: linear-gradient(135deg, #a855f7, #7c3aed); color: #fff; box-shadow: 0 0 12px rgba(168,85,247,0.35); }
+    .btn-choque-stop { background: #881337; border: 1px solid #f43f5e; color: #ffe4e6; }
+    .btn-export { background: #1e1b4b; color: #c7d2fe; border: 1px solid #4338ca; padding: 8px 12px; font-size: 0.75rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; }
+    
+    /* SLIDERS E PROGRESSO */
+    .slider-container { margin: 12px 0; }
+    .slider-header { display: flex; justify-content: space-between; font-size: 0.75rem; font-weight: 700; margin-bottom: 6px; }
+    input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 10px var(--cyan-glow); }
+    
+    .ramp-bar-box { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 8px; }
+    .ramp-progress { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+    .ramp-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green)); width: 0%; transition: width 0.1s; }
+    
+    /* SWITCH */
+    .switch { position: relative; width: 38px; height: 22px; display: inline-block; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #334155; transition: .2s; border-radius: 22px; }
+    .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background: white; transition: .2s; border-radius: 50%; }
+    input:checked + .slider { background: var(--cyan); }
+    input:checked + .slider:before { transform: translateX(16px); }
+    
+    /* PILHAS DE FASE PPM */
+    .ppm-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+    .ppm-tab { padding: 8px; text-align: center; border-radius: 8px; background: #0a0f1b; border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-weight: 700; font-size: 0.72rem; }
+    .ppm-tab.active { background: #0e2b3d; border-color: var(--cyan); color: var(--cyan); }
+    
+    /* CAMPOS NUMÉRICOS E DE HORAS */
+    input[type="number"], input[type="text"], input[type="time"], select { 
+      background: #0a0f1b; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 0.75rem; width: 100%; font-family: monospace; 
+    }
+    
+    /* JANELAS SEMANAIS */
+    .day-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
+    .day-tab { padding: 6px 10px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; background: #0a0f1b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+    .day-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); }
+    .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; transition: border-color 0.2s; }
+    .win-item.active-window { border-color: #0e7490; background: #0a1424; }
+    .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .win-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .win-slider-box { background: #121927; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+    .win-slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; font-weight: 700; margin-bottom: 4px; }
+    
+    /* AUDITORIA */
+    .audit-table-box { overflow-x: auto; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.65rem; font-family: monospace; }
+    th { text-align: left; color: var(--muted); border-bottom: 1px solid var(--border); padding: 6px 4px; }
+    td { padding: 6px 4px; border-bottom: 1px solid #1a2538; white-space: nowrap; }
+    
+    /* BOTÃO PERMANENTE DE TESTE */
+    .btn-perm-lock { padding: 12px; border-radius: 10px; font-weight: 800; font-size: 0.85rem; width: 100%; margin-bottom: 10px; }
+    .lock-active { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
+    .lock-unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
 
+    /* TOASTS FLUTUANTES NÃO-BLOQUEANTES */
+    #toast-box {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: calc(100% - 24px);
+      max-width: 420px;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+      opacity: 0;
+      transform: translateY(-8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: auto;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast-ok { background: #064e3b; border: 1px solid var(--green); color: #a7f3d0; }
+    .toast-err { background: #450a0a; border: 1px solid var(--red); color: #fca5a5; }
+    .toast-warn { background: #451a03; border: 1px solid var(--amber); color: #fde68a; }
+    .toast-info { background: #083344; border: 1px solid var(--cyan); color: #cffafe; }
+  </style>
+</head>
+<body>
+  <!-- CONTAINER DE TOASTS VISUAIS -->
+  <div id="toast-box"></div>
+
+  <!-- CABEÇALHO COM ESTADO DO SISTEMA E INDICADOR FIXO DE CONEXÃO -->
+  <div class="top">
+    <div>
+      <div class="title">Ionizador <span>Smart V1</span></div>
+      <div style="font-size:0.65rem; color:var(--muted);" id="device-id">ESP32 &bull; DRV8871 + INA226</div>
+    </div>
+    <div class="badge-col">
+      <span class="badge" id="st-badge">INICIANDO</span>
+      <span class="badge conn-ok" id="conn-badge">● Conectado</span>
+    </div>
+  </div>
+
+  <!-- ALERTA DE DIVERGÊNCIA DE RESISTIVIDADE (>50%) -->
+  <div class="banner warn" id="banner-resistividade">
+    <strong>⚠️ ALERTA DE RESISTIVIDADE DIVERGENTE (>50%)</strong><br>
+    Variação brusca na célula de ionização (<span id="warn-dev-pct">0</span>%). Inspecione incrustação nos eletrodos ou salinidade da piscina.
+  </div>
+
+  <!-- BANNERS DE STATUS -->
+  <div class="banner alert" id="banner-falha">
+    <strong id="banner-falha-cod">FALHA ATIVA</strong>: <span id="banner-falha-msg">Sistema bloqueado por segurança.</span>
+  </div>
+  <div class="banner info" id="banner-fluxo">
+    <strong>ℹ️ INTERTRAVAMENTO HIDRÁULICO</strong>: Sem fluxo de água no fluxostato (GPIO 33). Ionização suspensa.
+  </div>
+  <div class="banner choque" id="banner-choque">
+    <strong>⚡ MODO CHOQUE EM ANDAMENTO (100% PWM CONTÍNUO)</strong>: Super-ionização acelerada ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
+  </div>
+
+  <!-- CARDS RÁPIDOS SUPERIORES -->
+  <div class="grid">
+    <div class="card">
+      <div class="card-label">Tensão (INA226)</div>
+      <div class="card-val"><span id="val-tensao">--.-</span><span>V</span></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Corrente (INA226)</div>
+      <div class="card-val"><span id="val-corrente">-.--</span><span>A</span></div>
+    </div>
+    <div class="card">
+      <div class="card-label">Resistência R</div>
+      <div class="card-val"><span id="val-res-top">--.-</span><span>Ω</span></div>
+    </div>
+  </div>
+
+  <!-- ABAS MODULARES -->
+  <div class="nav-tabs">
+    <button class="nav-tab active" onclick="trocarAba('manual')">⚡ Manual</button>
+    <button class="nav-tab" onclick="trocarAba('semanal')">📅 Semanal</button>
+    <button class="nav-tab" onclick="trocarAba('configuracao')">⚙️ Configuração</button>
+    <button class="nav-tab" onclick="trocarAba('auditoria')">📋 Auditoria</button>
+    <button class="nav-tab" onclick="trocarAba('testes')">🛠️ Testes</button>
+  </div>
+
+  <!-- 1. ABA MANUAL -->
+  <div class="tab-content active" id="tab-manual">
+    <!-- CONTROLE MANUAL CONVENCIONAL -->
+    <div class="section-box">
+      <div class="section-title">Controle Manual de Ionização</div>
+      
+      <div class="slider-container">
+        <div class="slider-header">
+          <span>Potência Manual (PWM)</span>
+          <span style="color:var(--cyan); font-size:1rem; font-family:monospace;" id="pwm-slider-val">100%</span>
+        </div>
+        <input type="range" id="pwm-slider" min="0" max="100" value="100" 
+          oninput="atualizarSliderPWM(this.value)" 
+          onchange="enviarPWM(this.value)">
+      </div>
+
+      <div class="ramp-bar-box">
+        <div class="row">
+          <span style="font-size:0.65rem; color:var(--muted);">Status da Rampa Suave (1% a cada 100ms):</span>
+          <span style="font-size:0.7rem; font-family:monospace; color:var(--cyan);" id="ramp-txt">Estável</span>
+        </div>
+        <div class="ramp-progress">
+          <div class="ramp-fill" id="ramp-fill"></div>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+        <button class="btn-act btn-start" onclick="iniciarManual()">▶ Ligar Manual</button>
+        <button class="btn-act btn-stop" onclick="pararManual()">⏹ Parar</button>
+      </div>
+
+      <div class="row" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+        <span>Inversão de Polaridade (Ponte H):</span>
+        <button onclick="inverterPolaridade()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:6px 12px;">
+          🔄 <span id="btn-pol-txt">DIRETA (IN1)</span>
+        </button>
+      </div>
+      
+      <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1a2436;" id="btn-reset-box">
+        <button class="btn-act btn-reset" onclick="resetarFalha()">⚠️ Resetar Falha e Reativar Sistema</button>
+      </div>
+    </div>
+
+    <!-- MODO CHOQUE INTERTRAVADO (1-6H, 100% PWM CONTÍNUO) -->
+    <div class="section-box" style="border: 1px solid #7e22ce; background: #130924;">
+      <div class="section-title" style="color: #c084fc;">
+        <span>⚡ Modo Choque (Super-Ionização)</span>
+        <span class="badge" id="choque-badge" style="background:#581c87; color:#f3e8ff; border:1px solid #9333ea;">DESATIVADO</span>
+      </div>
+      <p style="color: #d8b4fe; font-size: 0.7rem; margin-bottom: 10px; line-height: 1.4;">
+        ⚠️ <strong>MODO DE ALTA POTÊNCIA: 100% PWM CONTÍNUO</strong>.<br>
+        Aplica dosagem máxima acelerada de cobre. Intertravado automaticamente com os sensores — desliga imediatamente em caso de falha elétrica ou término do timer.
+      </p>
+
+      <div class="row" style="margin-bottom:10px;">
+        <span style="color:#e9d5ff; font-weight:700;">Duração do Choque:</span>
+        <div style="width: 140px;">
+          <select id="sel-choque-horas" style="background:#1c0d38; border:1px solid #9333ea; color:#f3e8ff; font-weight:700;">
+            <option value="1">1 hora</option>
+            <option value="2" selected>2 horas (Padrão)</option>
+            <option value="3">3 horas</option>
+            <option value="4">4 horas</option>
+            <option value="5">5 horas</option>
+            <option value="6">6 horas (Máx)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- TIMER REGRESSIVO VISÍVEL QUANDO ATIVO -->
+      <div id="choque-timer-box" style="display:none; background:#2e1065; border:1px solid #a855f7; border-radius:8px; padding:10px; margin-bottom:10px; text-align:center;">
+        <span style="font-size:0.65rem; color:#d8b4fe; text-transform:uppercase; font-weight:700; letter-spacing:0.05em;">Tempo Restante de Super-Ionização</span>
+        <div id="choque-countdown" style="font-size:1.8rem; font-weight:900; font-family:monospace; color:#f3e8ff; margin:2px 0;">00:00:00</div>
+        <span style="font-size:0.65rem; color:#e9d5ff;">Desligamento automático ao zerar</span>
+      </div>
+
+      <button class="btn-act btn-choque-start" id="btn-choque-toggle" onclick="toggleModoChoque()">
+        ⚡ Iniciar Modo Choque
+      </button>
+    </div>
+
+    <!-- PERIFÉRICOS INDEPENDENTES: MODO MANUAL -->
+    <div class="section-box">
+      <div class="section-title">Periféricos Auxiliares — Modo Manual</div>
+      <div class="row">
+        <span>Monitorar Fluxostato (GPIO 33):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-fluxo-man" checked onchange="salvarPerifericosManual()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Monitorar Sensor Temperatura (GPIO 32):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-temp-man" checked onchange="salvarPerifericosManual()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Acionar Bomba Auxiliar (GPIO 26):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-bomba-man" onchange="salvarPerifericosManual()">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. ABA PROGRAMAÇÃO SEMANAL -->
+  <div class="tab-content" id="tab-semanal">
+    <!-- PERIFÉRICOS INDEPENDENTES: MODO SEMANAL -->
+    <div class="section-box">
+      <div class="section-title">Periféricos Globais — Modo Semanal</div>
+      <div class="row">
+        <span>Monitorar Fluxostato na Agenda:</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-fluxo-sem" checked onchange="salvarPerifericosSemanal()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Monitorar Sensor Temp na Agenda:</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-temp-sem" checked onchange="salvarPerifericosSemanal()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Acionar Bomba Auxiliar na Agenda:</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-bomba-sem" onchange="salvarPerifericosSemanal()">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <!-- JANELAS PROGRAMADAS COM HORÁRIOS NÃO CONFLITANTES -->
+    <div class="section-box">
+      <div class="section-title">
+        <span>Janelas Diárias de Programação (NTP)</span>
+        <button onclick="copiarDiaTodaSemana()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:4px 8px; font-size:0.65rem; border-radius:6px;">Copiar para toda semana</button>
+      </div>
+      
+      <div class="day-tabs">
+        <button class="day-tab" onclick="trocarDiaSemana(0)">DOM</button>
+        <button class="day-tab active" onclick="trocarDiaSemana(1)">SEG</button>
+        <button class="day-tab" onclick="trocarDiaSemana(2)">TER</button>
+        <button class="day-tab" onclick="trocarDiaSemana(3)">QUA</button>
+        <button class="day-tab" onclick="trocarDiaSemana(4)">QUI</button>
+        <button class="day-tab" onclick="trocarDiaSemana(5)">SEX</button>
+        <button class="day-tab" onclick="trocarDiaSemana(6)">SAB</button>
+      </div>
+
+      <div id="janelas-container">
+        <!-- Janelas Diárias pré-configuradas geradas via JS -->
+      </div>
+
+      <!-- Banner de Erro/Conflito (Reaproveitando .banner.warn) -->
+      <div id="sem-alerta-conflito" class="banner warn" style="margin-top:10px;"></div>
+
+      <!-- Botão de Salvar com indicação dinâmica de status e bloqueio anti-conflito -->
+      <button id="btn-salvar-semanal" class="btn-act btn-stop" style="margin-top:10px; color:#a7f3d0; border:1px solid #059669;" onclick="salvarProgramacaoSemanal()" disabled>
+        ✅ Programação Salva
+      </button>
+    </div>
+  </div>
+
+  <!-- 3. ABA CONFIGURAÇÃO & CALCULADORA PPM DE COBRE -->
+  <div class="tab-content" id="tab-configuracao">
+    <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
+      <div class="section-title" style="color:#67e8f9;">
+        <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
+        <span class="badge" id="ppm-status-badge">DOSAGEM</span>
+      </div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
+        Insira o resultado medido na fita teste ou fotômetro. O algoritmo calcula a massa de cobre necessária e o tempo recomendado de ionização a 1.0A (1.185 g/Ah pela Lei de Faraday).
+      </p>
+
+      <!-- SELETOR DE FASE: INICIAL VS MANUTENÇÃO -->
+      <div class="ppm-tabs">
+        <div class="ppm-tab active" id="tab-fase-ini" onclick="selecionarFasePPM('inicial')">
+          🚀 Fase Inicial (Frequente)
+        </div>
+        <div class="ppm-tab" id="tab-fase-man" onclick="selecionarFasePPM('manutencao')">
+          🛡️ Fase Manutenção (Espaçada)
+        </div>
+      </div>
+
+      <div id="ppm-orientacao-box" style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:8px; font-size:0.68rem; color:#bae6fd; margin-bottom:10px; line-height:1.4;">
+        <!-- Preenchido via JS conforme a fase selecionada -->
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+        <div>
+          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Medido (Atual):</span>
+          <input type="number" id="inp-ppm-atual" step="0.05" min="0" max="2.0" value="0.05">
+        </div>
+        <div>
+          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Alvo (0.20 a 0.40):</span>
+          <input type="number" id="inp-ppm-alvo" step="0.05" min="0.20" max="0.40" value="0.30">
+        </div>
+      </div>
+
+      <div class="row" style="margin-bottom:10px;">
+        <span style="font-size:0.7rem; color:var(--muted);">Volume da Piscina (Litros):</span>
+        <div style="width:130px;">
+          <input type="number" id="inp-piscina-vol" value="40000" step="1000">
+        </div>
+      </div>
+
+      <button class="btn-act btn-start" id="btn-calc-ppm" onclick="calcularDosagemPPM()" style="margin-bottom:10px; background:var(--cyan); color:#020617; font-weight:800;">
+        📊 Calcular Dosagem &amp; Horas
+      </button>
+
+      <!-- RESULTADO DO CÁLCULO DE TEMPO E MASSA -->
+      <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; text-align:center;">
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px;">
+          <div>
+            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Massa de Cobre</div>
+            <div id="ppm-resultado-massa" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- g</div>
+          </div>
+          <div>
+            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Horas Recomendadas</div>
+            <div id="ppm-resultado-horas" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- h</div>
+          </div>
+        </div>
+        <div id="ppm-recomendacao-txt" style="font-size:0.68rem; color:#e0f2fe; margin-top:4px; line-height:1.35;">
+          Clique em "Calcular Dosagem" para consultar o algoritmo do ESP32.
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+        <button onclick="salvarVolumePiscina()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; font-size:0.7rem; border-radius:8px;">
+          💾 Salvar Volume
+        </button>
+        <button onclick="aplicarTempoCalculado()" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; padding:8px; font-size:0.7rem; font-weight:800; border-radius:8px;">
+          ⚡ Usar no Choque
+        </button>
+      </div>
+    </div>
+
+    <!-- RESISTIVIDADE DA CÉLULA -->
+    <div class="section-box">
+      <div class="section-title">Resistividade da Célula &amp; Qualidade da Água</div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px;">
+        Monitora a resistência elétrica aparente (R = V / I) entre os eletrodos de cobre. Variações bruscas indicam incrustação ou falta de sais condutores.
+      </p>
+
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.65rem; color:var(--muted);">R Instantânea</div>
+          <div style="font-size:1.4rem; font-weight:900; font-family:monospace; color:var(--cyan);"><span id="diag-r-inst">--.-</span> Ω</div>
+        </div>
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.65rem; color:var(--muted);">R Média (Referência)</div>
+          <div style="font-size:1.4rem; font-weight:900; font-family:monospace; color:var(--green);"><span id="diag-r-med">--.-</span> Ω</div>
+        </div>
+      </div>
+
+      <div class="row">
+        <span>Desvio da Linha de Base:</span>
+        <strong id="diag-r-dev" style="font-family:monospace;">0.0%</strong>
+      </div>
+      <div class="row" style="margin-top:6px;">
+        <span>Status da Célula:</span>
+        <span class="badge" id="diag-r-status">NORMAL</span>
+      </div>
+
+      <button onclick="resetarRMedia()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); width:100%; padding:8px; font-size:0.75rem; border-radius:8px; margin-top:10px;">
+        🔄 Recalibrar Média de Referência
+      </button>
+    </div>
+
+    <!-- HORÍMETRO -->
+    <div class="section-box">
+      <div class="section-title">Horímetro de Operação</div>
+      <div class="row">
+        <span>Horas Totais Ativas:</span>
+        <strong id="diag-horas-ativas" style="font-family:monospace; color:var(--cyan);">0.0 h</strong>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. ABA AUDITORIA -->
+  <div class="tab-content" id="tab-auditoria">
+    <div class="section-box">
+      <div class="section-title">
+        <span>Histórico de Falhas (Últimas 50)</span>
+        <a href="/api/auditoria/exportar.csv" download="historico_ionizador.csv" class="btn-export">
+          📥 Exportar CSV
+        </a>
+      </div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:8px;">
+        Registro circular gravado em SRAM estática com snapshot de todos os sensores no instante da proteção.
+      </p>
+
+      <div class="audit-table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Data/Hora</th>
+              <th>Código</th>
+              <th>Motivo</th>
+              <th>V</th>
+              <th>A</th>
+              <th>°C</th>
+              <th>Ω</th>
+            </tr>
+          </thead>
+          <tbody id="audit-table-body">
+            <tr><td colspan="7" style="text-align:center; color:var(--muted);">Nenhuma falha gravada.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. ABA TESTES -->
+  <div class="tab-content" id="tab-testes">
+    <div class="section-box">
+      <div class="section-title">Bancada de Testes &amp; Modo Seguro</div>
+      
+      <button class="btn-perm-lock lock-active" id="btn-perm-lock" onclick="alternarTravaPotencia()">
+        🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)
+      </button>
+      <p style="font-size:0.65rem; color:var(--muted); margin-bottom:12px;">
+        O botão acima permanece permanentemente visível para comissionamento não-destrutivo em bancada.
+      </p>
+
+      <!-- RESET MANUAL DO BARRAMENTO I2C (BLOCO 3B) -->
+      <div style="background:#0a0f1b; border:1px solid #1e3a5f; border-radius:10px; padding:10px; margin-bottom:12px;">
+        <div style="font-weight:700; color:var(--cyan); font-size:0.75rem; margin-bottom:3px;">
+          🔄 Recuperação Manual do Barramento I2C
+        </div>
+        <p style="font-size:0.65rem; color:var(--muted); line-height:1.35; margin-bottom:8px;">
+          <strong>Quando usar:</strong> Utilize após falhas I2C recorrentes (<code>E_I2C_FAILURE</code>) ou congelamento das leituras de tensão/corrente do sensor INA226 (SDA=21, SCL=22). Dispara 9 pulsos manuais de clock no barramento para liberar escravos travados.
+        </p>
+        <button id="btn-i2c-reset" onclick="resetarBarramentoI2C()" style="background:#1e293b; color:var(--amber); border:1px solid #d97706; padding:9px 12px; font-size:0.75rem; border-radius:8px; width:100%; font-weight:800;">
+          🔄 Executar Reset I2C (9 Pulsos SCL)
+        </button>
+      </div>
+
+      <div class="section-title" style="margin-top:14px;">Injeção de Cenários Virtuais</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+        <button onclick="injetarCenario('normal')" style="background:#1e293b; color:var(--green); border:1px solid var(--border); padding:8px; border-radius:8px;">Normal (12V, 0.5A, 25°C)</button>
+        <button onclick="injetarCenario('subtensao')" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px;">Subtensão (9.2V)</button>
+        <button onclick="injetarCenario('sobretensao')" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobretensão (14.5V)</button>
+        <button onclick="injetarCenario('sobrecorrente')" style="background:#1e293b; color:var(--red); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobrecorrente (2.85A)</button>
+        <button onclick="injetarCenario('sobretemperatura')" style="background:#1e293b; color:var(--red); border:1px solid var(--border); padding:8px; border-radius:8px;">Sobretemp (68°C)</button>
+        <button onclick="injetarCenario('sem_fluxo')" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; border-radius:8px;">Sem Fluxo (GPIO 33)</button>
+        <button onclick="injetarCenario('calcificacao')" style="background:#1e293b; color:#d8b4fe; border:1px solid var(--border); padding:8px; border-radius:8px; grid-column:span 2;">Incrustação / Calcificação (42Ω, +75%)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let diaAtivo = 1; // Segunda
+    let modoChoqueAtivo = false;
+    let tempoRestanteChoqueSeg = 0;
+    let intervaloChoqueLocal = null;
+    let fasePpmAtual = 'inicial';
+
+    // Rastreamento resiliente de conexão e heartbeat com o ESP32
+    let ultimaAtualizacaoSucesso = Date.now();
+    let atualizacaoEmAndamento = false;
+
+    // Flag de controle de alterações pendentes na programação semanal
+    let agendaModificada = false;
+
+    // 6 Janelas Diárias Pré-configuradas escalonadas sem conflito temporal
+    const JANELAS_PADRAO = [
+      { hab: true,  ini: "08:00", fim: "12:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: "13:00", fim: "15:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: "16:00", fim: "18:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: "19:00", fim: "21:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: "22:00", fim: "23:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
+      { hab: false, ini: "00:00", fim: "00:00", pwm: 100, fluxo: true,  bomba: false, temp: true }
+    ];
+
+    let agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(JANELAS_PADRAO)));
+
+    // =========================================================================
+    // BLOCO 3C: FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
+    // =========================================================================
+    function exibirToast(msg, tipo = 'info') {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+
+      const t = document.createElement('div');
+      const cls = {
+        sucesso: 'toast-ok',
+        erro: 'toast-err',
+        aviso: 'toast-warn',
+        info: 'toast-info'
+      }[tipo] || 'toast-info';
+
+      const icone = {
+        sucesso: '✅',
+        erro: '❌',
+        aviso: '⚠️',
+        info: 'ℹ️'
+      }[tipo] || 'ℹ️';
+
+      t.className = `toast ${cls}`;
+      t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
+      box.appendChild(t);
+
+      requestAnimationFrame(() => t.classList.add('show'));
+
+      setTimeout(() => {
+        t.classList.remove('show');
+        setTimeout(() => {
+          if (t.parentNode) t.parentNode.removeChild(t);
+        }, 220);
+      }, 2200);
+    }
+
+    // =========================================================================
+    // INDICADOR DE CONEXÃO FIXO COM CONTADOR DE TEMPO E WATCHDOG VISUAL
+    // =========================================================================
+    function atualizarIndicadorConexao() {
+      const badge = document.getElementById('conn-badge');
+      if (!badge) return;
+      const agora = Date.now();
+      const segPassados = Math.floor((agora - ultimaAtualizacaoSucesso) / 1000);
+
+      if (segPassados < 3) {
+        badge.className = "badge conn-ok";
+        badge.textContent = "● Conectado";
+      } else if (segPassados < 5) {
+        badge.className = "badge conn-warn";
+        badge.textContent = `● Reconectando... há ${segPassados}s`;
+      } else {
+        badge.className = "badge conn-err";
+        badge.textContent = `● Desconectado — última atualização há ${segPassados}s`;
+      }
+    }
+
+    function formatarTempoHHMMSS(segundos) {
+      const sTotal = Math.max(0, Math.floor(segundos));
+      const h = String(Math.floor(sTotal / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sTotal % 3600) / 60)).padStart(2, '0');
+      const s = String(sTotal % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function trocarAba(nome) {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      const btn = Array.from(document.querySelectorAll('.nav-tab')).find(b => {
+        const t = b.textContent.toLowerCase();
+        return t.includes(nome) || (nome === 'configuracao' && (t.includes('config') || t.includes('diagnóst')));
+      });
+      if (btn) btn.classList.add('active');
+      const tela = document.getElementById('tab-' + nome) || 
+                   (nome === 'diagnostico' ? document.getElementById('tab-configuracao') : null);
+      if (tela) tela.classList.add('active');
+    }
+
+    function atualizarSliderPWM(v) {
+      document.getElementById('pwm-slider-val').textContent = v + '%';
+    }
+
+    async function enviarPWM(v) {
+      try {
+        await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: parseInt(v)})
+        });
+      } catch (e) { console.error(e); }
+    }
+
+    async function iniciarManual() {
+      try {
+        const pwm = parseInt(document.getElementById('pwm-slider').value);
+        await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: pwm, acao: "iniciar"})
+        });
+        exibirToast("Ionização manual ligada", "sucesso");
+      } catch (e) { 
+        exibirToast("Erro ao iniciar ionização manual", "erro");
+      }
+    }
+
+    async function pararManual() {
+      try {
+        await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: 0, acao: "parar"})
+        });
+        document.getElementById('pwm-slider').value = 0;
+        document.getElementById('pwm-slider-val').textContent = '0%';
+        exibirToast("Ionização manual desligada", "info");
+      } catch (e) { console.error(e); }
+    }
+
+    // =========================================================================
+    // BLOCO 1A: MODO CHOQUE INTERTRAVADO (1-6H, 100% PWM, CONTAGEM REGRESSIVA)
+    // =========================================================================
+    async function toggleModoChoque() {
+      const novoEstado = !modoChoqueAtivo;
+      const horas = parseInt(document.getElementById('sel-choque-horas').value) || 2;
+      
+      const payload = novoEstado 
+        ? { ativo: true, duracao_h: horas, origem: "manual" }
+        : { ativo: false };
+
+      try {
+        const res = await fetch('/api/choque', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        const ativoResp = (typeof d.choque_ativo === 'boolean') ? d.choque_ativo : novoEstado;
+        const restanteResp = (typeof d.tempo_restante_s === 'number') ? d.tempo_restante_s : (horas * 3600);
+        atualizarUIModoChoque(ativoResp, restanteResp);
+        exibirToast(ativoResp ? `Modo Choque iniciado (${horas}h a 100% PWM)` : "Modo Choque cancelado", ativoResp ? "sucesso" : "info");
+      } catch (e) {
+        console.warn("[CHOQUE] Comunicação offline, aplicando estado local:", e);
+        atualizarUIModoChoque(novoEstado, horas * 3600);
+        exibirToast(novoEstado ? `Modo Choque local iniciado (${horas}h)` : "Modo Choque desativado", "aviso");
+      }
+    }
+
+    function atualizarUIModoChoque(ativo, segundosRestantes) {
+      modoChoqueAtivo = ativo;
+      tempoRestanteChoqueSeg = segundosRestantes;
+      
+      const badge = document.getElementById('choque-badge');
+      const timerBox = document.getElementById('choque-timer-box');
+      const btn = document.getElementById('btn-choque-toggle');
+      const banner = document.getElementById('banner-choque');
+      const selHoras = document.getElementById('sel-choque-horas');
+
+      if (ativo) {
+        badge.textContent = "EM EXECUÇÃO";
+        badge.style.background = "#7e22ce";
+        timerBox.style.display = "block";
+        banner.style.display = "block";
+        if (selHoras) selHoras.disabled = true;
+        btn.className = "btn-act btn-choque-stop";
+        btn.textContent = "⏹ Cancelar Modo Choque";
+
+        const str = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
+        document.getElementById('choque-countdown').textContent = str;
+        document.getElementById('banner-choque-timer').textContent = str;
+
+        if (intervaloChoqueLocal) clearInterval(intervaloChoqueLocal);
+        intervaloChoqueLocal = setInterval(() => {
+          if (tempoRestanteChoqueSeg > 0) {
+            tempoRestanteChoqueSeg--;
+            const relStr = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
+            document.getElementById('choque-countdown').textContent = relStr;
+            document.getElementById('banner-choque-timer').textContent = relStr;
+          } else {
+            console.log("[CHOQUE] Tempo esgotado. Desativando super-ionização automaticamente.");
+            clearInterval(intervaloChoqueLocal);
+            intervaloChoqueLocal = null;
+            atualizarUIModoChoque(false, 0);
+            exibirToast("Tempo do Modo Choque finalizado!", "info");
+            fetch('/api/choque', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ativo: false})
+            }).catch(() => {});
+          }
+        }, 1000);
+      } else {
+        badge.textContent = "DESATIVADO";
+        badge.style.background = "#581c87";
+        timerBox.style.display = "none";
+        banner.style.display = "none";
+        if (selHoras) selHoras.disabled = false;
+        btn.className = "btn-act btn-choque-start";
+        btn.textContent = "⚡ Iniciar Modo Choque";
+        if (intervaloChoqueLocal) {
+          clearInterval(intervaloChoqueLocal);
+          intervaloChoqueLocal = null;
+        }
+      }
+    }
+
+    // =========================================================================
+    // PERIFÉRICOS INDEPENDENTES (MANUAL & SEMANAL)
+    // =========================================================================
+    async function salvarPerifericosManual() {
+      const fl = document.getElementById('chk-fluxo-man').checked;
+      const tp = document.getElementById('chk-temp-man').checked;
+      const bm = document.getElementById('chk-bomba-man').checked;
+      try {
+        await fetch('/api/perifericos/manual', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({fluxostato: fl, temp: tp, bomba: bm})
+        });
+        exibirToast("Periféricos do Modo Manual atualizados", "sucesso");
+      } catch (e) { 
+        exibirToast("Erro ao atualizar periféricos", "erro");
+      }
+    }
+
+    async function salvarPerifericosSemanal() {
+      const fl = document.getElementById('chk-fluxo-sem').checked;
+      const tp = document.getElementById('chk-temp-sem').checked;
+      const bm = document.getElementById('chk-bomba-sem').checked;
+      try {
+        await fetch('/api/perifericos/semanal', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({fluxostato: fl, temp: tp, bomba: bm})
+        });
+        exibirToast("Periféricos do Modo Semanal atualizados", "sucesso");
+      } catch (e) { 
+        exibirToast("Erro ao atualizar periféricos", "erro");
+      }
+    }
+
+    async function inverterPolaridade() {
+      try {
+        const res = await fetch('/api/manual/polaridade', {method: 'POST'});
+        const dados = await res.json();
+        document.getElementById('btn-pol-txt').textContent = dados.polaridade_direta ? "DIRETA (IN1)" : "REVERSA (IN2)";
+        exibirToast("Inversão de polaridade acionada", "info");
+      } catch (e) { console.error(e); }
+    }
+
+    // =========================================================================
+    // BLOCO 3A: MEDIÇÃO E CALCULADORA DE DOSAGEM DE COBRE (PPM)
+    // =========================================================================
+    function selecionarFasePPM(fase) {
+      fasePpmAtual = fase;
+      document.getElementById('tab-fase-ini').classList.toggle('active', fase === 'inicial');
+      document.getElementById('tab-fase-man').classList.toggle('active', fase === 'manutencao');
+
+      const orientacao = document.getElementById('ppm-orientacao-box');
+      const badge = document.getElementById('ppm-status-badge');
+      const inpAlvo = document.getElementById('inp-ppm-alvo');
+
+      if (fase === 'inicial') {
+        badge.textContent = "DOSAGEM ELEVADA";
+        badge.style.background = "#0e3a53";
+        inpAlvo.value = "0.40"; // Teto da faixa segura (0.20 a 0.40 ppm)
+        orientacao.innerHTML = "<strong>Fase Inicial (Tratamento Rápido)</strong>: Realize testes com fita/fotômetro <strong>a cada 2 a 3 dias</strong> até que o residual atinja entre 0.30 e 0.40 PPM.";
+      } else {
+        badge.textContent = "ESTABILIDADE";
+        badge.style.background = "#064e3b";
+        inpAlvo.value = "0.30"; // Alvo ótimo de fábrica
+        orientacao.innerHTML = "<strong>Fase de Manutenção</strong>: Medições <strong>espaçadas a cada 7 a 15 dias</strong> para garantir residual estável de 0.20 a 0.40 PPM sem risco de manchas.";
+      }
+      calcularDosagemPPM();
+    }
+
+    async function calcularDosagemPPM() {
+      const medido = parseFloat(document.getElementById('inp-ppm-atual').value) || 0;
+      const alvo = parseFloat(document.getElementById('inp-ppm-alvo').value) || 0.30;
+      const fase = fasePpmAtual;
+
+      if (alvo < 0.20 || alvo > 0.40) {
+        exibirToast("Alvo PPM deve estar entre 0.20 e 0.40 (faixa segura de cobre)", "aviso");
+      }
+
+      const btn = document.getElementById('btn-calc-ppm');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Calculando via ESP32...';
+      }
+
+      try {
+        const res = await fetch('/api/ppm/calcular', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ppm_atual: medido, ppm_alvo: alvo, fase: fase})
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+
+        const massaG = Number(d.massa_cu_g || 0);
+        const horasH = Number(d.horas_recomendadas || 0);
+
+        document.getElementById('ppm-resultado-massa').textContent = `${massaG.toFixed(2)} g`;
+        document.getElementById('ppm-resultado-horas').textContent = `${horasH.toFixed(1)} h`;
+
+        if (horasH <= 0.05) {
+          document.getElementById('ppm-recomendacao-txt').textContent = 
+            `PPM medido (${medido.toFixed(2)}) já atingiu o alvo (${alvo.toFixed(2)}). Nenhuma dosagem necessária no momento.`;
+          exibirToast("Nível de cobre já adequado. Nenhuma dosagem necessária.", "sucesso");
+        } else {
+          document.getElementById('ppm-recomendacao-txt').textContent = 
+            `Necessário dosar ${massaG.toFixed(2)}g de cobre puro (${horasH.toFixed(1)}h a 1.0A). Indicado aplicar via Modo Choque ou janelas semanais.`;
+          exibirToast(`Cálculo concluído: ${horasH.toFixed(1)}h necessárias (${massaG.toFixed(2)}g Cu)`, "sucesso");
+        }
+      } catch (e) {
+        console.warn("[PPM] Fallback local de cálculo:", e);
+        const vol = parseFloat(document.getElementById('inp-piscina-vol').value) || 40000;
+        const delta = Math.max(0, alvo - medido);
+        const massa = (delta * vol) / 1000.0;
+        const horas = massa / 1.185; // Lei de Faraday a 1.0A
+
+        document.getElementById('ppm-resultado-massa').textContent = `${massa.toFixed(2)} g`;
+        document.getElementById('ppm-resultado-horas').textContent = `${horas.toFixed(1)} h`;
+        document.getElementById('ppm-recomendacao-txt').textContent = 
+          `Cálculo local: ${massa.toFixed(2)}g de Cu (~${horas.toFixed(1)}h a 1.0A para ${vol.toLocaleString('pt-BR')} L).`;
+        exibirToast(`Cálculo local estimado: ${horas.toFixed(1)}h de ionização`, "info");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '📊 Calcular Dosagem & Horas';
+        }
+      }
+    }
+
+    function aplicarTempoCalculado() {
+      const texto = document.getElementById('ppm-resultado-horas').textContent;
+      const horas = Math.max(1, Math.min(6, Math.round(parseFloat(texto) || 2)));
+      document.getElementById('sel-choque-horas').value = horas;
+      trocarAba('manual');
+      exibirToast(`Tempo de ${horas}h configurado para o Modo Choque!`, "sucesso");
+    }
+
+    async function salvarVolumePiscina() {
+      const vol = parseInt(document.getElementById('inp-piscina-vol').value) || 40000;
+      try {
+        await fetch('/api/volume', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({volume_litros: vol})
+        });
+        exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo na NVS!`, "sucesso");
+      } catch (e) {
+        exibirToast("Volume salvo localmente", "info");
+      }
+    }
+
+    // =========================================================================
+    // BLOCO 3B: BOTÃO DE RESET MANUAL DO BARRAMENTO I2C (INA226)
+    // =========================================================================
+    async function resetarBarramentoI2C() {
+      const btn = document.getElementById('btn-i2c-reset');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Recuperando barramento...';
+      }
+      try {
+        const res = await fetch('/api/i2c/reset', { method: 'POST' });
+        const d = await res.json();
+        exibirToast(d.mensagem || "Barramento I2C reinicializado com 9 pulsos em SCL!", "sucesso");
+      } catch (e) {
+        exibirToast("Falha ao comunicar reset I2C com o ESP32", "erro");
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '🔄 Executar Reset I2C (9 Pulsos SCL)';
+        }
+      }
+    }
+
+    // =========================================================================
+    // BLOCO 2: VALIDAÇÃO ANTI-SOBREPOSIÇÃO DE HORÁRIOS & GESTÃO DA AGENDA
+    // =========================================================================
+    function converterMinutos(hhmm) {
+      if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function validarJanelasDia(janelas) {
+      const erros = {};
+      let msgGeral = null;
+
+      // 1. Validar que o término de cada janela habilitada é estritamente posterior ao início
+      for (let i = 0; i < janelas.length; i++) {
+        if (!janelas[i].hab) continue;
+        const iniMin = converterMinutos(janelas[i].ini);
+        const fimMin = converterMinutos(janelas[i].fim);
+
+        if (fimMin <= iniMin) {
+          erros[i] = `Fim (${janelas[i].fim}) deve ser posterior ao início (${janelas[i].ini})`;
+          if (!msgGeral) {
+            msgGeral = `Janela ${i + 1} (${janelas[i].ini} às ${janelas[i].fim}): Horário de término deve ser posterior ao início.`;
+          }
+        }
+      }
+
+      // 2. Validar que não há sobreposição temporal entre janelas habilitadas do mesmo dia
+      for (let i = 0; i < janelas.length; i++) {
+        if (!janelas[i].hab) continue;
+        const iniA = converterMinutos(janelas[i].ini);
+        const fimA = converterMinutos(janelas[i].fim);
+        if (fimA <= iniA) continue; // Inversão de horário já registrada
+
+        for (let j = i + 1; j < janelas.length; j++) {
+          if (!janelas[j].hab) continue;
+          const iniB = converterMinutos(janelas[j].ini);
+          const fimB = converterMinutos(janelas[j].fim);
+          if (fimB <= iniB) continue;
+
+          // Sobreposição temporal estrita: max(iniA, iniB) < min(fimA, fimB)
+          if (Math.max(iniA, iniB) < Math.min(fimA, fimB)) {
+            erros[i] = `Sobreposição com Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})`;
+            erros[j] = `Sobreposição com Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim})`;
+            if (!msgGeral) {
+              msgGeral = `Sobreposição detectada entre Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim}) e Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})!`;
+            }
+          }
+        }
+      }
+
+      return {
+        temErro: Object.keys(erros).length > 0,
+        mensagemGeral: msgGeral,
+        errosPorJanela: erros
+      };
+    }
+
+    function renderizarJanelas() {
+      const cont = document.getElementById('janelas-container');
+      cont.innerHTML = '';
+      const dia = agenda[diaAtivo];
+
+      dia.forEach((j, idx) => {
+        const d = document.createElement('div');
+        d.id = `win-card-${idx}`;
+        d.className = `win-item ${j.hab ? 'active-window' : ''}`;
+        d.innerHTML = `
+          <div class="win-header">
+            <strong>Janela ${idx + 1}</strong>
+            <label class="switch">
+              <input type="checkbox" ${j.hab ? 'checked' : ''} onchange="atualizarHabJanela(${idx}, this.checked)">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="win-fields">
+            <div>
+              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span>
+              <input type="time" value="${j.ini}" 
+                oninput="atualizarHorarioJanela(${idx}, 'ini', this.value)" 
+                onchange="atualizarHorarioJanela(${idx}, 'ini', this.value)">
+            </div>
+            <div>
+              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span>
+              <input type="time" value="${j.fim}" 
+                oninput="atualizarHorarioJanela(${idx}, 'fim', this.value)" 
+                onchange="atualizarHorarioJanela(${idx}, 'fim', this.value)">
+            </div>
+          </div>
+          <div class="win-slider-box">
+            <div class="win-slider-header">
+              <span style="color:var(--muted);">Potência da Janela</span>
+              <span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-${idx}">${j.pwm}%</span>
+            </div>
+            <input type="range" min="0" max="100" value="${j.pwm}" 
+              oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
+          </div>
+          <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+            <div style="font-size:0.62rem; color:var(--muted); font-weight:700; text-transform:uppercase; margin-bottom:5px;">Periféricos desta Janela:</div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:5px;">
+              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Pausar ionização se não houver fluxo nesta janela">
+                <input type="checkbox" ${j.fluxo !== false ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].fluxo = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
+                <span>Fluxo</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Ligar motobomba auxiliar nesta janela">
+                <input type="checkbox" ${j.bomba ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].bomba = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
+                <span>Bomba</span>
+              </label>
+              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Monitorar corte térmico nesta janela">
+                <input type="checkbox" ${j.temp !== false ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].temp = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
+                <span>Temp</span>
+              </label>
+            </div>
+          </div>
+          <div id="win-err-${idx}" style="display:none; color:#fca5a5; font-size:0.65rem; font-weight:700; margin-top:6px; padding:4px 6px; background:#450a0a; border-radius:6px; border:1px solid #dc2626;"></div>
+        `;
+        cont.appendChild(d);
+      });
+
+      verificarEExibirAlertaConflito();
+    }
+
+    function atualizarHabJanela(idx, hab) {
+      agenda[diaAtivo][idx].hab = hab;
+      agendaModificada = true;
+      const card = document.getElementById(`win-card-${idx}`);
+      if (card) {
+        card.classList.toggle('active-window', hab);
+      }
+      verificarEExibirAlertaConflito();
+    }
+
+    function atualizarHorarioJanela(idx, campo, valor) {
+      agenda[diaAtivo][idx][campo] = valor;
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+    }
+
+    function verificarEExibirAlertaConflito() {
+      const alertaDiv = document.getElementById('sem-alerta-conflito');
+      const btnSalvar = document.getElementById('btn-salvar-semanal');
+      const resultado = validarJanelasDia(agenda[diaAtivo]);
+
+      // Atualiza feedbacks visuais e mensagens de erro individuais nas janelas
+      for (let i = 0; i < agenda[diaAtivo].length; i++) {
+        const errDiv = document.getElementById(`win-err-${i}`);
+        const card = document.getElementById(`win-card-${i}`);
+        const erroJanela = resultado.errosPorJanela[i];
+        if (errDiv && card) {
+          if (erroJanela) {
+            errDiv.style.display = 'block';
+            errDiv.textContent = '⚠️ ' + erroJanela;
+            card.style.borderColor = '#dc2626';
+          } else {
+            errDiv.style.display = 'none';
+            errDiv.textContent = '';
+            card.style.borderColor = agenda[diaAtivo][i].hab ? '#0e7490' : 'var(--border)';
+          }
+        }
+      }
+
+      if (resultado.temErro) {
+        if (alertaDiv) {
+          alertaDiv.style.display = 'block';
+          alertaDiv.className = 'banner warn';
+          alertaDiv.innerHTML = `<strong>⚠️ Conflito de Horário:</strong> ${resultado.mensagemGeral}`;
+        }
+        if (btnSalvar) {
+          btnSalvar.disabled = true;
+          btnSalvar.style.opacity = '0.5';
+          btnSalvar.style.cursor = 'not-allowed';
+          btnSalvar.textContent = '⚠️ Horários em Conflito (Ajuste para Salvar)';
+          btnSalvar.className = 'btn-act btn-stop';
+          btnSalvar.style.color = '#94a3b8';
+          btnSalvar.style.borderColor = 'var(--border)';
+        }
+      } else {
+        if (alertaDiv) {
+          alertaDiv.style.display = 'none';
+          alertaDiv.textContent = '';
+        }
+        if (btnSalvar) {
+          if (agendaModificada) {
+            btnSalvar.disabled = false;
+            btnSalvar.style.opacity = '1';
+            btnSalvar.style.cursor = 'pointer';
+            btnSalvar.textContent = '💾 Salvar Programação Semanal';
+            btnSalvar.className = 'btn-act btn-start';
+            btnSalvar.style.color = '#020617';
+            btnSalvar.style.borderColor = 'transparent';
+          } else {
+            btnSalvar.disabled = true;
+            btnSalvar.style.opacity = '0.9';
+            btnSalvar.style.cursor = 'default';
+            btnSalvar.textContent = '✅ Programação Salva';
+            btnSalvar.className = 'btn-act btn-stop';
+            btnSalvar.style.color = '#a7f3d0';
+            btnSalvar.style.borderColor = '#059669';
+          }
+        }
+      }
+    }
+
+    function trocarDiaSemana(d) {
+      diaAtivo = d;
+      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
+      renderizarJanelas();
+    }
+
+    function copiarDiaTodaSemana() {
+      const res = validarJanelasDia(agenda[diaAtivo]);
+      if (res.temErro) {
+        exibirToast("Erro ao copiar: o dia atual possui horários em conflito!", "erro");
+        return;
+      }
+      const modelo = JSON.parse(JSON.stringify(agenda[diaAtivo]));
+      agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(modelo)));
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+      exibirToast("Configuração do dia copiada para toda a semana!", "sucesso");
+    }
+
+    async function salvarProgramacaoSemanal() {
+      const NOMES_DIAS = ['DOMINGO', 'SEGUNDA', 'TERÇA', 'QUARTA', 'QUINTA', 'SEXTA', 'SÁBADO'];
+      for (let d = 0; d < 7; d++) {
+        const res = validarJanelasDia(agenda[d]);
+        if (res.temErro) {
+          trocarDiaSemana(d);
+          exibirToast(`Corrija o conflito em ${NOMES_DIAS[d]} antes de salvar!`, "aviso");
+          return;
+        }
+      }
+
+      const btnSalvar = document.getElementById('btn-salvar-semanal');
+      if (btnSalvar) {
+        btnSalvar.disabled = true;
+        btnSalvar.textContent = '⏳ Salvando na memória flash...';
+      }
+
+      try {
+        const res = await fetch('/api/semanal', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({agenda})
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        
+        agendaModificada = false;
+        verificarEExibirAlertaConflito();
+        exibirToast("Programação semanal salva com sucesso na NVS!", "sucesso");
+        console.log("[NVS] Programação semanal consistente salva com sucesso.");
+      } catch (e) {
+        console.error(e);
+        exibirToast("Falha ao salvar programação: " + (e.message || e), "erro");
+        if (btnSalvar) {
+          btnSalvar.disabled = false;
+          btnSalvar.textContent = '💾 Tentar Salvar Novamente';
+          btnSalvar.className = 'btn-act btn-start';
+        }
+      }
+    }
+
+    // =========================================================================
+    // TRAVA DE POTÊNCIA E CENÁRIOS DE TESTE
+    // =========================================================================
+    async function alternarTravaPotencia() {
+      try {
+        const res = await fetch('/api/teste/potencia_hab', {method: 'POST'});
+        const dados = await res.json();
+        atualizarBotaoTrava(dados.potencia_habilitada);
+        exibirToast(dados.potencia_habilitada ? "Potência liberada (saída física ativa)" : "Potência bloqueada (modo dry-run)", dados.potencia_habilitada ? "aviso" : "info");
+      } catch (e) { console.error(e); }
+    }
+
+    function atualizarBotaoTrava(hab) {
+      const btn = document.getElementById('btn-perm-lock');
+      if (!btn) return;
+      if (hab) {
+        btn.className = "btn-perm-lock lock-unlocked";
+        btn.textContent = "⚡ ESTÁGIO DE POTÊNCIA: LIBERADO (CORRENTE ATIVA)";
+      } else {
+        btn.className = "btn-perm-lock lock-active";
+        btn.textContent = "🔒 ESTÁGIO DE POTÊNCIA: BLOQUEADO (DRY-RUN)";
+      }
+    }
+
+    async function injetarCenario(cenario) {
+      try {
+        await fetch('/api/teste/cenario', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({cenario})
+        });
+        exibirToast(`Cenário injetado: ${cenario}`, "info");
+      } catch (e) { console.error(e); }
+    }
+
+    async function resetarFalha() {
+      try {
+        await fetch('/api/reset', {method: 'POST'});
+        exibirToast("Comando de reset de falha enviado!", "info");
+      } catch (e) { console.error(e); }
+    }
+
+    async function resetarRMedia() {
+      try {
+        await fetch('/api/diagnostico/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({reset_rmedia: true})
+        });
+        exibirToast("Média de resistividade recalibrada!", "sucesso");
+      } catch (e) { console.error(e); }
+    }
+
+    // =========================================================================
+    // BLOCO 1B: POLLING RESILIENTE COM CONTROLE DE TIMEOUT E ANTI-TRAVAMENTO
+    // =========================================================================
+    async function atualizarDados() {
+      if (atualizacaoEmAndamento) return; // Evita empilhamento de requisições
+      atualizacaoEmAndamento = true;
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2800);
+
+        const res = await fetch('/api/estado', {
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const d = await res.json();
+        
+        // Marca timestamp de sucesso para o indicador de conexão
+        ultimaAtualizacaoSucesso = Date.now();
+        atualizarIndicadorConexao();
+
+        // Extração compatível tanto com payload flat do ESP32 quanto simulador
+        const tensao = d.tensao_v !== undefined ? d.tensao_v : (d.sensores ? d.sensores.tensao_v : 0);
+        const corrente = d.corrente_a !== undefined ? d.corrente_a : (d.sensores ? d.sensores.corrente_a : 0);
+        const rVal = d.resistividade_ohm !== undefined ? d.resistividade_ohm : (d.sensores ? d.sensores.resistividade_ohm : 0);
+        const rMedia = d.resistividade_media_ohm !== undefined ? d.resistividade_media_ohm : (d.sensores ? d.sensores.r_media_ohm : 0);
+        const devPct = d.divergencia_pct !== undefined ? d.divergencia_pct : (d.sensores ? d.sensores.divergencia_pct : 0);
+        const alarmeR = d.alarme_divergencia !== undefined ? d.alarme_divergencia : (d.sensores ? d.sensores.alarme_resistividade : false);
+        const temFalha = (d.estado === 'FAULT') || (d.falha_codigo && d.falha_codigo.length > 0) || (d.falha && d.falha.ativa);
+        const codFalha = d.falha_codigo || (d.falha ? d.falha.codigo : 'FAULT');
+        const msgFalha = d.falha_msg || (d.falha ? d.falha.mensagem : 'Falha ativa');
+        const potHab = d.potencia_habilitada !== undefined ? d.potencia_habilitada : (d.potencia ? d.potencia.habilitada : false);
+        const fluxoAtivo = d.fluxostato_hab !== undefined ? d.fluxostato_hab : d.fluxostato_ativo;
+        const fluxoDet = d.fluxo_detectado !== undefined ? d.fluxo_detectado : false;
+        const tempAtiva = d.sensor_temp_hab !== undefined ? d.sensor_temp_hab : d.temp_ativa;
+        const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+        const polDireta = d.polaridade_direta !== undefined ? d.polaridade_direta : true;
+        const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
+        const horasAtivas = d.horas_ativas || 0;
+
+        // Atualização dos elementos
+        document.getElementById('st-badge').textContent = d.estado || 'OFF';
+        document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
+        document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
+        
+        document.getElementById('val-res-top').textContent = rVal > 0 ? Number(rVal).toFixed(1) : '--.-';
+        document.getElementById('diag-r-inst').textContent = rVal > 0 ? Number(rVal).toFixed(1) : '--.-';
+        document.getElementById('diag-r-med').textContent = rMedia > 0 ? Number(rMedia).toFixed(1) : '--.-';
+        document.getElementById('diag-r-dev').textContent = Number(devPct || 0).toFixed(1) + '%';
+        
+        // Alerta de Resistividade Divergente
+        const alertDiv = document.getElementById('banner-resistividade');
+        if (alarmeR) {
+          alertDiv.style.display = 'block';
+          document.getElementById('warn-dev-pct').textContent = Number(devPct || 0).toFixed(1);
+          document.getElementById('diag-r-status').className = 'badge';
+          document.getElementById('diag-r-status').style.background = '#4c0519';
+          document.getElementById('diag-r-status').textContent = 'DIVERGENTE';
+        } else {
+          alertDiv.style.display = 'none';
+          document.getElementById('diag-r-status').className = 'badge';
+          document.getElementById('diag-r-status').style.background = '#064e3b';
+          document.getElementById('diag-r-status').textContent = 'ESTÁVEL';
+        }
+
+        // Falhas Ativas & Intertravamento Imediato do Modo Choque
+        const bFalha = document.getElementById('banner-falha');
+        const bReset = document.getElementById('btn-reset-box');
+        if (temFalha) {
+          bFalha.style.display = 'block';
+          bReset.style.display = 'block';
+          document.getElementById('banner-falha-cod').textContent = codFalha;
+          document.getElementById('banner-falha-msg').textContent = msgFalha;
+          
+          if (modoChoqueAtivo) {
+            console.warn("[INTERTRAVAMENTO] Falha do sistema detectada! Modo Choque desativado.");
+            atualizarUIModoChoque(false, 0);
+          }
+        } else {
+          bFalha.style.display = 'none';
+          bReset.style.display = 'none';
+        }
+
+        // Sincronização do status do Modo Choque retornado pelo ESP32 (/api/estado)
+        const choqueAtivoSrv = (typeof d.modo_choque === 'boolean') ? d.modo_choque : (d.choque && d.choque.ativo);
+        const choqueRestanteSrv = (typeof d.choque_restante_s === 'number') ? d.choque_restante_s : (d.choque ? d.choque.tempo_restante_s : 0);
+
+        if (choqueAtivoSrv !== undefined) {
+          if (choqueAtivoSrv) {
+            tempoRestanteChoqueSeg = choqueRestanteSrv;
+            if (!modoChoqueAtivo) {
+              atualizarUIModoChoque(true, tempoRestanteChoqueSeg);
+            }
+          } else {
+            if (modoChoqueAtivo) {
+              atualizarUIModoChoque(false, 0);
+            }
+          }
+        }
+
+        // Fluxostato
+        const bFluxo = document.getElementById('banner-fluxo');
+        if (fluxoAtivo && !fluxoDet && (d.estado === 'RUNNING' || d.estado === 'RAMP_UP' || d.estado === 'RAMPA_SUBIDA')) {
+          bFluxo.style.display = 'block';
+        } else {
+          bFluxo.style.display = 'none';
+        }
+
+        // Rampa e PWM
+        document.getElementById('ramp-fill').style.width = pwmAtual + '%';
+        document.getElementById('ramp-txt').textContent = d.em_rampa ? `Rampa em curso: ${pwmAtual}%` : `Estável em ${pwmAtual}%`;
+
+        // Horímetro
+        document.getElementById('diag-horas-ativas').textContent = Number(horasAtivas).toFixed(1) + ' h';
+
+        // Trava de Potência
+        atualizarBotaoTrava(potHab);
+
+        // Estado dos Switches
+        if (document.getElementById('chk-fluxo-man')) document.getElementById('chk-fluxo-man').checked = fluxoAtivo;
+        if (document.getElementById('chk-temp-man')) document.getElementById('chk-temp-man').checked = tempAtiva;
+        if (document.getElementById('chk-bomba-man')) document.getElementById('chk-bomba-man').checked = bombaLig;
+        if (document.getElementById('btn-pol-txt')) document.getElementById('btn-pol-txt').textContent = polDireta ? "DIRETA (IN1)" : "REVERSA (IN2)";
+      } catch (erro) {
+        console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
+        atualizarIndicadorConexao();
+      } finally {
+        atualizacaoEmAndamento = false;
+      }
+
+      // Atualiza tabela de auditoria sem bloquear fluxo principal
+      try {
+        const resAud = await fetch('/api/auditoria/falhas', { cache: 'no-store' });
+        if (resAud.ok) {
+          const fa = await resAud.json();
+          const tbody = document.getElementById('audit-table-body');
+          if (fa && Array.isArray(fa) && fa.length > 0) {
+            tbody.innerHTML = fa.map(f => `
+              <tr>
+                <td>${f.data || '--'}</td>
+                <td style="color:var(--red); font-weight:700;">${f.codigo || 'FALHA'}</td>
+                <td>${f.motivo || '--'}</td>
+                <td>${Number(f.v || 0).toFixed(1)}V</td>
+                <td>${Number(f.a || 0).toFixed(2)}A</td>
+                <td>${Number(f.t || 0).toFixed(1)}°C</td>
+                <td>${Number(f.r || 0).toFixed(1)}Ω</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (e) {
+        // Falha tolerada na auditoria
+      }
+    }
+
+    // Inicialização da interface
+    selecionarFasePPM('inicial');
+    renderizarJanelas();
+
+    // Timer de 1s para o badge de conexão com contador regressivo/progressivo
+    setInterval(atualizarIndicadorConexao, 1000);
+    // Polling contínuo de dados
+    setInterval(atualizarDados, 1000);
+    atualizarDados();
+  </script>
+</body>
+</html>
