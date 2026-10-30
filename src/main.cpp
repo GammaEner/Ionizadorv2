@@ -59,10 +59,22 @@ float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
 bool leituraSensorValida = true; // false enquanto INA226 estiver com leitura não confiável
 
+// Detecção de dados obsoletos / leitura congelada do INA226
+float ultimaTensaoConfiavel = -1.0e9f;   // último par V/I lido com sucesso (bit-exato)
+float ultimaCorrenteConfiavel = -1.0e9f;
+unsigned long msUltimaMudancaSensor = 0;   // instante da última variação real dos sensores
+unsigned long msUltimaLeituraValida = 0;   // instante da última leitura I2C confirmada
+
+// Diagnóstico de barramento I2C instável (janela deslizante)
+uint16_t amostrasJanelaI2C = 0;
+uint16_t falhasJanelaI2C = 0;
+unsigned long msInicioJanelaI2C = 0;
+
 // Flags de Sensores Opcionais e Periféricos Independentes (Manual vs Semanal)
 bool fluxostatoHabilitado = true;
 bool fluxoAguaDetectado = true;
 bool sensorTempHabilitado = true;
+bool sensorTempInvalido = false; // leitura de temperatura fora da faixa plausível (sensor aberto/curto)
 
 PerifericosConfig configPerifericosManual = { true, true, false };
 PerifericosConfig configPerifericosSemanal = { true, true, false };
@@ -112,6 +124,7 @@ unsigned long msUltimoSalvamentoNVS = 0;
 bool jaConectouRoteadorAlgumaVez = false;
 unsigned long msUltimaConexaoOk = 0;
 unsigned long msInicioDesconexao = 0;
+unsigned long msQuedaAcumulada = 0; // tempo total sem rede acumulado entre reboots (persistido na NVS)
 unsigned long msUltimaTentativaReconexao = 0;
 bool watchdogSuspensoPorTempo = false;
 
