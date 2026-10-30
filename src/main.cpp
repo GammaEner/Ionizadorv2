@@ -1247,6 +1247,7 @@ void setup() {
     resistividadeMediaOhm = prefs.getFloat("r_med", 24.0f);
     volumePiscinaLitros = prefs.getUInt("vol_piscina", IonizadorConfig::VOLUME_PISCINA_PADRAO_L);
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
+    msQuedaAcumulada = prefs.getULong("net_down_ms", 0); // downtime acumulado entre reboots
 
     // Restaura configuração independente de periféricos (Manual vs Semanal)
     configPerifericosManual.fluxostato_ativo   = prefs.getBool("man_fluxo", true);
@@ -1270,6 +1271,8 @@ void setup() {
     msInicioBoot = millis();
     msUltimaConexaoOk = millis();
     msUltimaInversaoPolaridade = millis();
+    msUltimaLeituraValida = millis();
+    msUltimaMudancaSensor = millis();
 
     Serial.println("==================================================");
     Serial.println("IONIZADOR SMART V1 — FIRMWARE ESP32 SEGURO");
