@@ -99,7 +99,11 @@ unsigned long msUltimaMudancaFluxo = 0;
 bool polaridadeDireta = true; // true = IN1 ativo (100%), false = IN2 ativo (100%)
 bool emDeadTimeInversao = false;
 unsigned long msInicioDeadTime = 0;
-unsigned long msUltimaInversaoPolaridade = 0;
+
+// Inversão automática anti-desgaste: baseada em TEMPO DE IONIZAÇÃO acumulado
+uint32_t inversaoIntervaloSeg = IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S; // ajustável (NVS)
+unsigned long msIonizacaoAcumulada = 0;  // tempo ionizando desde a última inversão
+unsigned long msUltimoTickIonizacao = 0;
 
 uint8_t correnteTargetPct = 0; // 0% a 100% de corrente contínua
 uint8_t correnteAtualPct = 0;
@@ -165,6 +169,7 @@ bool verificarTaxaFalhasI2C();
 void atualizarLeiturasSensores();
 void atualizarFluxostato();
 void atualizarRampaCorrente();
+void atualizarTempoIonizacao();
 void aplicarSaidaPotencia(uint8_t nivelPct);
 void verificarProtecoes();
 void registrarFalha(const char* codigo, const char* motivo);
@@ -498,6 +503,9 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
         return;
     }
 
+    // Nova sessão de ionização: reinicia o ciclo de inversão de polaridade
+    msIonizacaoAcumulada = 0;
+
     if (bombaAuxAtiva) {
         ligarBombaAux();
         msInicioFaseBomba = millis();
@@ -598,6 +606,17 @@ PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseI
     return res;
 }
 
+// Acumula tempo de ionização efetiva (para o ciclo de inversão de polaridade).
+void atualizarTempoIonizacao() {
+    unsigned long agora = millis();
+    unsigned long delta = agora - msUltimoTickIonizacao;
+    msUltimoTickIonizacao = agora;
+    if (estadoSistema == SystemState::RUNNING && correnteAtualPct > 0 &&
+        !emDeadTimeInversao && delta < 2000) {
+        msIonizacaoAcumulada += delta;
+    }
+}
+
 void atualizarRampaCorrente() {
     if (millis() - msUltimaRampa < IonizadorConfig::RAMP_STEP_MS) return;
     msUltimaRampa = millis();
@@ -669,10 +688,10 @@ void atualizarRampaCorrente() {
         alvoReal = 0;
     }
 
-    // Inversão Periódica de Polaridade do DRV8871 (a cada 1 hora)
-    if (estadoSistema == SystemState::RUNNING &&
-        (millis() - msUltimaInversaoPolaridade >= IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S * 1000UL)) {
-        msUltimaInversaoPolaridade = millis();
+    // Inversão Periódica de Polaridade (anti-desgaste dos eletrodos), baseada em
+    // TEMPO DE IONIZAÇÃO acumulado — não em tempo de relógio.
+    if (estadoSistema == SystemState::RUNNING && !emDeadTimeInversao &&
+        msIonizacaoAcumulada >= inversaoIntervaloSeg * 1000UL) {
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
     }
@@ -686,6 +705,7 @@ void atualizarRampaCorrente() {
         if (millis() - msInicioDeadTime >= IonizadorConfig::DRV8871_DEAD_TIME_MS) {
             emDeadTimeInversao = false;
             polaridadeDireta = !polaridadeDireta; // Inverte o lado
+            msIonizacaoAcumulada = 0;             // reinicia o ciclo de inversão
         }
         return;
     }
@@ -1570,6 +1590,11 @@ void setup() {
     configPerifericos.sensor_temp_ativo = prefs.getBool("per_temp", true);
     configPerifericos.bomba_aux_ativa   = prefs.getBool("per_bomba", false);
 
+    // Intervalo de inversão de polaridade (ajustável na página de Engenharia)
+    inversaoIntervaloSeg = prefs.getUInt("inv_int", IonizadorConfig::INVERSAO_INTERVALO_PADRAO_S);
+    if (inversaoIntervaloSeg < 60) inversaoIntervaloSeg = 60;       // mínimo 1 min (teste)
+    if (inversaoIntervaloSeg > 86400) inversaoIntervaloSeg = 86400; // máximo 24 h
+
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
     tzset();
@@ -1600,7 +1625,7 @@ void setup() {
 
     msInicioBoot = millis();
     msUltimaConexaoOk = millis();
-    msUltimaInversaoPolaridade = millis();
+    msUltimoTickIonizacao = millis();
     msUltimaLeituraValida = millis();
     msUltimaMudancaSensor = millis();
 
@@ -1628,7 +1653,8 @@ void loop() {
     atualizarFluxostato();
     atualizarLeiturasSensores();
 
-    // 3. Rampa Suave de Corrente Contínua e Inversão da Ponte H
+    // 3. Acúmulo do tempo de ionização e Rampa Suave de Corrente / Inversão da Ponte H
+    atualizarTempoIonizacao();
     atualizarRampaCorrente();
 
     // 4. Verificação Não-Bloqueante de Proteções Elétricas e Térmicas
