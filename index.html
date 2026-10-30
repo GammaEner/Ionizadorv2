@@ -170,6 +170,7 @@
     <div class="badge-col">
       <span class="badge" id="st-badge">INICIANDO</span>
       <span class="badge conn-ok" id="conn-badge">● Conectado</span>
+      <span class="badge" id="pol-badge">POL: DIRETA</span>
     </div>
   </div>
 
@@ -1215,6 +1216,8 @@
 
         // Atualização dos elementos
         document.getElementById('st-badge').textContent = d.estado || 'OFF';
+        const polBadge = document.getElementById('pol-badge');
+        if (polBadge) polBadge.textContent = polDireta ? 'POL: DIRETA' : 'POL: REVERSA';
         document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
         document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
