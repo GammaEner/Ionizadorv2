@@ -307,61 +307,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       </button>
     </div>
 
-    <!-- PERIFÉRICOS INDEPENDENTES: MODO MANUAL -->
-    <div class="section-box">
-      <div class="section-title">Periféricos Auxiliares — Modo Manual</div>
-      <div class="row">
-        <span>Monitorar Fluxostato (GPIO 33):</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-fluxo-man" checked onchange="salvarPerifericosManual()">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="row">
-        <span>Monitorar Sensor Temperatura (GPIO 32):</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-temp-man" checked onchange="salvarPerifericosManual()">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="row">
-        <span>Acionar Bomba Auxiliar (GPIO 26):</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-bomba-man" onchange="salvarPerifericosManual()">
-          <span class="slider"></span>
-        </label>
-      </div>
-    </div>
   </div>
 
   <!-- 2. ABA PROGRAMAÇÃO SEMANAL -->
   <div class="tab-content" id="tab-semanal">
-    <!-- PERIFÉRICOS INDEPENDENTES: MODO SEMANAL -->
-    <div class="section-box">
-      <div class="section-title">Periféricos Globais — Modo Semanal</div>
-      <div class="row">
-        <span>Monitorar Fluxostato na Agenda:</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-fluxo-sem" checked onchange="salvarPerifericosSemanal()">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="row">
-        <span>Monitorar Sensor Temp na Agenda:</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-temp-sem" checked onchange="salvarPerifericosSemanal()">
-          <span class="slider"></span>
-        </label>
-      </div>
-      <div class="row">
-        <span>Acionar Bomba Auxiliar na Agenda:</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-bomba-sem" onchange="salvarPerifericosSemanal()">
-          <span class="slider"></span>
-        </label>
-      </div>
-    </div>
-
     <!-- JANELAS PROGRAMADAS COM HORÁRIOS NÃO CONFLITANTES -->
     <div class="section-box">
       <div class="section-title">
@@ -395,6 +344,35 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
   <!-- 3. ABA CONFIGURAÇÃO & CALCULADORA PPM DE COBRE -->
   <div class="tab-content" id="tab-configuracao">
+    <!-- PERIFÉRICOS COMUNS (Manual e Semanal) -->
+    <div class="section-box" style="border:1px solid #0e7490;">
+      <div class="section-title">Periféricos do Sistema (Manual e Semanal)</div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px;">
+        Configuração única aplicada tanto ao controle Manual quanto à Programação Semanal.
+      </p>
+      <div class="row">
+        <span>Monitorar Fluxostato (GPIO 33):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-fluxo" checked onchange="salvarPerifericos()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Monitorar Sensor Temperatura (GPIO 32):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-temp" checked onchange="salvarPerifericos()">
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="row">
+        <span>Acionar Bomba Auxiliar (GPIO 26):</span>
+        <label class="switch">
+          <input type="checkbox" id="chk-bomba" onchange="salvarPerifericos()">
+          <span class="slider"></span>
+        </label>
+      </div>
+    </div>
+
     <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
       <div class="section-title" style="color:#67e8f9;">
         <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
@@ -597,12 +575,12 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
     // 6 Janelas Diárias Pré-configuradas escalonadas sem conflito temporal
     const JANELAS_PADRAO = [
-      { hab: true,  ini: "08:00", fim: "12:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
-      { hab: false, ini: "13:00", fim: "15:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
-      { hab: false, ini: "16:00", fim: "18:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
-      { hab: false, ini: "19:00", fim: "21:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
-      { hab: false, ini: "22:00", fim: "23:00", pwm: 100, fluxo: true,  bomba: false, temp: true },
-      { hab: false, ini: "00:00", fim: "00:00", pwm: 100, fluxo: true,  bomba: false, temp: true }
+      { hab: true,  ini: "08:00", fim: "12:00", pwm: 100 },
+      { hab: false, ini: "13:00", fim: "15:00", pwm: 100 },
+      { hab: false, ini: "16:00", fim: "18:00", pwm: 100 },
+      { hab: false, ini: "19:00", fim: "21:00", pwm: 100 },
+      { hab: false, ini: "22:00", fim: "23:00", pwm: 100 },
+      { hab: false, ini: "00:00", fim: "00:00", pwm: 100 }
     ];
 
     let agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(JANELAS_PADRAO)));
@@ -816,34 +794,18 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // =========================================================================
     // PERIFÉRICOS INDEPENDENTES (MANUAL & SEMANAL)
     // =========================================================================
-    async function salvarPerifericosManual() {
-      const fl = document.getElementById('chk-fluxo-man').checked;
-      const tp = document.getElementById('chk-temp-man').checked;
-      const bm = document.getElementById('chk-bomba-man').checked;
+    async function salvarPerifericos() {
+      const fl = document.getElementById('chk-fluxo').checked;
+      const tp = document.getElementById('chk-temp').checked;
+      const bm = document.getElementById('chk-bomba').checked;
       try {
-        await fetch('/api/perifericos/manual', {
+        await fetch('/api/perifericos', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({fluxostato: fl, temp: tp, bomba: bm})
         });
-        exibirToast("Periféricos do Modo Manual atualizados", "sucesso");
-      } catch (e) { 
-        exibirToast("Erro ao atualizar periféricos", "erro");
-      }
-    }
-
-    async function salvarPerifericosSemanal() {
-      const fl = document.getElementById('chk-fluxo-sem').checked;
-      const tp = document.getElementById('chk-temp-sem').checked;
-      const bm = document.getElementById('chk-bomba-sem').checked;
-      try {
-        await fetch('/api/perifericos/semanal', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({fluxostato: fl, temp: tp, bomba: bm})
-        });
-        exibirToast("Periféricos do Modo Semanal atualizados", "sucesso");
-      } catch (e) { 
+        exibirToast("Periféricos atualizados (Manual e Semanal)", "sucesso");
+      } catch (e) {
         exibirToast("Erro ao atualizar periféricos", "erro");
       }
     }
@@ -1083,23 +1045,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             </div>
             <input type="range" min="0" max="100" value="${j.pwm}" 
               oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
-          </div>
-          <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
-            <div style="font-size:0.62rem; color:var(--muted); font-weight:700; text-transform:uppercase; margin-bottom:5px;">Periféricos desta Janela:</div>
-            <div style="display:grid; grid-template-columns: 1fr 1fr 1fr; gap:5px;">
-              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Pausar ionização se não houver fluxo nesta janela">
-                <input type="checkbox" ${j.fluxo !== false ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].fluxo = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
-                <span>Fluxo</span>
-              </label>
-              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Ligar motobomba auxiliar nesta janela">
-                <input type="checkbox" ${j.bomba ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].bomba = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
-                <span>Bomba</span>
-              </label>
-              <label style="display:flex; align-items:center; gap:5px; font-size:0.65rem; background:#121927; padding:6px; border-radius:6px; border:1px solid #1f2a3f; cursor:pointer;" title="Monitorar corte térmico nesta janela">
-                <input type="checkbox" ${j.temp !== false ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].temp = this.checked; agendaModificada = true; verificarEExibirAlertaConflito();">
-                <span>Temp</span>
-              </label>
-            </div>
           </div>
           <div id="win-err-${idx}" style="display:none; color:#fca5a5; font-size:0.65rem; font-weight:700; margin-top:6px; padding:4px 6px; background:#450a0a; border-radius:6px; border:1px solid #dc2626;"></div>
         `;
@@ -1426,10 +1371,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Trava de Potência
         atualizarBotaoTrava(potHab);
 
-        // Estado dos Switches
-        if (document.getElementById('chk-fluxo-man')) document.getElementById('chk-fluxo-man').checked = fluxoAtivo;
-        if (document.getElementById('chk-temp-man')) document.getElementById('chk-temp-man').checked = tempAtiva;
-        if (document.getElementById('chk-bomba-man')) document.getElementById('chk-bomba-man').checked = bombaLig;
+        // Estado dos Switches (periféricos comuns)
+        if (document.getElementById('chk-fluxo')) document.getElementById('chk-fluxo').checked = fluxoAtivo;
+        if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
+        const bombaHab = d.bomba_hab !== undefined ? d.bomba_hab : false;
+        if (document.getElementById('chk-bomba')) document.getElementById('chk-bomba').checked = bombaHab;
         if (document.getElementById('btn-pol-txt')) document.getElementById('btn-pol-txt').textContent = polDireta ? "DIRETA (IN1)" : "REVERSA (IN2)";
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
@@ -1474,10 +1420,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             hab: !!j.hab,
             ini: j.ini || "00:00",
             fim: j.fim || "00:00",
-            pwm: (typeof j.pwm === 'number') ? j.pwm : 100,
-            fluxo: j.fluxo !== false,
-            bomba: !!j.bomba,
-            temp: j.temp !== false
+            pwm: (typeof j.pwm === 'number') ? j.pwm : 100
           })));
           agendaModificada = false;
           renderizarJanelas();
