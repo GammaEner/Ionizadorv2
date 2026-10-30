@@ -86,6 +86,7 @@ uint8_t falhasConsecutivasI2C = 0;
 
 // Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
 bool modoChoqueAtivo = false;
+bool modoManualAtivo = false; // controle manual ligado (mutuamente exclusivo com o Modo Choque)
 uint8_t duracaoChoqueHoras = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
 unsigned long msInicioChoque = 0;
 ModoOperacao modoOrigemChoque = ModoOperacao::MANUAL;
@@ -516,7 +517,12 @@ void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
         Serial.println("[CHOQUE] Recusado: Sistema com falha ativa.");
         return;
     }
+    if (modoManualAtivo) {
+        Serial.println("[CHOQUE] Recusado: controle Manual ativo. Desligue o manual antes.");
+        return;
+    }
     modoChoqueAtivo = true;
+    modoManualAtivo = false;
     modoOrigemChoque = origem;
     modoAtivo = ModoOperacao::CHOQUE;
     duracaoChoqueHoras = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
@@ -812,6 +818,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
     // Corte imediato de potência
     correnteTargetPct = 0;
     correnteAtualPct = 0;
+    modoManualAtivo = false;
     emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
     aplicarSaidaPotencia(0);
     // Desliga a bomba auxiliar em qualquer falha
@@ -1040,6 +1047,7 @@ void atualizarAgendaSemanal() {
             JanelaOperacao &j = agendaSemanal[dia][achou];
             correnteTargetPct = j.potencia_pwm;
             agendaRodando = true;
+            modoManualAtivo = false;
             modoAtivo = ModoOperacao::SEMANAL;
             solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
             Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
@@ -1138,7 +1146,7 @@ void setupServidorWeb() {
             "\"fluxostato_hab\":%s,\"fluxo_detectado\":%s,\"sensor_temp_hab\":%s,"
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
-            "\"bomba_hab\":%s}",
+            "\"bomba_hab\":%s,\"manual_ativo\":%s}",
             stNome,
             sensorTensaoV,
             sensorCorrenteA,
@@ -1164,7 +1172,8 @@ void setupServidorWeb() {
             falhasConsecutivasI2C,
             modoChoqueAtivo ? "true" : "false",
             restanteChoqueS,
-            configPerifericos.bomba_aux_ativa ? "true" : "false"
+            configPerifericos.bomba_aux_ativa ? "true" : "false",
+            modoManualAtivo ? "true" : "false"
         );
 
         server.send(200, "application/json", jsonBufferEstatico);
@@ -1314,6 +1323,12 @@ void setupServidorWeb() {
                         "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
             return;
         }
+        // Modo Choque ativo: manual indisponível (modos mutuamente exclusivos)
+        if (modoChoqueAtivo) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Modo Choque ativo: desligue-o para usar o manual\"}");
+            return;
+        }
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
             int idxPwm = corpo.indexOf("\"pwm\":");
@@ -1322,22 +1337,22 @@ void setupServidorWeb() {
                 if (novoPwm >= 0 && novoPwm <= 100) {
                     // Guarda a preferência manual do usuário (fonte de verdade)
                     potenciaManualPct = novoPwm;
-                    // Durante o Modo Choque o alvo é fixo em 100%: não sobrescrever
-                    if (!modoChoqueAtivo) {
-                        // Comando manual assume o controle: a agenda deixa de comandar a run atual
-                        modoAtivo = ModoOperacao::MANUAL;
-                        agendaRodando = false;
-                        correnteTargetPct = novoPwm;
-                        if (novoPwm > 0) {
-                            solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
-                        } else {
-                            estadoSistema = SystemState::RAMP_DOWN;
-                        }
+                    // Comando manual assume o controle: a agenda deixa de comandar a run atual
+                    modoAtivo = ModoOperacao::MANUAL;
+                    agendaRodando = false;
+                    correnteTargetPct = novoPwm;
+                    if (novoPwm > 0) {
+                        modoManualAtivo = true;
+                        solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
+                    } else {
+                        modoManualAtivo = false;
+                        estadoSistema = SystemState::RAMP_DOWN;
                     }
                 }
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d}", correnteTargetPct, potenciaManualPct);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
+                 correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
