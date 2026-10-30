@@ -1582,7 +1582,8 @@ void setupServidorWeb() {
             return;
         }
 
-        const char* corpo = server.arg("plain").c_str();
+        String corpoStr = server.arg("plain");
+        const char* corpo = corpoStr.c_str();
         if (parsearAgendaJSON(corpo)) {
             prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
             server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
