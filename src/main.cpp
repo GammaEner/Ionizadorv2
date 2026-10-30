@@ -454,7 +454,9 @@ void cancelarModoChoque() {
     modoAtivo = modoOrigemChoque;
     msInicioChoque = 0;
     correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
-    if (correnteTargetPct == 0) {
+    // NUNCA sobrescrever um estado de FAULT: o latch de falha só pode ser
+    // liberado por aplicarResetFalha() com confirmação real de segurança.
+    if (estadoSistema != SystemState::FAULT && correnteTargetPct == 0) {
         estadoSistema = SystemState::RAMP_DOWN;
     }
     Serial.println("[CHOQUE] Modo Choque finalizado. Retornando ao estado anterior.");
@@ -546,7 +548,10 @@ void atualizarRampaCorrente() {
 }
 
 void aplicarSaidaPotencia(uint8_t nivelPct) {
-    if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT) {
+    // Bloqueio se: potência desabilitada, nível zero, FAULT, leitura de sensor
+    // inválida/obsoleta, ou inversão de polaridade pendente (dead-time).
+    if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
+        !leituraSensorValida || emDeadTimeInversao) {
         // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada (Hi-Z)
         ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
         ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
@@ -593,13 +598,23 @@ void verificarProtecoes() {
             return;
         }
 
-        if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && estadoSistema == SystemState::RUNNING) {
+        // Subtensão avaliada em qualquer estado que aplique potência (inclui rampas)
+        bool emOperacaoAtiva = (estadoSistema == SystemState::RUNNING ||
+                                estadoSistema == SystemState::RAMP_UP ||
+                                estadoSistema == SystemState::RAMP_DOWN);
+        if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && emOperacaoAtiva) {
             registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
             return;
         }
     }
 
-    // 4. Proteção de Sobretemperatura (se sensor de temperatura estiver habilitado)
+    // 4. Proteção Térmica (se sensor de temperatura estiver habilitado)
+    // 4a. Sensor fora da faixa plausível (aberto/curto): não é seguro operar às cegas
+    if (sensorTempHabilitado && sensorTempInvalido) {
+        registrarFalha("E_TEMP_SENSOR", "Sensor de temperatura fora da faixa plausivel");
+        return;
+    }
+    // 4b. Sobretemperatura propriamente dita
     if (sensorTempHabilitado && sensorTemperaturaC > IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO) {
         registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60°C)");
         return;
@@ -622,6 +637,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
     // Corte imediato de potência
     correnteTargetPct = 0;
     correnteAtualPct = 0;
+    emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
     aplicarSaidaPotencia(0);
 
     digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
@@ -651,18 +667,23 @@ void registrarFalha(const char* codigo, const char* motivo) {
 void aplicarResetFalha() {
     if (estadoSistema != SystemState::FAULT) return;
 
-    // Só permite reset se condições elétricas estiverem seguras
-    if (sensorCorrenteA <= IonizadorConfig::CORRENTE_MAX_A_PADRAO &&
-        sensorTensaoV >= IonizadorConfig::TENSAO_MIN_V_PADRAO &&
-        sensorTensaoV <= IonizadorConfig::TENSAO_MAX_V_PADRAO) {
-        
+    // Reset seguro: exige LEITURA VÁLIDA (não apenas valores em cache) e
+    // condições elétricas/térmicas confirmadas com histerese.
+    bool eletricoOk = leituraSensorValida &&
+                      sensorCorrenteA <= IonizadorConfig::CORRENTE_MAX_A_PADRAO &&
+                      sensorTensaoV >= IonizadorConfig::TENSAO_MIN_V_PADRAO &&
+                      sensorTensaoV <= IonizadorConfig::TENSAO_MAX_V_PADRAO;
+    bool termicoOk = !sensorTempHabilitado ||
+                     (!sensorTempInvalido && sensorTemperaturaC < IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO);
+
+    if (eletricoOk && termicoOk) {
         estadoSistema = SystemState::OFF;
         codigoFalhaAtiva = nullptr;
         mensagemFalhaAtiva = nullptr;
         digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
         Serial.println("[RESET] Falha limpa com sucesso. Sistema em Standby.");
     } else {
-        Serial.println("[RESET RECUSADO] Parâmetros elétricos ainda fora da faixa segura.");
+        Serial.println("[RESET RECUSADO] Confirmacao de seguranca ausente (sensor I2C/temperatura).");
     }
 }
 
