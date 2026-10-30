@@ -1229,6 +1229,7 @@ void setupServidorWeb() {
 
     // 1. Página Principal em PROGMEM
     server.on("/", HTTP_GET, []() {
+        if (!autenticado()) return;
         server.send_P(200, "text/html", PAGE_INDEX);
     });
 
@@ -1236,12 +1237,14 @@ void setupServidorWeb() {
 #if FIRMWARE_ENGENHARIA
     // Página de ENGENHARIA (somente em firmware de teste)
     server.on("/engenharia", HTTP_GET, []() {
+        if (!autenticado()) return;
         server.send_P(200, "text/html", PAGE_TESTE);
     });
 #endif
 
     // 3. API de Estado Geral (/api/estado)
     server.on("/api/estado", HTTP_GET, []() {
+        if (!autenticado()) return;
         const char* stNome = "OFF";
         switch (estadoSistema) {
             case SystemState::BOOT_WAIT: stNome = "BOOT"; break;
@@ -1312,6 +1315,8 @@ void setupServidorWeb() {
 
     // 4. API de Diagnóstico e Configuração de Sensores
     server.on("/api/diagnostico/config", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
@@ -1344,6 +1349,8 @@ void setupServidorWeb() {
 
     // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
     server.on("/api/volume", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
@@ -1361,6 +1368,8 @@ void setupServidorWeb() {
 
     // 6. Controle do Modo Choque (Super-Ionização a 100% PWM)
     server.on("/api/choque", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
@@ -1390,6 +1399,8 @@ void setupServidorWeb() {
 
     // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
     server.on("/api/perifericos", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
@@ -1411,6 +1422,8 @@ void setupServidorWeb() {
 
     // 9. Calculadora & Estimativa Manual de PPM de Cobre (Fases Inicial e Manutenção)
     server.on("/api/ppm/calcular", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         float ppmAtual = 0.0f;
         float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
         bool faseIni = true;
@@ -1433,6 +1446,8 @@ void setupServidorWeb() {
     // 10. Reset Manual do Barramento I2C (rota de bancada)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/i2c/reset", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         recoverI2CBus();
         falhasConsecutivasI2C = 0;
         server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
@@ -1441,6 +1456,8 @@ void setupServidorWeb() {
 
     // 11. Ajuste de Corrente Manual com Rampa
     server.on("/api/manual/pwm", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         // Não permite sair do estado de FAULT por este caminho: exige /api/reset
         if (estadoSistema == SystemState::FAULT) {
             server.send(409, "application/json",
@@ -1484,6 +1501,8 @@ void setupServidorWeb() {
     // 12. Inversão de Polaridade e intervalo automático (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/manual/polaridade", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
@@ -1492,6 +1511,7 @@ void setupServidorWeb() {
 
     // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
     server.on("/api/eng/inversao", HTTP_GET, []() {
+        if (!autenticado()) return;
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f,\"carga_atual_mah\":%.0f,\"tempo_ion_s\":%u,\"polaridade_direta\":%s}",
             (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f, cargaAcumuladaAh * 1000.0f,
@@ -1500,6 +1520,8 @@ void setupServidorWeb() {
     });
 
     server.on("/api/eng/inversao", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
@@ -1529,6 +1551,8 @@ void setupServidorWeb() {
 
     // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
     server.on("/api/manual/bomba", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         bombaLigada = !bombaLigada;
         digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
@@ -1537,6 +1561,7 @@ void setupServidorWeb() {
 
     // 14. Tabela Circular de Falhas para Auditoria (streaming — suporta os 50 registros)
     server.on("/api/auditoria/falhas", HTTP_GET, []() {
+        if (!autenticado()) return;
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.send(200, "application/json", "");
         server.sendContent("[");
@@ -1557,6 +1582,7 @@ void setupServidorWeb() {
 
     // 15. Exportação de Log CSV em Streaming Chunked (Suporta 50 eventos sem esgotar RAM)
     server.on("/api/auditoria/exportar.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.sendHeader("Content-Disposition", "attachment; filename=\"historico_falhas_ionizador.csv\"");
         server.send(200, "text/csv; charset=utf-8", "");
@@ -1583,6 +1609,7 @@ void setupServidorWeb() {
 
     // 16. Programação Semanal: GET devolve a agenda salva; POST valida e persiste na NVS
     server.on("/api/semanal", HTTP_GET, []() {
+        if (!autenticado()) return;
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.send(200, "application/json", "");
         server.sendContent("{\"agenda\":[");
@@ -1605,6 +1632,8 @@ void setupServidorWeb() {
     });
 
     server.on("/api/semanal", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (!server.hasArg("plain")) {
             server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo da requisicao vazio\"}");
             return;
@@ -1623,6 +1652,8 @@ void setupServidorWeb() {
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/teste/potencia_hab", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             int hab = jsonBooleano(server.arg("plain").c_str(), "habilitada");
             if (hab == 1) saidaPotenciaHabilitada = true;
@@ -1638,12 +1669,16 @@ void setupServidorWeb() {
 
     // 18. Reset Manual de Falha
     server.on("/api/reset", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         aplicarResetFalha();
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
     });
 
     // 18b. Troca da senha da API (autenticado)
     server.on("/api/auth/senha", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             String cs = server.arg("plain");
             char nova[40] = "";
@@ -1663,6 +1698,8 @@ void setupServidorWeb() {
     // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
     server.on("/api/teste/cenario", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         char cenario[24] = "";
         if (server.hasArg("plain")) {
             jsonTexto(server.arg("plain").c_str(), "cenario", cenario, sizeof(cenario));
