@@ -78,8 +78,8 @@ bool fluxoAguaDetectado = true;
 bool sensorTempHabilitado = true;
 bool sensorTempInvalido = false; // leitura de temperatura fora da faixa plausível (sensor aberto/curto)
 
-PerifericosConfig configPerifericosManual = { true, true, false };
-PerifericosConfig configPerifericosSemanal = { true, true, false };
+// Configuração de periféricos COMUM aos modos Manual e Semanal (selecionada na aba Configuração)
+PerifericosConfig configPerifericos = { true, true, false };
 
 // I2C Heartbeat (INA226) & Recuperação de Barramento
 uint8_t falhasConsecutivasI2C = 0;
@@ -386,10 +386,7 @@ bool verificarTaxaFalhasI2C() {
 // ============================================================================
 
 PerifericosConfig obterPerifericosAtivos() {
-    if (modoAtivo == ModoOperacao::SEMANAL) {
-        return configPerifericosSemanal;
-    }
-    return configPerifericosManual;
+    return configPerifericos; // mesma configuração para Manual e Semanal
 }
 
 void atualizarFluxostato() {
@@ -527,8 +524,7 @@ void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
     msInicioChoque = millis();
     correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
 
-    PerifericosConfig per = (origem == ModoOperacao::SEMANAL) ? configPerifericosSemanal : configPerifericosManual;
-    solicitarInicioIonizacao(per.bomba_aux_ativa);
+    solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
     Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", duracaoChoqueHoras);
 }
 
@@ -1005,13 +1001,6 @@ void gerenciarHorario() {
     }
 }
 
-// Aplica os periféricos individuais de uma janela ao modo SEMANAL.
-void aplicarPerifericosJanela(const JanelaOperacao &j) {
-    configPerifericosSemanal.fluxostato_ativo   = j.fluxostato_ativo;
-    configPerifericosSemanal.sensor_temp_ativo  = j.sensor_temp_ativo;
-    configPerifericosSemanal.bomba_aux_ativa    = j.bomba_aux_ativa;
-}
-
 // Agendador: verifica a cada segundo se há uma janela habilitada em curso.
 void atualizarAgendaSemanal() {
     if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
@@ -1041,33 +1030,31 @@ void atualizarAgendaSemanal() {
     }
 
     if (achou >= 0) {
-        if (agendaDiaAtivo != dia || agendaJanelaAtiva != achou) {
+        // Prioridade: o comando MANUAL prevalece enquanto ativo. A agenda só assume
+        // a janela quando o sistema está em repouso (OFF) — inclusive RETOMANDO após
+        // um acionamento manual ter sido encerrado dentro da janela.
+        bool agendaJaIniciou = agendaRodando && agendaDiaAtivo == dia && agendaJanelaAtiva == achou;
+        if (!agendaJaIniciou && estadoSistema == SystemState::OFF) {
             agendaDiaAtivo = dia;
             agendaJanelaAtiva = achou;
             JanelaOperacao &j = agendaSemanal[dia][achou];
-            if (estadoSistema == SystemState::OFF) {
-                aplicarPerifericosJanela(j);
-                modoAtivo = ModoOperacao::SEMANAL;
-                correnteTargetPct = j.potencia_pwm;
-                agendaRodando = true;
-                solicitarInicioIonizacao(j.bomba_aux_ativa);
-                Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
-            } else {
-                agendaRodando = false; // já havia operação em curso (manual)
-            }
+            correnteTargetPct = j.potencia_pwm;
+            agendaRodando = true;
+            modoAtivo = ModoOperacao::SEMANAL;
+            solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
+            Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
+        } else if (!agendaJaIniciou) {
+            agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
         }
     } else {
-        if (agendaDiaAtivo >= 0 || agendaJanelaAtiva >= 0) {
-            bool eraAgenda = agendaRodando;
-            agendaDiaAtivo = -1;
-            agendaJanelaAtiva = -1;
-            agendaRodando = false;
-            if (eraAgenda) {
-                correnteTargetPct = 0;
-                if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
-                Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
-            }
+        if (agendaRodando) {
+            correnteTargetPct = 0;
+            if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
+            Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
         }
+        agendaRodando = false;
+        agendaDiaAtivo = -1;
+        agendaJanelaAtiva = -1;
     }
 }
 
@@ -1080,29 +1067,23 @@ bool parsearAgendaJSON(const String& corpo) {
     int cursor = pos + 8;
     int dia = 0, jan = 0;
     for (int n = 0; n < 42; n++) {
-        int pHab   = corpo.indexOf("\"hab\":", cursor);
+        int pHab = corpo.indexOf("\"hab\":", cursor);
         if (pHab < 0) break;
-        int pIni   = corpo.indexOf("\"ini\":\"", pHab);
-        int pFim   = corpo.indexOf("\"fim\":\"", pIni);
-        int pPwm   = corpo.indexOf("\"pwm\":", pFim);
-        int pFluxo = corpo.indexOf("\"fluxo\":", pPwm);
-        int pBomba = corpo.indexOf("\"bomba\":", pFluxo);
-        int pTemp  = corpo.indexOf("\"temp\":", pBomba);
-        if (pIni < 0 || pFim < 0 || pPwm < 0 || pFluxo < 0 || pBomba < 0 || pTemp < 0) return false;
+        int pIni = corpo.indexOf("\"ini\":\"", pHab);
+        int pFim = corpo.indexOf("\"fim\":\"", pIni);
+        int pPwm = corpo.indexOf("\"pwm\":", pFim);
+        if (pIni < 0 || pFim < 0 || pPwm < 0) return false;
         if (dia >= 7) break;
 
         JanelaOperacao &j = agendaSemanal[dia][jan];
-        j.habilitada        = corpo.substring(pHab + 6, pHab + 10).startsWith("true");
-        j.hora_inicio       = (uint8_t)constrain(corpo.substring(pIni + 7, pIni + 9).toInt(), 0, 23);
-        j.minuto_inicio     = (uint8_t)constrain(corpo.substring(pIni + 10, pIni + 12).toInt(), 0, 59);
-        j.hora_fim          = (uint8_t)constrain(corpo.substring(pFim + 7, pFim + 9).toInt(), 0, 23);
-        j.minuto_fim        = (uint8_t)constrain(corpo.substring(pFim + 10, pFim + 12).toInt(), 0, 59);
-        j.potencia_pwm      = (uint8_t)constrain(corpo.substring(pPwm + 6, pPwm + 9).toInt(), 0, 100);
-        j.fluxostato_ativo  = corpo.substring(pFluxo + 8, pFluxo + 12).startsWith("true");
-        j.bomba_aux_ativa   = corpo.substring(pBomba + 8, pBomba + 12).startsWith("true");
-        j.sensor_temp_ativo = corpo.substring(pTemp + 7, pTemp + 11).startsWith("true");
+        j.habilitada    = corpo.substring(pHab + 6, pHab + 10).startsWith("true");
+        j.hora_inicio   = (uint8_t)constrain(corpo.substring(pIni + 7, pIni + 9).toInt(), 0, 23);
+        j.minuto_inicio = (uint8_t)constrain(corpo.substring(pIni + 10, pIni + 12).toInt(), 0, 59);
+        j.hora_fim      = (uint8_t)constrain(corpo.substring(pFim + 7, pFim + 9).toInt(), 0, 23);
+        j.minuto_fim    = (uint8_t)constrain(corpo.substring(pFim + 10, pFim + 12).toInt(), 0, 59);
+        j.potencia_pwm  = (uint8_t)constrain(corpo.substring(pPwm + 6, pPwm + 9).toInt(), 0, 100);
 
-        cursor = pTemp + 7;
+        cursor = pPwm + 6;
         if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }
     }
     return (dia >= 7);
@@ -1157,8 +1138,7 @@ void setupServidorWeb() {
             "\"fluxostato_hab\":%s,\"fluxo_detectado\":%s,\"sensor_temp_hab\":%s,"
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
-            "\"semanal_fluxostato\":%s,\"semanal_temp\":%s,\"semanal_bomba\":%s,"
-            "\"manual_fluxostato\":%s,\"manual_temp\":%s,\"manual_bomba\":%s}",
+            "\"bomba_hab\":%s}",
             stNome,
             sensorTensaoV,
             sensorCorrenteA,
@@ -1184,12 +1164,7 @@ void setupServidorWeb() {
             falhasConsecutivasI2C,
             modoChoqueAtivo ? "true" : "false",
             restanteChoqueS,
-            configPerifericosSemanal.fluxostato_ativo ? "true" : "false",
-            configPerifericosSemanal.sensor_temp_ativo ? "true" : "false",
-            configPerifericosSemanal.bomba_aux_ativa ? "true" : "false",
-            configPerifericosManual.fluxostato_ativo ? "true" : "false",
-            configPerifericosManual.sensor_temp_ativo ? "true" : "false",
-            configPerifericosManual.bomba_aux_ativa ? "true" : "false"
+            configPerifericos.bomba_aux_ativa ? "true" : "false"
         );
 
         server.send(200, "application/json", jsonBufferEstatico);
@@ -1199,18 +1174,19 @@ void setupServidorWeb() {
     server.on("/api/diagnostico/config", HTTP_POST, []() {
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
-            if (corpo.indexOf("\"fluxostato_ativo\":false") >= 0) fluxostatoHabilitado = false;
-            else if (corpo.indexOf("\"fluxostato_ativo\":true") >= 0) fluxostatoHabilitado = true;
+            if (corpo.indexOf("\"fluxostato_ativo\":false") >= 0) { configPerifericos.fluxostato_ativo = false; prefs.putBool("per_fluxo", false); }
+            else if (corpo.indexOf("\"fluxostato_ativo\":true") >= 0) { configPerifericos.fluxostato_ativo = true; prefs.putBool("per_fluxo", true); }
 
             if (corpo.indexOf("\"temp_ativa\":false") >= 0) {
                 // Bloqueia desativar a proteção térmica com potência aplicada
                 if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
                     Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
                 } else {
-                    sensorTempHabilitado = false;
+                    configPerifericos.sensor_temp_ativo = false;
+                    prefs.putBool("per_temp", false);
                 }
             }
-            else if (corpo.indexOf("\"temp_ativa\":true") >= 0) sensorTempHabilitado = true;
+            else if (corpo.indexOf("\"temp_ativa\":true") >= 0) { configPerifericos.sensor_temp_ativo = true; prefs.putBool("per_temp", true); }
 
             if (corpo.indexOf("\"reset_rmedia\":true") >= 0) {
                 resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
@@ -1276,55 +1252,28 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 7. Configuração Independente de Periféricos na Programação Semanal
-    server.on("/api/perifericos/semanal", HTTP_POST, []() {
+    // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
+    server.on("/api/perifericos", HTTP_POST, []() {
         if (server.hasArg("plain")) {
             String corpo = server.arg("plain");
-            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosSemanal.fluxostato_ativo = false;
-            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosSemanal.fluxostato_ativo = true;
+            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericos.fluxostato_ativo = false;
+            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericos.fluxostato_ativo = true;
 
-            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosSemanal.sensor_temp_ativo = false;
-            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosSemanal.sensor_temp_ativo = true;
+            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericos.sensor_temp_ativo = false;
+            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericos.sensor_temp_ativo = true;
 
-            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosSemanal.bomba_aux_ativa = false;
-            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosSemanal.bomba_aux_ativa = true;
+            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericos.bomba_aux_ativa = false;
+            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericos.bomba_aux_ativa = true;
 
-            // Persiste na NVS para sobreviver a reboots
-            prefs.putBool("sem_fluxo", configPerifericosSemanal.fluxostato_ativo);
-            prefs.putBool("sem_temp", configPerifericosSemanal.sensor_temp_ativo);
-            prefs.putBool("sem_bomba", configPerifericosSemanal.bomba_aux_ativa);
+            prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo);
+            prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
+            prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}",
-            configPerifericosSemanal.fluxostato_ativo ? "true" : "false",
-            configPerifericosSemanal.sensor_temp_ativo ? "true" : "false",
-            configPerifericosSemanal.bomba_aux_ativa ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 8. Configuração Independente de Periféricos na Operação Manual
-    server.on("/api/perifericos/manual", HTTP_POST, []() {
-        if (server.hasArg("plain")) {
-            String corpo = server.arg("plain");
-            if (corpo.indexOf("\"fluxostato\":false") >= 0) configPerifericosManual.fluxostato_ativo = false;
-            else if (corpo.indexOf("\"fluxostato\":true") >= 0) configPerifericosManual.fluxostato_ativo = true;
-
-            if (corpo.indexOf("\"temp\":false") >= 0) configPerifericosManual.sensor_temp_ativo = false;
-            else if (corpo.indexOf("\"temp\":true") >= 0) configPerifericosManual.sensor_temp_ativo = true;
-
-            if (corpo.indexOf("\"bomba\":false") >= 0) configPerifericosManual.bomba_aux_ativa = false;
-            else if (corpo.indexOf("\"bomba\":true") >= 0) configPerifericosManual.bomba_aux_ativa = true;
-
-            // Persiste na NVS para sobreviver a reboots
-            prefs.putBool("man_fluxo", configPerifericosManual.fluxostato_ativo);
-            prefs.putBool("man_temp", configPerifericosManual.sensor_temp_ativo);
-            prefs.putBool("man_bomba", configPerifericosManual.bomba_aux_ativa);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}",
-            configPerifericosManual.fluxostato_ativo ? "true" : "false",
-            configPerifericosManual.sensor_temp_ativo ? "true" : "false",
-            configPerifericosManual.bomba_aux_ativa ? "true" : "false");
+            configPerifericos.fluxostato_ativo ? "true" : "false",
+            configPerifericos.sensor_temp_ativo ? "true" : "false",
+            configPerifericos.bomba_aux_ativa ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1476,10 +1425,9 @@ void setupServidorWeb() {
                 JanelaOperacao &j = agendaSemanal[d][i];
                 if (i) server.sendContent(",");
                 snprintf(bufJanela, sizeof(bufJanela),
-                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u,\"fluxo\":%s,\"bomba\":%s,\"temp\":%s}",
+                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
                     j.habilitada ? "true" : "false", j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
-                    j.potencia_pwm, j.fluxostato_ativo ? "true" : "false",
-                    j.bomba_aux_ativa ? "true" : "false", j.sensor_temp_ativo ? "true" : "false");
+                    j.potencia_pwm);
                 server.sendContent(bufJanela);
             }
             server.sendContent("]");
@@ -1602,13 +1550,10 @@ void setup() {
     msQuedaAcumulada = prefs.getULong("net_down_ms", 0); // downtime acumulado entre reboots
 
     // Restaura configuração independente de periféricos (Manual vs Semanal)
-    configPerifericosManual.fluxostato_ativo   = prefs.getBool("man_fluxo", true);
-    configPerifericosManual.sensor_temp_ativo  = prefs.getBool("man_temp", true);
-    configPerifericosManual.bomba_aux_ativa    = prefs.getBool("man_bomba", false);
-
-    configPerifericosSemanal.fluxostato_ativo  = prefs.getBool("sem_fluxo", true);
-    configPerifericosSemanal.sensor_temp_ativo = prefs.getBool("sem_temp", true);
-    configPerifericosSemanal.bomba_aux_ativa   = prefs.getBool("sem_bomba", false);
+    // Restaura a configuração de periféricos (comum aos dois modos)
+    configPerifericos.fluxostato_ativo  = prefs.getBool("per_fluxo", true);
+    configPerifericos.sensor_temp_ativo = prefs.getBool("per_temp", true);
+    configPerifericos.bomba_aux_ativa   = prefs.getBool("per_bomba", false);
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
