@@ -1058,7 +1058,7 @@ void atualizarAgendaSemanal() {
     }
 }
 
-// Parser do JSON enviado pela página: {"agenda":[[{hab,ini,fim,pwm,fluxo,bomba,temp} x6] x7]}
+// Parser do JSON enviado pela página: {"agenda":[[{hab,ini,fim,pwm} x6] x7}]
 // As chaves chegam sempre na mesma ordem (JSON.stringify de objetos fixos).
 bool parsearAgendaJSON(const String& corpo) {
     int pos = corpo.indexOf("\"agenda\"");
