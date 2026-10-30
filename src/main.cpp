@@ -110,6 +110,7 @@ unsigned long msUltimoAcumuloHorimetro = 0;
 
 // Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
 bool bombaLigada = false;
+unsigned long msInicioFaseBomba = 0; // marca o início das fases WAIT_PUMP_PRE / WAIT_PUMP_POST
 
 // Temporizações Não-Bloqueantes
 unsigned long msInicioBoot = 0;
@@ -156,6 +157,9 @@ void aplicarSaidaPotencia(uint8_t nivelPct);
 void verificarProtecoes();
 void registrarFalha(const char* codigo, const char* motivo);
 void aplicarResetFalha();
+void ligarBombaAux();
+void desligarBombaAux();
+void solicitarInicioIonizacao(bool bombaAuxAtiva);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
 void setupServidorWeb();
@@ -446,6 +450,46 @@ void atualizarLeiturasSensores() {
 }
 
 // Funções do Modo Choque
+// ============================================================================
+// SEQUENCIAMENTO DA BOMBA AUXILIAR
+// Ligar: bomba ON -> aguarda pré-fluxo -> ionização ON.
+// Parar: ionização a zero -> aguarda purga -> bomba OFF.
+// ============================================================================
+void ligarBombaAux() {
+    bombaLigada = true;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO);
+}
+
+void desligarBombaAux() {
+    bombaLigada = false;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+}
+
+// Inicia a ionização respeitando o atraso de pré-fluxo da bomba.
+// Se a bomba já estiver ligada / o sistema já em operação, apenas ajusta o alvo.
+void solicitarInicioIonizacao(bool bombaAuxAtiva) {
+    if (estadoSistema == SystemState::WAIT_PUMP_PRE) return; // já aguardando pré-atraso
+
+    bool jaEmOperacao = bombaLigada ||
+                        estadoSistema == SystemState::RUNNING ||
+                        estadoSistema == SystemState::RAMP_UP ||
+                        estadoSistema == SystemState::RAMP_DOWN;
+    if (jaEmOperacao) {
+        estadoSistema = SystemState::RAMP_UP; // apenas ajuste de nível
+        return;
+    }
+
+    if (bombaAuxAtiva) {
+        ligarBombaAux();
+        msInicioFaseBomba = millis();
+        estadoSistema = SystemState::WAIT_PUMP_PRE;
+        Serial.printf("[SEQ] Bomba ligada. Aguardando %us antes de ionizar...\n",
+                      (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S);
+    } else {
+        estadoSistema = SystemState::RAMP_UP;
+    }
+}
+
 void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
     if (estadoSistema == SystemState::FAULT) {
         Serial.println("[CHOQUE] Recusado: Sistema com falha ativa.");
@@ -458,13 +502,9 @@ void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
                          ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
     msInicioChoque = millis();
     correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
-    estadoSistema = SystemState::RAMP_UP;
 
     PerifericosConfig per = (origem == ModoOperacao::SEMANAL) ? configPerifericosSemanal : configPerifericosManual;
-    if (per.bomba_aux_ativa) {
-        bombaLigada = true;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO);
-    }
+    solicitarInicioIonizacao(per.bomba_aux_ativa);
     Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", duracaoChoqueHoras);
 }
 
@@ -474,9 +514,8 @@ void cancelarModoChoque() {
     modoAtivo = modoOrigemChoque;
     msInicioChoque = 0;
     correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
-    // Desliga a bomba auxiliar ao encerrar o choque (segurança)
-    bombaLigada = false;
-    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+    // A bomba NÃO é desligada aqui: ao parar a ionização o sistema entra em
+    // WAIT_PUMP_POST (purga) e a bomba só desliga após BOMBA_ATRASO_POS_PURGA_PADRAO_S.
     // NUNCA sobrescrever um estado de FAULT: o latch de falha só pode ser
     // liberado por aplicarResetFalha() com confirmação real de segurança.
     if (estadoSistema != SystemState::FAULT && correnteTargetPct == 0) {
@@ -495,8 +534,10 @@ void atualizarModoChoque() {
         return;
     }
 
-    // Intertravamento de Fluxostato: perder fluxo cancela o choque (segurança)
-    if (fluxostatoHabilitado && !fluxoAguaDetectado) {
+    // Intertravamento de Fluxostato: perder fluxo cancela o choque (segurança).
+    // Só vale com a ionização efetivamente ativa (não durante o pré-atraso da bomba).
+    if (fluxostatoHabilitado && !fluxoAguaDetectado &&
+        (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
         Serial.println("[CHOQUE] Sem fluxo de agua. Cancelando Modo Choque por seguranca.");
         cancelarModoChoque();
         // Garante corte total da ionização (não retoma automaticamente)
@@ -534,6 +575,25 @@ PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseI
 void atualizarRampaCorrente() {
     if (millis() - msUltimaRampa < IonizadorConfig::RAMP_STEP_MS) return;
     msUltimaRampa = millis();
+
+    // --- Fases de sequenciamento da bomba (ionização sempre em zero) ---
+    if (estadoSistema == SystemState::WAIT_PUMP_PRE) {
+        aplicarSaidaPotencia(0);
+        if (millis() - msInicioFaseBomba >= IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S * 1000UL) {
+            Serial.println("[SEQ] Atraso pre-ionizacao concluido. Iniciando ionizacao.");
+            estadoSistema = SystemState::RAMP_UP;
+        }
+        return;
+    }
+    if (estadoSistema == SystemState::WAIT_PUMP_POST) {
+        aplicarSaidaPotencia(0);
+        if (millis() - msInicioFaseBomba >= IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S * 1000UL) {
+            desligarBombaAux();
+            estadoSistema = SystemState::OFF;
+            Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
+        }
+        return;
+    }
 
     // Intertravamento de Fluxostato: se ativado e sem fluxo de água, força corte imediato
     uint8_t alvoReal = correnteTargetPct;
@@ -576,7 +636,14 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::RAMP_UP && correnteAtualPct == alvoReal) {
         estadoSistema = SystemState::RUNNING;
     } else if (estadoSistema == SystemState::RAMP_DOWN && correnteAtualPct == 0) {
-        estadoSistema = SystemState::OFF;
+        // Sequência de desligamento: ionização já em zero; purga a bomba antes de desligá-la
+        if (bombaLigada) {
+            msInicioFaseBomba = millis();
+            estadoSistema = SystemState::WAIT_PUMP_POST;
+            Serial.println("[SEQ] Ionizacao desligada. Aguardando purga pos-ionizacao...");
+        } else {
+            estadoSistema = SystemState::OFF;
+        }
     }
 
     aplicarSaidaPotencia(correnteAtualPct);
@@ -1095,7 +1162,7 @@ void setupServidorWeb() {
                     if (!modoChoqueAtivo) {
                         correnteTargetPct = novoPwm;
                         if (novoPwm > 0) {
-                            estadoSistema = SystemState::RAMP_UP;
+                            solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
                         } else {
                             estadoSistema = SystemState::RAMP_DOWN;
                         }
