@@ -2139,7 +2139,7 @@ void setupServidorWeb() {
         server.sendHeader("Content-Disposition", "attachment; filename=\"relatorio_comissionamento.json\"");
         server.send(200, "application/json", "");
 
-        char bufRel[384]; // folga p/ trecho tempos_bancada+pid no pior caso (~300 chars)
+        char bufRel[512]; // pior caso medido do trecho tempos_bancada+pid: 463 chars
         uint32_t taxaFalhaPct = (amostrasJanelaI2C > 0)
                                 ? (uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C : 0;
 
