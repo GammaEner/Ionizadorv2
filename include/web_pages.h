@@ -1545,6 +1545,8 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     .btn-mini { padding: 4px 8px; font-size: 0.7rem; border-radius: 6px; font-weight: 700; cursor: pointer; background: #0a0f1b; color: #e2e8f0; border: 1px solid #1f2a3f; }
     .aviso { background: #451a03; border: 1px solid #d97706; color: #fde68a; padding: 8px; border-radius: 8px; font-size: 0.7rem; margin-top: 8px; }
     .det { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
+    input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #06b6d4; cursor: pointer; box-shadow: 0 0 10px rgba(6,182,212,0.3); }
   </style>
 </head>
 <body>
@@ -1557,6 +1559,43 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     <h3>Estágio de Potência</h3>
     <button class="btn-lock locked" id="btn-lock" onclick="toggleLock()">🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)</button>
     <p style="font-size:0.72rem; color:#94a3b8;">Comissionamento não-destrutivo: libera a corrente física nos eletrodos.</p>
+  </div>
+
+  <div class="box">
+    <h3>Controle de PWM + PID (malha fechada)</h3>
+    <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-bottom:6px;">
+      <span>Potência (PWM):</span>
+      <span class="kv" style="color:#06b6d4; font-size:1rem;" id="pwm-val">0%</span>
+    </div>
+    <input type="range" id="pwm-slider" min="0" max="100" value="0"
+      oninput="atualizarSliderPWM(this.value)"
+      onchange="enviarPWM(this.value)">
+    <div class="grid2" style="margin-top:8px;">
+      <button class="act" id="btn-iniciar" onclick="iniciarManual()" style="color:#10b981;">▶ Iniciar</button>
+      <button class="act" id="btn-parar" onclick="pararManual()" style="color:#ef4444;">⏹ Parar</button>
+    </div>
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
+      <div class="row"><span>PWM aplicado (duty PID):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
+      <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
+      <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
+      <div class="row"><span>Setpoint PID (alvo × I nom):</span><strong class="kv"><span id="p-sp">—</span> A</strong></div>
+      <div class="row"><span>Estado da malha:</span><strong id="p-malha">—</strong></div>
+    </div>
+    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:#94a3b8;">🧪 Teste malha aberta (bypass PID)</button>
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>Corrente nominal a 100% (A):</span><div style="width:110px;"><input type="number" id="pid-inom" min="0.1" max="1.5" step="0.05"></div></div>
+      <div class="row"><span>Kp (%/A):</span><div style="width:110px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
+      <div class="grid2">
+        <div class="row"><span>Ki (%/A·s):</span><div style="width:80px;"><input type="number" id="pid-ki" min="0" max="100" step="0.5"></div></div>
+        <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
+      </div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
+        <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      </div>
+    </div>
+    <div class="aviso">⚠️ O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
   </div>
 
   <div class="box">
@@ -1629,26 +1668,6 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     </div>
     <div class="aviso">⚠️ VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
     <div class="aviso" id="aviso-alterado" style="display:none;">⚠️ ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
-  </div>
-
-  <div class="box">
-    <h3>Controle de PWM — Malha Fechada (PID)</h3>
-    <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
-    <div class="row"><span>PWM aplicado (duty):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
-    <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
-    <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
-    <button class="act" id="btn-pid" onclick="alternarPid()" style="width:100%; margin-top:8px; color:#a855f7; border-color:#9333ea;">▶ ATIVAR MALHA FECHADA (PID)</button>
-    <div class="row" style="margin-top:8px;"><span>Setpoint de corrente (A):</span><div style="width:110px;"><input type="number" id="pid-sp" min="0" max="1.5" step="0.05"></div></div>
-    <div class="grid2">
-      <div class="row"><span>Kp (%/A):</span><div style="width:80px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
-      <div class="row"><span>Ki (%/A·s):</span><div style="width:80px;"><input type="number" id="pid-ki" min="0" max="100" step="0.5"></div></div>
-    </div>
-    <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
-      <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
-    </div>
-    <div class="aviso">⚠️ MODO DE TESTE: com a malha ativa o PID comanda o duty real para o setpoint (em A). A proteção de sobrecorrente (1,5 A), subtensão, tensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
   </div>
 
   <div class="box">
