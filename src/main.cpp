@@ -112,18 +112,23 @@ uint16_t rampaPassoMs       = IonizadorConfig::RAMP_STEP_MS;
 // Corrente estimada pelo modelo da célula (I = duty% × V/R) — card de Engenharia
 float correnteEstimadaA = 0.0f;
 
-#if FIRMWARE_ENGENHARIA
-// --- Controlador PID de corrente (malha fechada de bancada) ---
-// Assume o controle do duty quando habilitado e o sistema está em RUNNING/RAMP_UP.
+// --- Controlador PID de corrente (malha fechada) ---
+// É o loop de controle NORMAL da aplicação: produção e bancada usam o MESMO
+// controlador e os MESMOS parâmetros da NVS. O setpoint em ampères deriva do
+// alvo percentual da FSM: sp_A = correnteTargetPct/100 × pidINominalA.
 // As proteções de sobrecorrente/tensão/temperatura permanecem inalteradas.
-bool  pidCorrenteAtivo = false;
 float pidKp        = IonizadorConfig::PID_KP_PADRAO;
 float pidKi        = IonizadorConfig::PID_KI_PADRAO;
 float pidKd        = IonizadorConfig::PID_KD_PADRAO;
-float pidSetpointA = IonizadorConfig::PID_SETPOINT_PADRAO_A;
+float pidINominalA = IonizadorConfig::PID_INOMINAL_PADRAO_A;
 float pidIntegral = 0.0f;
 float pidErroAnterior = 0.0f;
 unsigned long msUltimoPid = 0;
+
+#if FIRMWARE_ENGENHARIA
+// Teste A/B de bancada: suspende o PID (malha aberta) sem tocar nos ganhos.
+// Carregado da NVS APENAS em firmware de Engenharia; produção é sempre malha fechada.
+bool pidMalhaAbertaTeste = false;
 
 // Strobe dos LEDs de status/falha (teste de saídas na bancada, não-bloqueante)
 bool engStrobeAtivo = false;
@@ -755,15 +760,20 @@ void atualizarTempoIonizacao() {
 }
 
 // ============================================================================
-// PID DE CORRENTE (FIRMWARE DE ENGENHARIA) — malha fechada de bancada
+// PID DE CORRENTE — loop de controle NORMAL da aplicação (produção + bancada).
+// O setpoint deriva do alvo percentual: sp_A = alvo% × I nominal.
 // Atua somente com potência liberada, leitura INA válida, alvo > 0, sem falha,
 // sem inversão pendente, com fluxo OK e fora do Modo Choque (que é 100% fixo).
 // ============================================================================
-#if FIRMWARE_ENGENHARIA
 static void pidResetar() {
     pidIntegral = 0.0f;
     pidErroAnterior = 0.0f;
     msUltimoPid = 0;
+}
+
+// Setpoint efetivo do PID em ampères (derivado do alvo percentual da FSM)
+static float pidSetpointEfetivoA() {
+    return ((float)correnteTargetPct / 100.0f) * pidINominalA;
 }
 
 // Um passo do PID (chamado a cada rampaPassoMs). Retorna o duty 0-100%.
@@ -774,7 +784,7 @@ static uint8_t pidPasso() {
     if (dt <= 0.0001f) dt = 0.05f;
     msUltimoPid = agora;
 
-    float erro = pidSetpointA - sensorCorrenteA;
+    float erro = pidSetpointEfetivoA() - sensorCorrenteA;
     float dErro = (erro - pidErroAnterior) / dt;
     pidErroAnterior = erro;
 
@@ -791,12 +801,14 @@ static uint8_t pidPasso() {
 }
 
 static bool pidPodeAtuar() {
-    return pidCorrenteAtivo && saidaPotenciaHabilitada && leituraSensorValida &&
+#if FIRMWARE_ENGENHARIA
+    if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
+#endif
+    return saidaPotenciaHabilitada && leituraSensorValida &&
            correnteTargetPct > 0 && !emDeadTimeInversao && !modoChoqueAtivo &&
            !(fluxostatoHabilitado && !fluxoAguaDetectado) &&
-           (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP);
+           estadoSistema == SystemState::RUNNING;
 }
-#endif
 
 void atualizarRampaCorrente() {
     if (millis() - msUltimaRampa < rampaPassoMs) return;
@@ -918,16 +930,14 @@ void atualizarRampaCorrente() {
         }
     }
 
-#if FIRMWARE_ENGENHARIA
-    // Malha fechada (PID) de bancada: sobrepõe o duty da rampa em malha aberta.
-    // Ao engatar durante a subida, considera a partida concluída (RUNNING).
+    // Malha fechada (PID): em RUNNING o PID comanda o duty para manter a
+    // corrente no setpoint derivado do alvo (sp = alvo% × I nominal).
+    // Em Engenharia pode ser suspenso p/ teste A/B em malha aberta.
     if (pidPodeAtuar()) {
-        if (estadoSistema == SystemState::RAMP_UP) estadoSistema = SystemState::RUNNING;
         correnteAtualPct = pidPasso();
     } else {
         pidResetar();
     }
-#endif
 
     aplicarSaidaPotencia(correnteAtualPct);
 }
@@ -2496,18 +2506,23 @@ void setup() {
     rampaIncDescidaPct = constrain(rampaIncDescidaPct, IonizadorConfig::RAMPA_INC_MIN_PCT, IonizadorConfig::RAMPA_INC_MAX_PCT);
     rampaPassoMs = constrain(rampaPassoMs, IonizadorConfig::RAMPA_PASSO_MIN_MS, IonizadorConfig::RAMPA_PASSO_MAX_MS);
 
-    // Controlador PID de corrente (malha fechada de bancada)
-    pidCorrenteAtivo = prefs.getBool("pid_on", false);
+#endif
+
+    // Controlador PID de corrente — loop de controle NORMAL (produção + bancada
+    // usam o MESMO controlador; a página de Engenharia apenas ajusta os ganhos)
     pidKp = prefs.getFloat("pid_kp", IonizadorConfig::PID_KP_PADRAO);
     pidKi = prefs.getFloat("pid_ki", IonizadorConfig::PID_KI_PADRAO);
     pidKd = prefs.getFloat("pid_kd", IonizadorConfig::PID_KD_PADRAO);
-    pidSetpointA = prefs.getFloat("pid_sp", IonizadorConfig::PID_SETPOINT_PADRAO_A);
+    pidINominalA = prefs.getFloat("pid_inom", IonizadorConfig::PID_INOMINAL_PADRAO_A);
     pidKp = constrain(pidKp, 0.0f, IonizadorConfig::PID_KP_MAX);
     pidKi = constrain(pidKi, 0.0f, IonizadorConfig::PID_KI_MAX);
     pidKd = constrain(pidKd, 0.0f, IonizadorConfig::PID_KD_MAX);
-    pidSetpointA = constrain(pidSetpointA, 0.0f, IonizadorConfig::CORRENTE_MAX_A_PADRAO);
-    pidResetar();
+    pidINominalA = constrain(pidINominalA, IonizadorConfig::PID_INOMINAL_MIN_A, IonizadorConfig::PID_INOMINAL_MAX_A);
+#if FIRMWARE_ENGENHARIA
+    // Teste A/B (malha aberta) é exclusivo de bancada: produção é SEMPRE malha fechada
+    pidMalhaAbertaTeste = prefs.getBool("pid_aberta", false);
 #endif
+    pidResetar();
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
