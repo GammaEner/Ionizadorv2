@@ -121,6 +121,7 @@ uint8_t potenciaManualPct = 100;
 // Horímetro e Dimensionamento
 float horasAtivasIonizacao = 0.0f;
 uint32_t volumePiscinaLitros = IonizadorConfig::VOLUME_PISCINA_PADRAO_L;
+bool volumeDefinido = false; // true depois que o usuário salvou o volume explicitamente
 unsigned long msUltimoAcumuloHorimetro = 0;
 
 // Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
@@ -270,6 +271,7 @@ bool parsearAgendaJSON(const char* corpo);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
 void gerenciarAP();
+void verificarResetFabrica();
 void setupServidorWeb();
 
 // ============================================================================
@@ -1306,7 +1308,8 @@ void setupServidorWeb() {
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
-            "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\"}",
+            "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
+            "\"volume_definido\":%s}",
             stNome,
             sensorTensaoV,
             sensorCorrenteA,
@@ -1336,7 +1339,8 @@ void setupServidorWeb() {
             modoManualAtivo ? "true" : "false",
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
             WiFi.SSID().c_str(),
-            WiFi.localIP().toString().c_str()
+            WiFi.localIP().toString().c_str(),
+            volumeDefinido ? "true" : "false"
         );
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
             Serial.println("[HTTP] AVISO: resposta /api/estado TRUNCADA (buffer JSON insuficiente).");
@@ -1373,7 +1377,9 @@ void setupServidorWeb() {
             long novoVol = jsonInteiro(corpo, "volume_litros", -1);
             if (novoVol > 0) {
                 volumePiscinaLitros = (uint32_t)novoVol;
+                volumeDefinido = true;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                prefs.putBool("vol_set", true);
             }
         }
         server.send(200, "application/json", "{\"status\":\"ok\"}");
@@ -1389,7 +1395,9 @@ void setupServidorWeb() {
             long novoVol = jsonInteiro(corpo, "volume_litros", -1);
             if (novoVol >= 1000 && novoVol <= 1000000) {
                 volumePiscinaLitros = (uint32_t)novoVol;
+                volumeDefinido = true;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                prefs.putBool("vol_set", true);
                 Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", volumePiscinaLitros);
             }
         }
@@ -1856,6 +1864,31 @@ void setupServidorWeb() {
 // SETUP & LOOP PRINCIPAL (ZERO DELAY)
 // ============================================================================
 
+// Reset de fábrica: se o botão estiver pressionado no boot pelo tempo definido,
+// apaga toda a NVS (Wi-Fi, senhas, agenda, volume) e reinicia com os padrões.
+void verificarResetFabrica() {
+    pinMode(IonizadorConfig::PIN_RESET_FABRICA, INPUT_PULLUP);
+    if (digitalRead(IonizadorConfig::PIN_RESET_FABRICA) != LOW) return; // não pressionado
+
+    Serial.printf("[RESET] Botao de fabrica pressionado. Mantenha por %us...\n",
+                  (unsigned)(IonizadorConfig::RESET_FABRICA_HOLD_MS / 1000));
+    unsigned long inicio = millis();
+    while (millis() - inicio < IonizadorConfig::RESET_FABRICA_HOLD_MS) {
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, !digitalRead(IonizadorConfig::PIN_LED_FALHA));
+        delay(120);
+        if (digitalRead(IonizadorConfig::PIN_RESET_FABRICA) != LOW) {
+            digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+            Serial.println("[RESET] Cancelado (botao solto).");
+            return;
+        }
+    }
+    Serial.println("[RESET] RESET DE FABRICA: apagando NVS...");
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+    prefs.clear();
+    delay(400);
+    ESP.restart();
+}
+
 void setup() {
     Serial.begin(IonizadorConfig::SERIAL_BAUD);
 
@@ -1865,9 +1898,13 @@ void setup() {
 
     // Leitura das configurações salvas na NVS
     prefs.begin("ionizador", false);
+
+    // Reset de fábrica por botão (segurar no boot) — apaga a NVS e reinicia
+    verificarResetFabrica();
     horasAtivasIonizacao = prefs.getFloat("hr_ativas", 0.0f);
     resistividadeMediaOhm = prefs.getFloat("r_med", 24.0f);
     volumePiscinaLitros = prefs.getUInt("vol_piscina", IonizadorConfig::VOLUME_PISCINA_PADRAO_L);
+    volumeDefinido = prefs.getBool("vol_set", false);
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
     msQuedaAcumulada = prefs.getULong("net_down_ms", 0); // downtime acumulado entre reboots
 
