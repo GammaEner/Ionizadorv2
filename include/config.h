@@ -17,13 +17,6 @@
 #define WATCHDOG_HARDWARE_ENABLED 1
 #endif
 
-// ============================================================================
-// HTTPS / TLS (opcional). Requer a biblioteca esp32_https_server e a troca do
-// servidor HTTP por um servidor TLS. Enquanto HTTPS_ENABLED=0, usa HTTP padrão.
-// ============================================================================
-#ifndef HTTPS_ENABLED
-#define HTTPS_ENABLED 0
-#endif
 
 // ============================================================================
 // IONIZADOR SMART V1 — CONFIGURAÇÕES DE HARDWARE & PRODUÇÃO ESP32
