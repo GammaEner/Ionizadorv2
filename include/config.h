@@ -89,6 +89,13 @@ namespace IonizadorConfig {
     constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
 
     // ========================================================================
+    // RESET DE FÁBRICA POR BOTÃO (segurar no boot apaga a NVS: Wi-Fi/senhas/agenda/volume)
+    // Use um GPIO LIVRE. Evite 0/2/12/15 (strapping), 6-11 (flash) e 34-39 (só entrada sem pull-up).
+    // ========================================================================
+    constexpr uint8_t  PIN_RESET_FABRICA     = 13;   // AJUSTE conforme a sua fiacao
+    constexpr uint32_t RESET_FABRICA_HOLD_MS = 3000; // Tempo pressionado para efetivar o reset
+
+    // ========================================================================
     // PARÂMETROS DO PWM / LEDC ESP32
     // ========================================================================
     constexpr uint8_t  LEDC_CH_IN1             = 0;
