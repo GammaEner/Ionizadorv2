@@ -136,12 +136,38 @@ bool engStrobeFase = false;
 unsigned long msUltimoStrobe = 0;
 #endif
 
-// Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
-bool modoLimpezaAtivo = false;
-bool modoManualAtivo = false; // controle manual ligado (mutuamente exclusivo com o Modo Choque)
-uint8_t limpezaDuracaoMin = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+// ============================================================================
+// LIMPEZA DE ELETRODOS (substitui o antigo "Modo Choque")
+// Corrente elevada REGULADA pelo PID (LIMPEZA_INOM_A) por tempo curto, com
+// esquema de polaridade 1:2:1: 25% no polo atual → 50% invertido → 25% no polo
+// atual, terminando SEMPRE na polaridade original (sessão "transparente" para
+// a contabilidade anti-desgaste). Frente ácida dissolve o CaCO3 do cátodo;
+// frente alcalina + H2 reduz/exfolia o filme de óxido do ânodo.
+// ============================================================================
+bool modoLimpezaAtivo = false;  // limpeza única (manual/agenda) solicitada/em curso
+bool modoManualAtivo = false;   // controle manual ligado (mutuamente exclusivo com a Limpeza)
+uint8_t limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
 unsigned long msInicioLimpeza = 0;
 ModoOperacao modoOrigemLimpeza = ModoOperacao::MANUAL;
+float limpezaInomA = IonizadorConfig::LIMPEZA_INOM_PADRAO_A;
+uint8_t purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
+uint8_t purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
+
+// Sessão efetiva 1:2:1 (inicia quando o sistema entra em RUNNING)
+bool limpezaSessaoAtiva = false;
+uint8_t limpezaFase = 0;              // 1, 2 ou 3 (0 = inativa)
+uint8_t limpezaFasePendente = 0;      // fase a assumir após o dead-time em curso
+bool limpezaAguardandoFlip = false;   // dead-time de inversão em curso pela sessão
+bool limpezaPolaridadeInicial = true; // polaridade no início da sessão
+bool limpezaOrigemManual = false;     // sessão iniciada pelo botão/API manual
+bool limpezaPararAoTerminar = false;  // (manual a partir do repouso) desliga ao final
+bool limpezaRestaurarAposFlip = false;
+uint32_t limpezaFase1Ms = 0, limpezaFase2Ms = 0, limpezaFase3Ms = 0;
+uint32_t limpezaSessaoTotalMs = 0;
+unsigned long msInicioFaseLimpeza = 0;
+bool limpezaPendAgenda = false;       // purga pedida pela agenda semanal
+bool limpezaPendManual = false;       // limpeza pedida manualmente
+int8_t limpezaUltimoDia = -1;         // último dia da semana com purga (PURGA_MODO 1)
 
 // Debounce do Fluxostato
 int ultimoLeituraPinoFluxo = HIGH;
@@ -660,69 +686,195 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
     }
 }
 
-void iniciarLimpeza(uint8_t duracaoH, ModoOperacao origem) {
+// Registra evento informativo no histórico circular de auditoria (SEM alterar o estado;
+// ao contrário de registrarFalha, não latcheia FAULT nem corta potência)
+void registrarEventoAuditoria(const char* codigo, const char* motivo) {
+    RegistroFalhaAuditoria &reg = historicoFalhas[indiceHistoricoFalhas];
+    reg.timestamp_s = (uint32_t)(millis() / 1000);
+    snprintf(reg.codigo, sizeof(reg.codigo), "%s", codigo);
+    snprintf(reg.motivo, sizeof(reg.motivo), "%s", motivo);
+    reg.tensao_v = sensorTensaoV;
+    reg.corrente_a = sensorCorrenteA;
+    reg.temperatura_c = sensorTemperaturaC;
+    reg.resistividade_ohm = resistividadeOhm;
+    reg.fluxo_detectado = fluxoAguaDetectado;
+    reg.modo_operacao = (uint8_t)modoAtivo;
+    indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
+    if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) totalFalhasRegistradas++;
+}
+
+// Inicia a sessão efetiva 1:2:1 (chamada quando o sistema está em RUNNING)
+void iniciarSessaoLimpeza(bool origemManual, uint16_t duracaoMin) {
+    if (limpezaSessaoAtiva) return;
+    duracaoMin = (uint16_t)constrain((unsigned)duracaoMin,
+                  (unsigned)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
+                  (unsigned)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+    limpezaSessaoAtiva = true;
+    limpezaFase = 1;
+    limpezaFasePendente = 0;
+    limpezaAguardandoFlip = false;
+    limpezaPolaridadeInicial = polaridadeDireta;
+    limpezaOrigemManual = origemManual;
+    limpezaSessaoTotalMs = (uint32_t)duracaoMin * 60000UL;
+    limpezaFase1Ms = limpezaSessaoTotalMs * IonizadorConfig::LIMPEZA_FASE1_PCT / 100;
+    limpezaFase2Ms = limpezaSessaoTotalMs * IonizadorConfig::LIMPEZA_FASE2_PCT / 100;
+    limpezaFase3Ms = limpezaSessaoTotalMs - limpezaFase1Ms - limpezaFase2Ms;
+    msInicioFaseLimpeza = millis();
+    pidResetar(); // integral reinicia para o novo setpoint (corrente de limpeza)
+    char motivo[64];
+    snprintf(motivo, sizeof(motivo), "Limpeza 1:2:1 iniciada: %u min a %.2f A (%s)",
+             (unsigned)duracaoMin, limpezaInomA, origemManual ? "manual" : "purga semanal");
+    registrarEventoAuditoria("LIMPEZA_ELETRODOS", motivo);
+    Serial.println(motivo);
+}
+
+// Encerra a sessão; garante retorno à polaridade original (potência cai no dead-time)
+void encerrarSessaoLimpeza(bool abortada) {
+    if (!limpezaSessaoAtiva) { limpezaPendAgenda = false; return; }
+    limpezaSessaoAtiva = false;
+    limpezaFase = 0;
+    limpezaAguardandoFlip = false;
+    if (emDeadTimeInversao) {
+        limpezaRestaurarAposFlip = true; // flip em curso: confere a polaridade ao completar
+    } else if (polaridadeDireta != limpezaPolaridadeInicial) {
+        // aborto no meio da fase invertida: volta à polaridade original
+        emDeadTimeInversao = true;
+        msInicioDeadTime = millis();
+        limpezaRestaurarAposFlip = true;
+    }
+    pidResetar();
+    registrarEventoAuditoria("LIMPEZA_ELETRODOS",
+        abortada ? "Limpeza interrompida (intertravamento)" : "Limpeza concluída (1:2:1, polaridade restaurada)");
+}
+
+// Inicia a Limpeza de Eletrodos (substitui o antigo "Modo Choque").
+// Duração em minutos (NVS); corrente regulada pelo PID em LIMPEZA_INOM_A;
+// polaridade 1:2:1. A partir do REPOUSO: sequência segura (bomba → sondagem →
+// estabilização → rampa) e desliga ao final; em operação: injetada e a corrente
+// normal da janela/manual é retomada ao terminar.
+void iniciarLimpeza(ModoOperacao origem) {
     if (estadoSistema == SystemState::FAULT) {
-        Serial.println("[CHOQUE] Recusado: Sistema com falha ativa.");
+        Serial.println("[LIMPEZA] Recusado: sistema com falha ativa.");
+        return;
+    }
+    if (limpezaSessaoAtiva || modoLimpezaAtivo) {
+        Serial.println("[LIMPEZA] Recusado: limpeza já em andamento.");
         return;
     }
     if (modoManualAtivo) {
-        Serial.println("[CHOQUE] Recusado: controle Manual ativo. Desligue o manual antes.");
+        Serial.println("[LIMPEZA] Recusado: controle Manual ativo. Desligue o manual antes.");
         return;
     }
     modoLimpezaAtivo = true;
     modoManualAtivo = false;
     modoOrigemLimpeza = origem;
     modoAtivo = ModoOperacao::CHOQUE;
-    limpezaDuracaoMin = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
-                         ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
     msInicioLimpeza = millis();
-    correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
 
-    solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-    Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", limpezaDuracaoMin);
+    bool emRepouso = (estadoSistema == SystemState::OFF || estadoSistema == SystemState::BOOT_WAIT);
+    limpezaPararAoTerminar = emRepouso;
+    limpezaPendManual = true; // sessão dispara ao atingir RUNNING
+    if (emRepouso) {
+        correnteTargetPct = 100; // o PID limita o duty real ao setpoint da limpeza
+        solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
+    }
+    Serial.printf("[LIMPEZA] Solicitada (%s): até %u min a %.2f A quando em regime.\n",
+                  (origem == ModoOperacao::MANUAL) ? "manual" : "agenda",
+                  (unsigned)limpezaDuracaoMin, limpezaInomA);
 }
 
-void cancelarLimpeza() {
-    if (!modoLimpezaAtivo) return;
+// Cancela a limpeza única (não interfere na purga automática da agenda)
+void cancelarLimpeza(bool encerrarSessao) {
+    if (!modoLimpezaAtivo && !limpezaSessaoAtiva) return;
     modoLimpezaAtivo = false;
+    limpezaPendManual = false;
     modoAtivo = modoOrigemLimpeza;
     msInicioLimpeza = 0;
-    correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
-    // A bomba NÃO é desligada aqui: ao parar a ionização o sistema entra em
-    // WAIT_PUMP_POST (purga) e a bomba só desliga após BOMBA_ATRASO_POS_PURGA_PADRAO_S.
+    if (limpezaSessaoAtiva && encerrarSessao) encerrarSessaoLimpeza(true);
     // NUNCA sobrescrever um estado de FAULT: o latch de falha só pode ser
     // liberado por aplicarResetFalha() com confirmação real de segurança.
-    if (estadoSistema != SystemState::FAULT && correnteTargetPct == 0) {
-        estadoSistema = SystemState::RAMP_DOWN;
+    if (estadoSistema != SystemState::FAULT) {
+        correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+        if (correnteTargetPct == 0) estadoSistema = SystemState::RAMP_DOWN;
     }
-    Serial.println("[CHOQUE] Modo Choque finalizado. Retornando ao estado anterior.");
+    Serial.println("[LIMPEZA] Limpeza finalizada/cancelada. Retornando ao estado anterior.");
 }
+
+// Máquina da sessão de Limpeza: disparos pendentes, fases 1:2:1 e intertravamentos.
+// Fases: 1 (25% polo atual) → dead-time → 2 (50% invertido) → dead-time →
+// 3 (25% polo atual) → encerra na polaridade original.
 void atualizarLimpeza() {
-    if (!modoLimpezaAtivo) return;
-
-    // Intertravamento: se qualquer falha do sistema ocorrer, cancela o choque imediatamente
-    if (estadoSistema == SystemState::FAULT) {
-        Serial.println("[CHOQUE INTERTRAVAMENTO] Falha do sistema detectada! Modo Choque desativado imediatamente.");
-        cancelarLimpeza();
+    if (!limpezaSessaoAtiva) {
+        // Restauração de polaridade pendente (aborto durante flip)
+        if (limpezaRestaurarAposFlip && !emDeadTimeInversao) {
+            limpezaRestaurarAposFlip = false;
+            if (polaridadeDireta != limpezaPolaridadeInicial) {
+                emDeadTimeInversao = true;
+                msInicioDeadTime = millis();
+                limpezaRestaurarAposFlip = true;
+            }
+        }
+        // Dispara sessões pendentes ao entrar em regime
+        bool condicOkey = saidaPotenciaHabilitada && leituraSensorValida &&
+                          estadoSistema == SystemState::RUNNING && correnteTargetPct > 0 &&
+                          !(fluxostatoHabilitado && !fluxoAguaDetectado);
+        if (condicOkey && limpezaPendManual) {
+            limpezaPendManual = false;
+            iniciarSessaoLimpeza(true, limpezaDuracaoMin);
+        } else if (condicOkey && limpezaPendAgenda && purgaJanelaMin > 0) {
+            limpezaPendAgenda = false;
+            iniciarSessaoLimpeza(false, purgaJanelaMin);
+        }
         return;
     }
 
-    // Intertravamento de Fluxostato: perder fluxo cancela o choque (segurança).
-    // Só vale com a ionização efetivamente ativa (não durante o pré-atraso da bomba).
-    if (fluxostatoHabilitado && !fluxoAguaDetectado &&
-        (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
-        Serial.println("[CHOQUE] Sem fluxo de agua. Cancelando Modo Choque por seguranca.");
-        cancelarLimpeza();
-        // Garante corte total da ionização (não retoma automaticamente)
-        correnteTargetPct = 0;
-        if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
+    // Intertravamento: falha ou perda de fluxo aborta a sessão imediatamente
+    if (estadoSistema == SystemState::FAULT ||
+        (fluxostatoHabilitado && !fluxoAguaDetectado)) {
+        Serial.println("[LIMPEZA INTERTRAVAMENTO] Abortando sessão de limpeza por segurança.");
+        encerrarSessaoLimpeza(true);
+        if (estadoSistema != SystemState::FAULT && modoLimpezaAtivo) {
+            correnteTargetPct = 0;
+            estadoSistema = SystemState::RAMP_DOWN;
+        }
         return;
     }
 
-    unsigned long duracaoMs = (unsigned long)limpezaDuracaoMin * 3600UL * 1000UL;
-    if (millis() - msInicioLimpeza >= duracaoMs) {
-        Serial.println("[CHOQUE] Tempo esgotado. Desativando super-ionizacao automaticamente.");
-        cancelarLimpeza();
+    // Avança a fase quando o dead-time de inversão completa
+    if (limpezaAguardandoFlip && !emDeadTimeInversao) {
+        limpezaAguardandoFlip = false;
+        limpezaFase = limpezaFasePendente;
+        msInicioFaseLimpeza = millis();
+        Serial.printf("[LIMPEZA] Fase %u iniciada (polaridade %s).\n",
+                      (unsigned)limpezaFase,
+                      ((limpezaFase == 2) != limpezaPolaridadeInicial) ? "invertida" : "original");
+    }
+    if (emDeadTimeInversao) return; // transição em curso (potência a zero)
+
+    unsigned long decorrido = millis() - msInicioFaseLimpeza;
+    if (limpezaFase == 1 && decorrido >= limpezaFase1Ms) {
+        limpezaFasePendente = 2;
+        emDeadTimeInversao = true;
+        msInicioDeadTime = millis();
+        limpezaAguardandoFlip = true;
+    } else if (limpezaFase == 2 && decorrido >= limpezaFase2Ms) {
+        limpezaFasePendente = 3;
+        emDeadTimeInversao = true;
+        msInicioDeadTime = millis();
+        limpezaAguardandoFlip = true;
+    } else if (limpezaFase == 3 && decorrido >= limpezaFase3Ms) {
+        encerrarSessaoLimpeza(false);
+        if (modoLimpezaAtivo) {
+            modoLimpezaAtivo = false;
+            modoAtivo = modoOrigemLimpeza;
+            if (limpezaPararAoTerminar && estadoSistema != SystemState::FAULT) {
+                correnteTargetPct = 0;
+                estadoSistema = SystemState::RAMP_DOWN;
+                Serial.println("[LIMPEZA] Sessão concluída. Ionização desligada (partida a partir do repouso).");
+            } else {
+                Serial.println("[LIMPEZA] Sessão concluída. Corrente normal retomada.");
+            }
+        }
     }
 }
 
@@ -772,6 +924,7 @@ static void pidResetar() {
 
 // Setpoint efetivo do PID em ampères (derivado do alvo percentual da FSM)
 static float pidSetpointEfetivoA() {
+    if (limpezaSessaoAtiva) return limpezaInomA; // sessão de limpeza: corrente elevada
     return ((float)correnteTargetPct / 100.0f) * pidINominalA;
 }
 
@@ -804,7 +957,7 @@ static bool pidPodeAtuar() {
     if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
 #endif
     return saidaPotenciaHabilitada && leituraSensorValida &&
-           correnteTargetPct > 0 && !emDeadTimeInversao && !modoLimpezaAtivo &&
+           correnteTargetPct > 0 && !emDeadTimeInversao &&
            !(fluxostatoHabilitado && !fluxoAguaDetectado) &&
            estadoSistema == SystemState::RUNNING;
 }
@@ -884,6 +1037,7 @@ void atualizarRampaCorrente() {
     // o tempo máximo de ionização, o que vier primeiro — sempre com corrente efetiva
     // (não inverte com corrente em zero / intertravamento de fluxo).
     if (estadoSistema == SystemState::RUNNING && !emDeadTimeInversao && correnteAtualPct > 0 &&
+        !limpezaSessaoAtiva &&
         (cargaAcumuladaAh >= alvoCargaAh || msIonizacaoAcumulada >= inversaoIntervaloSeg * 1000UL)) {
         emDeadTimeInversao = true;
         msInicioDeadTime = millis();
@@ -1048,8 +1202,8 @@ void registrarFalha(const char* codigo, const char* motivo) {
 
     // Intertravamento de Segurança: Modo Choque desativado imediatamente em caso de qualquer falha
     if (modoLimpezaAtivo) {
-        cancelarLimpeza();
-        Serial.println("[CHOQUE INTERTRAVAMENTO] Modo Choque cancelado por registro de falha.");
+        cancelarLimpeza(true);
+        Serial.println("[LIMPEZA INTERTRAVAMENTO] Limpeza cancelada por registro de falha.");
     }
 
     // Corte imediato de potência
@@ -1312,6 +1466,14 @@ void atualizarAgendaSemanal() {
             modoManualAtivo = false;
             modoAtivo = ModoOperacao::SEMANAL;
             solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
+            // Purga de eletrodos: agenda a limpeza no início da janela (PURGA_MODO)
+            if (purgaJanelaMin > 0 &&
+                (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
+                limpezaPendAgenda = true;
+                limpezaUltimoDia = (int8_t)dia;
+                Serial.printf("[AGENDA] Purga de eletrodos agendada: %u min no início da janela.\n",
+                              (unsigned)purgaJanelaMin);
+            }
             Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
         } else if (!agendaJaIniciou) {
             agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
@@ -2528,6 +2690,16 @@ void setup() {
     pidMalhaAbertaTeste = prefs.getBool("pid_aberta", false);
 #endif
     pidResetar();
+
+    // Limpeza de Eletrodos (substitui o antigo Modo Choque) — parâmetros NVS
+    limpezaInomA = prefs.getFloat("lim_inom", IonizadorConfig::LIMPEZA_INOM_PADRAO_A);
+    limpezaInomA = constrain(limpezaInomA, IonizadorConfig::LIMPEZA_INOM_MIN_A, IonizadorConfig::LIMPEZA_INOM_MAX_A);
+    limpezaDuracaoMin = prefs.getUChar("lim_min", IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN);
+    limpezaDuracaoMin = constrain(limpezaDuracaoMin, IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN, IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+    purgaJanelaMin = prefs.getUChar("purg_min", IonizadorConfig::PURGA_JANELA_PADRAO_MIN);
+    purgaJanelaMin = constrain(purgaJanelaMin, IonizadorConfig::PURGA_JANELA_MIN_MIN, IonizadorConfig::PURGA_JANELA_MAX_MIN);
+    purgaModo = prefs.getUChar("purg_modo", IonizadorConfig::PURGA_MODO_PADRAO);
+    if (purgaModo > IonizadorConfig::PURGA_MODO_MAX) purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
