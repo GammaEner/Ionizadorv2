@@ -156,6 +156,331 @@
     .toast-warn { background: #451a03; border: 1px solid var(--amber); color: #fde68a; }
     .toast-info { background: #083344; border: 1px solid var(--cyan); color: #cffafe; }
   </style>
+<script>
+// ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
+// Simula a API REST do firmware para permitir testar a interface offline.
+// REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!
+
+(function(){
+  if (window.__IONIZADOR_MOCK__) return;
+  window.__IONIZADOR_MOCK__ = true;
+
+  // ---------------- ESTADO SIMULADO ----------------
+  var DEF = {
+    estado: 'OFF', target: 0, atual: 0, manual: false, pwmManual: 100,
+    potencia: false, bomba: false, polDireta: true, deadTime: false,
+    choque: false, choqueRest: 0, choqueHoras: 2,
+    temp: 25.0, fluxo: true, fluxoHab: true, tempHab: true, bombaHab: true,
+    resist: 24.0, resistMed: 24.0, div: 0, alarmeDiv: false,
+    falha: null, volume: 40000,
+    uptime: 754, heap: 182340,
+    wifi: { con: true, ssid: 'MinhaRede_5G', ip: '192.168.0.42', rssi: -52, ap: false },
+    strobe: false,
+    i2c: { mfg: '0x5449', mfgOk: true, valida: true, amostras: 126, falhas: 2, consec: 0, idade: 84 },
+    tempos: { pre: 30, pos: 30, probe: 3000, estab: 2000, dead: 500 },
+    inv: { intervalo: 3600, cargaAlvoMah: 1000, cargaAtual: 230, tempoIon: 840 },
+    sim: { tensao: null, corrente: null, temp: null },
+    hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, fluxo: true, modo: 'Manual' } ],
+    agenda: [
+      [ {hab:true, ini:'08:00', fim:'10:00', pwm:60}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ],
+      [ {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0}, {hab:false, ini:'00:00', fim:'00:00', pwm:0} ]
+    ]
+  };
+  var D = JSON.parse(JSON.stringify(DEF));
+
+  function rnd(a, b){ return a + Math.random() * (b - a); }
+  function r1(v){ return Math.round(v * 10) / 10; }
+  function r2(v){ return Math.round(v * 100) / 100; }
+  function r3(v){ return Math.round(v * 1000) / 1000; }
+  function r4(v){ return Math.round(v * 10000) / 10000; }
+
+  function resp(obj, delay, status){
+    delay = (delay == null) ? 140 : delay;
+    return new Promise(function(res){
+      setTimeout(function(){
+        res(new Response(JSON.stringify(obj), { status: status || 200, headers: { 'Content-Type': 'application/json' } }));
+      }, delay);
+    });
+  }
+
+  function registrarFalha(codigo, msg){
+    D.estado = 'FAULT';
+    D.falha = { codigo: codigo, msg: msg };
+    D.atual = 0; D.target = 0; D.manual = false; D.bomba = false;
+    D.hist.unshift({ t: '+' + D.uptime + 's', codigo: codigo, msg: msg, v: r1(D.tensao), a: r2(D.corrente), t: r1(D.temp), r: r1(D.resist), fluxo: D.fluxo, modo: 'Manual' });
+    if (D.hist.length > 50) D.hist.pop();
+    console.log('[MOCK FALHA]', codigo, msg);
+  }
+
+  function estadoJson(){
+    return {
+      estado: D.estado,
+      tensao_v: r2(D.tensao), corrente_a: r3(D.corrente), temperatura_c: r1(D.temp),
+      corrente_target_pct: D.target, corrente_atual_pct: D.atual,
+      resistividade_ohm: r1(D.resist), resistividade_media_ohm: r1(D.resistMed),
+      divergencia_pct: r1(D.div), alarme_divergencia: D.alarmeDiv,
+      falha_codigo: D.falha ? D.falha.codigo : '', falha_msg: D.falha ? D.falha.msg : '',
+      potencia_habilitada: D.potencia,
+      horas_ativas: 12.42, volume_litros: D.volume,
+      fluxostato_hab: D.fluxoHab, fluxo_detectado: D.fluxo, sensor_temp_hab: D.tempHab,
+      bomba_ligada: D.bomba, polaridade_direta: D.polDireta,
+      rede_historico_sta: true, watchdog_suspenso: false,
+      i2c_falhas: D.i2c.consec,
+      modo_choque: D.choque, choque_restante_s: D.choqueRest,
+      bomba_hab: D.bombaHab, manual_ativo: D.manual,
+      wifi_conectado: D.wifi.con, wifi_ssid: D.wifi.ssid, wifi_ip: D.wifi.ip,
+      volume_definido: true
+    };
+  }
+
+  function diagJson(){
+    return {
+      tensao_v: r3(D.tensao), corrente_a: r4(D.corrente), leitura_valida: D.i2c.valida,
+      mfg_id: D.i2c.mfg, mfg_ok: D.i2c.mfgOk,
+      i2c: {
+        janela_ms: 10000, amostras: D.i2c.amostras, falhas: D.i2c.falhas,
+        taxa_falha_pct: D.i2c.amostras ? Math.round(D.i2c.falhas * 100 / D.i2c.amostras) : 0,
+        falhas_consecutivas: D.i2c.consec, idade_ultima_leitura_ms: D.i2c.idade
+      },
+      sistema: {
+        versao: '1.1.0 (SIMULACAO)', uptime_s: D.uptime, heap_livre: Math.round(D.heap),
+        rssi_dbm: D.wifi.con ? D.wifi.rssi : 0,
+        wifi_conectado: D.wifi.con, ap_ativo: D.wifi.ap, ip: D.wifi.ip, strobe_ativo: D.strobe
+      }
+    };
+  }
+
+  function temposJson(){
+    var alterado = (D.tempos.pre !== 30 || D.tempos.pos !== 30 || D.tempos.probe !== 3000 || D.tempos.estab !== 2000 || D.tempos.dead !== 500);
+    return {
+      pre_fluxo_s: D.tempos.pre, pos_purga_s: D.tempos.pos, sondagem_ms: D.tempos.probe,
+      estabilizacao_ms: D.tempos.estab, dead_time_ms: D.tempos.dead,
+      padrao_fabrica: { pre_fluxo_s: 30, pos_purga_s: 30, sondagem_ms: 3000, estabilizacao_ms: 2000, dead_time_ms: 500 },
+      alterado_do_padrao: alterado
+    };
+  }
+
+  function relatorioJson(){
+    return {
+      tipo: 'relatorio_comissionamento', versao_firmware: '1.1.0 (SIMULACAO)',
+      uptime_s: D.uptime, heap_livre: Math.round(D.heap), rssi_dbm: D.wifi.con ? D.wifi.rssi : 0, ip: D.wifi.ip,
+      sensores: {
+        tensao_v: r3(D.tensao), corrente_a: r4(D.corrente), temperatura_c: r1(D.temp),
+        resistividade_ohm: r1(D.resist), resistividade_media_ohm: r1(D.resistMed),
+        leitura_valida: D.i2c.valida, fluxo_detectado: D.fluxo, bomba_ligada: D.bomba,
+        polaridade_direta: D.polDireta, potencia_habilitada: D.potencia, corrente_atual_pct: D.atual
+      },
+      i2c: { mfg_id: D.i2c.mfg, mfg_ok: D.i2c.mfgOk, amostras_janela: D.i2c.amostras, falhas_janela: D.i2c.falhas,
+             taxa_falha_pct: D.i2c.amostras ? Math.round(D.i2c.falhas * 100 / D.i2c.amostras) : 0, falhas_consecutivas: D.i2c.consec },
+      tempos_bancada: { pre_fluxo_s: D.tempos.pre, pos_purga_s: D.tempos.pos, sondagem_ms: D.tempos.probe,
+        estabilizacao_ms: D.tempos.estab, dead_time_ms: D.tempos.dead,
+        inversao_intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah },
+      historico_falhas: D.hist.map(function(f, i){ return { id: i + 1, data: f.t, codigo: f.codigo, motivo: f.msg, v: f.v, a: f.a, t: f.t }; })
+    };
+  }
+
+  // ---------------- TICK DE SIMULAÇÃO (1 s) ----------------
+  setInterval(function(){
+    D.uptime++;
+    if (D.choque && D.choqueRest > 0) { D.choqueRest--; if (D.choqueRest === 0) D.choque = false; }
+    D.heap = Math.max(120000, Math.min(230000, D.heap + Math.round(rnd(-300, 450))));
+    if (D.wifi.con) D.wifi.rssi = Math.max(-75, Math.min(-40, D.wifi.rssi + Math.round(rnd(-2, 2))));
+    D.i2c.amostras++;
+    if (Math.random() < 0.015) D.i2c.falhas++;
+    D.i2c.idade = Math.round(rnd(30, 150));
+
+    if (D.estado !== 'FAULT') {
+      var alvo = (D.fluxoHab && !D.fluxo) ? 0 : D.target;
+      if (D.atual < alvo) { D.atual++; D.estado = (D.atual === alvo) ? 'RUNNING' : 'RAMPA_SUBIDA'; }
+      else if (D.atual > alvo) { D.atual--; D.estado = (D.atual === 0) ? 'OFF' : 'RAMPA_DESCIDA'; }
+      else if (D.atual > 0) { D.estado = 'RUNNING'; }
+      if (D.choque) D.target = 100;
+    }
+
+    if (!D.potencia || D.estado === 'FAULT' || D.atual === 0) D.corrente = 0;
+    else D.corrente = (D.atual / 100) * 1.18 * rnd(0.96, 1.04);
+    D.tensao = 12.6 - D.corrente * 0.35 + rnd(-0.05, 0.05);
+    if (D.sim.tensao != null) D.tensao = D.sim.tensao;
+    if (D.sim.corrente != null) D.corrente = D.sim.corrente;
+    if (D.sim.temp != null) D.temp = D.sim.temp; else D.temp = 25 + rnd(-0.4, 0.4);
+
+    if (D.corrente >= 0.1 && D.tensao > 3) {
+      D.resist = D.tensao / D.corrente;
+      D.resistMed = D.resistMed * 0.95 + D.resist * 0.05;
+      D.div = Math.abs(D.resist - D.resistMed) / D.resistMed * 100;
+      D.alarmeDiv = D.div > 50;
+    } else { D.resist = 0; D.div = 0; }
+
+    if (D.estado === 'RUNNING' && D.corrente > 0.1 && !D.deadTime) {
+      D.inv.cargaAtual += D.corrente / 3600 * 1000;
+      D.inv.tempoIon++;
+      if (D.inv.cargaAtual >= D.inv.cargaAlvoMah || D.inv.tempoIon >= D.inv.intervalo) {
+        D.deadTime = true;
+        setTimeout(function(){
+          D.polDireta = !D.polDireta; D.inv.cargaAtual = 0; D.inv.tempoIon = 0; D.deadTime = false;
+          console.log('[MOCK] Inversão automática de polaridade executada.');
+        }, D.tempos.dead);
+      }
+    }
+  }, 1000);
+
+  // ---------------- INTERCEPTADOR DE fetch() ----------------
+  window.fetch = function(url, opts){
+    opts = opts || {};
+    var u = String(url).split('?')[0];
+    var post = (opts.method || 'GET').toUpperCase() === 'POST';
+    var body = {};
+    try { body = JSON.parse(opts.body || '{}'); } catch(e){}
+    console.log('[MOCK]', opts.method || 'GET', u, post ? body : '');
+
+    if (!post) {
+      if (u === '/api/estado') return resp(estadoJson());
+      if (u === '/api/eng/diagnostico') return resp(diagJson());
+      if (u === '/api/eng/tempos') return resp(temposJson());
+      if (u === '/api/eng/inversao') return resp({ intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah,
+        carga_atual_mah: Math.round(D.inv.cargaAtual), tempo_ion_s: D.inv.tempoIon, polaridade_direta: D.polDireta });
+      if (u === '/api/eng/relatorio') return resp(relatorioJson(), 400);
+      if (u === '/api/wifi/scan') return resp([
+        { ssid: 'MinhaRede_5G', rssi: -52, enc: 3 }, { ssid: 'Vizinho_2G', rssi: -71, enc: 3 },
+        { ssid: 'NET_CLARO_8812', rssi: -64, enc: 4 }, { ssid: 'IoT_Lab', rssi: -80, enc: 2 }]);
+      if (u === '/api/auditoria/falhas') return resp(D.hist.map(function(f, i){
+        return { id: i + 1, data: f.t, codigo: f.codigo, motivo: f.msg, v: f.v, a: f.a, t: f.t, r: f.r, fluxo: f.fluxo ? 'Com Fluxo' : 'Sem Fluxo', modo: f.modo }; }));
+      if (u === '/api/semanal') return resp({ agenda: D.agenda });
+      return resp({ status: 'ok', mock: true });
+    }
+
+    if (u === '/api/teste/potencia_hab') {
+      D.potencia = !!body.habilitada;
+      if (!D.potencia) { D.atual = 0; D.corrente = 0; }
+      return resp({ potencia_habilitada: D.potencia });
+    }
+    if (u === '/api/manual/pwm') {
+      if (D.estado === 'FAULT') return resp({ status: 'erro', mensagem: 'Falha ativa: use /api/reset' }, 140, 409);
+      var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
+      D.pwmManual = p; D.target = p;
+      if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
+      else { D.manual = false; D.estado = 'RAMPA_DESCIDA'; }
+      return resp({ pwm_alvo: D.target, pwm_manual: D.pwmManual, manual_ativo: D.manual });
+    }
+    if (u === '/api/manual/polaridade') {
+      setTimeout(function(){ D.polDireta = !D.polDireta; }, D.tempos.dead);
+      return resp({ inversao_iniciada: true, polaridade_direta: !D.polDireta });
+    }
+    if (u === '/api/eng/inversao') {
+      if (body.intervalo_s >= 0) D.inv.intervalo = Math.max(60, Math.min(86400, parseInt(body.intervalo_s) || 3600));
+      if (body.carga_alvo_mah >= 0) D.inv.cargaAlvoMah = Math.max(10, Math.min(100000, parseInt(body.carga_alvo_mah) || 1000));
+      return resp({ status: 'ok', intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah });
+    }
+    if (u === '/api/i2c/reset') {
+      D.i2c.consec = 0; D.i2c.falhas = Math.max(0, D.i2c.falhas - 2); D.i2c.valida = true;
+      return resp({ status: 'ok', mensagem: 'Barramento I2C reinicializado via firmware com 9 pulsos em SCL' });
+    }
+    if (u === '/api/teste/cenario') {
+      var c = body.cenario;
+      if (c === 'normal') { D.sim = { tensao: null, corrente: null, temp: null }; D.fluxo = true; D.resistMed = 24; D.resist = 24; D.div = 0; D.alarmeDiv = false; }
+      else if (c === 'subtensao') { D.sim.tensao = 9.2; registrarFalha('E_UNDERVOLTAGE', 'Subtensao de barramento (<10.5V)'); }
+      else if (c === 'sobretensao') { D.sim.tensao = 14.5; registrarFalha('E_OVERVOLTAGE', 'Sobretensao de barramento (>13.8V)'); }
+      else if (c === 'sobrecorrente') { D.sim.corrente = 2.85; registrarFalha('E_OVERCURRENT', 'Sobrecorrente no circuito (>1.5A)'); }
+      else if (c === 'sobretemperatura') { D.sim.temp = 68; if (D.tempHab) registrarFalha('E_OVERTEMP', 'Sobretemperatura no controlador (>60C)'); }
+      else if (c === 'sem_fluxo') { D.fluxo = false; }
+      else if (c === 'calcificacao') { D.resist = 42; D.div = 75; D.alarmeDiv = true; }
+      return resp({ status: 'ok', cenario: c });
+    }
+    if (u === '/api/eng/bomba') {
+      if (D.estado !== 'OFF') return resp({ status: 'erro', mensagem: 'Sequencia automatica em curso: aguarde ou desligue antes do acionamento direto' }, 140, 409);
+      D.bomba = !!body.ligar;
+      return resp({ status: 'ok', bomba_ligada: D.bomba });
+    }
+    if (u === '/api/eng/leds') { D.strobe = (body.ativo !== false); return resp({ status: 'ok', strobe_ativo: D.strobe }); }
+    if (u === '/api/eng/tempos') {
+      if (body.padrao_fabrica === true) { D.tempos = { pre: 30, pos: 30, probe: 3000, estab: 2000, dead: 500 }; }
+      else {
+        if (body.pre_fluxo_s >= 0) D.tempos.pre = Math.max(0, Math.min(600, parseInt(body.pre_fluxo_s) || 0));
+        if (body.pos_purga_s >= 0) D.tempos.pos = Math.max(0, Math.min(600, parseInt(body.pos_purga_s) || 0));
+        if (body.sondagem_ms >= 0) D.tempos.probe = Math.max(200, Math.min(30000, parseInt(body.sondagem_ms) || 3000));
+        if (body.estabilizacao_ms >= 0) D.tempos.estab = Math.max(200, Math.min(30000, parseInt(body.estabilizacao_ms) || 2000));
+        if (body.dead_time_ms >= 0) D.tempos.dead = Math.max(50, Math.min(5000, parseInt(body.dead_time_ms) || 500));
+      }
+      return resp({ status: 'ok', pre_fluxo_s: D.tempos.pre, pos_purga_s: D.tempos.pos,
+        sondagem_ms: D.tempos.probe, estabilizacao_ms: D.tempos.estab, dead_time_ms: D.tempos.dead });
+    }
+    if (u === '/api/reset') {
+      var eletricoOk = (D.sim.tensao == null) && (D.corrente <= 1.5) && (D.tensao >= 10.5) && (D.tensao <= 13.8);
+      var termicoOk = !D.tempHab || ((D.sim.temp == null) && D.temp < 50);
+      if (D.estado === 'FAULT' && eletricoOk && termicoOk) { D.estado = 'OFF'; D.falha = null; console.log('[MOCK] Falha limpa.'); }
+      else if (D.estado === 'FAULT') console.log('[MOCK] Reset recusado (condições inseguras).');
+      return resp({ status: 'reset_processado' });
+    }
+    if (u === '/api/choque') {
+      var ativo = (body.ativo === true);
+      if (ativo && !D.choque && !D.falha && !D.manual) {
+        D.choque = true; D.choqueHoras = Math.max(1, Math.min(6, parseInt(body.duracao_horas) || 2));
+        D.choqueRest = D.choqueHoras * 3600; D.target = 100; D.manual = false;
+        if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA';
+      } else if (!ativo && D.choque) {
+        D.choque = false; D.choqueRest = 0;
+        D.target = D.manual ? D.pwmManual : 0;
+        if (!D.manual) D.estado = 'RAMPA_DESCIDA';
+      }
+      return resp({ status: 'ok', choque_ativo: D.choque, duracao_h: D.choqueHoras, tempo_restante_s: D.choqueRest });
+    }
+    if (u === '/api/eng/reset_fabrica') {
+      if (body.confirmar !== 'SIM') return resp({ status: 'erro', mensagem: 'Confirmacao obrigatoria' }, 140, 400);
+      D = JSON.parse(JSON.stringify(DEF)); D.uptime = 0;
+      console.log('[MOCK] RESET DE FÁBRICA executado (NVS apagada).');
+      return resp({ status: 'ok' });
+    }
+    if (u === '/api/perifericos') {
+      if (body.fluxostato != null) D.fluxoHab = !!body.fluxostato;
+      if (body.temp != null) D.tempHab = !!body.temp;
+      if (body.bomba != null) D.bombaHab = !!body.bomba;
+      return resp({ status: 'ok', fluxostato: D.fluxoHab, temp: D.tempHab, bomba: D.bombaHab });
+    }
+    if (u === '/api/diagnostico/config') {
+      if (body.fluxostato_ativo != null) D.fluxoHab = !!body.fluxostato_ativo;
+      if (body.temp_ativa != null) D.tempHab = !!body.temp_ativa;
+      if (body.volume_litros > 0) D.volume = body.volume_litros;
+      return resp({ status: 'ok' });
+    }
+    if (u === '/api/volume') {
+      if (body.volume_litros >= 1000 && body.volume_litros <= 1000000) D.volume = body.volume_litros;
+      return resp({ status: 'ok', volume_litros: D.volume });
+    }
+    if (u === '/api/ppm/calcular') {
+      var alvo = Math.max(0.2, Math.min(0.4, parseFloat(body.ppm_alvo) || 0.3));
+      var atual = parseFloat(body.ppm_atual) || 0;
+      var delta = (alvo > atual) ? (alvo - atual) : 0;
+      var massa = delta * D.volume / 1000;
+      return resp({ status: 'ok', ppm_atual: atual, ppm_alvo: alvo, massa_cu_g: r2(massa), horas_recomendadas: r1(massa / 1.185), fase_inicial: body.fase !== 'manutencao' });
+    }
+    if (u === '/api/wifi/config') {
+      if (body.esquecer) { D.wifi = { con: false, ssid: '', ip: '192.168.4.1', rssi: 0, ap: true }; return resp({ status: 'ok', mensagem: 'Rede esquecida' }); }
+      if (body.ssid) { D.wifi.ssid = body.ssid; setTimeout(function(){ D.wifi.con = true; D.wifi.ip = '192.168.0.42'; }, 2500); }
+      return resp({ status: 'ok', mensagem: 'Conectando ao Wi-Fi...' });
+    }
+    if (u === '/api/wifi/ap') return resp({ status: 'ok', mensagem: 'Senha do AP atualizada' });
+    if (u === '/api/semanal') {
+      if (body.agenda && body.agenda.length === 7) { D.agenda = body.agenda; return resp({ status: 'ok', mensagem: 'Programacao salva na NVS' }); }
+      return resp({ status: 'erro', mensagem: 'JSON da agenda invalido' }, 140, 400);
+    }
+    return resp({ status: 'ok', mock: true });
+  };
+
+  // ---------------- FAIXA DE PRÉ-VISUALIZAÇÃO ----------------
+  function banner(){
+    var b = document.createElement('div');
+    b.textContent = '🔍 PRÉ-VISUALIZAÇÃO — dados SIMULADOS (mock). Nenhum hardware é acessado. Log das chamadas no console (F12).';
+    b.style.cssText = 'position:fixed;bottom:8px;left:8px;right:8px;z-index:9999;background:#172554;border:1px solid #1e40af;color:#bfdbfe;font:700 0.68rem sans-serif;padding:8px 10px;border-radius:10px;text-align:center;opacity:0.96;box-shadow:0 4px 14px rgba(0,0,0,0.5);';
+    (document.body || document.documentElement).appendChild(b);
+  }
+  if (document.body) banner(); else document.addEventListener('DOMContentLoaded', banner);
+})();
+</script>
 </head>
 <body>
   <!-- CONTAINER DE TOASTS VISUAIS -->
@@ -596,8 +921,7 @@
         t.classList.remove('show');
         setTimeout(() => {
           if (t.parentNode) t.parentNode.removeChild(t);
-        }, 220);
-      }, 2200);
+        }, 220);      }, 2200);
     }
 
     // =========================================================================
@@ -1196,8 +1520,7 @@
     }
 
     function trocarDiaSemana(d) {
-      diaAtivo = d;
-      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
+      diaAtivo = d;      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
       renderizarJanelas();
     }
 
