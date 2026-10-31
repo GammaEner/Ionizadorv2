@@ -910,7 +910,6 @@
         aviso: '⚠️',
         info: 'ℹ️'
       }[tipo] || 'ℹ️';
-
       t.className = `toast ${cls}`;
       t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
       box.appendChild(t);
@@ -921,7 +920,8 @@
         t.classList.remove('show');
         setTimeout(() => {
           if (t.parentNode) t.parentNode.removeChild(t);
-        }, 220);      }, 2200);
+        }, 220);
+      }, 2200);
     }
 
     // =========================================================================
@@ -1508,8 +1508,7 @@
             btnSalvar.style.borderColor = 'transparent';
           } else {
             btnSalvar.disabled = true;
-            btnSalvar.style.opacity = '0.9';
-            btnSalvar.style.cursor = 'default';
+            btnSalvar.style.opacity = '0.9';            btnSalvar.style.cursor = 'default';
             btnSalvar.textContent = '✅ Programação Salva';
             btnSalvar.className = 'btn-act btn-stop';
             btnSalvar.style.color = '#a7f3d0';
@@ -1520,7 +1519,8 @@
     }
 
     function trocarDiaSemana(d) {
-      diaAtivo = d;      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
+      diaAtivo = d;
+      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
       renderizarJanelas();
     }
 
@@ -1801,5 +1801,9 @@
     setInterval(atualizarDados, 1000);
     atualizarDados();
   </script>
+
+<div style="text-align:center; margin-top:14px; padding:10px 0 2px; border-top:1px solid #1f2a3f;">
+  <a href="/engenharia" style="font-size:0.72rem; color:#f59e0b; font-weight:800;">🛠️ Página de Engenharia / Teste (bancada) →</a>
+</div>
 </body>
 </html>
