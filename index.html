@@ -326,6 +326,32 @@
 
   <!-- 3. ABA CONFIGURAÇÃO & CALCULADORA PPM DE COBRE -->
   <div class="tab-content" id="tab-configuracao">
+    <!-- REDE WI-FI DO CLIENTE (STA) -->
+    <div class="section-box" style="border:1px solid #0e7490;">
+      <div class="section-title">Rede Wi‑Fi do Cliente (STA)</div>
+      <div class="row"><span>Status:</span><strong id="wifi-status" style="font-size:0.72rem;">—</strong></div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0;">
+        <button onclick="buscarRedesWifi()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;">🔍 Buscar redes</button>
+        <button onclick="esquecerWifi()" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;">🗑️ Esquecer</button>
+      </div>
+      <div id="wifi-lista" style="margin-bottom:8px;"></div>
+      <input type="text" id="wifi-ssid" placeholder="Nome da rede (SSID)" style="margin-bottom:6px;">
+      <input type="text" id="wifi-senha" placeholder="Senha do Wi‑Fi" style="margin-bottom:8px;">
+      <button onclick="conectarWifi()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800;">🔌 Conectar à rede</button>
+      <p style="font-size:0.68rem; color:var(--muted); margin-top:8px; line-height:1.4;">Ao conectar na sua rede, o <strong>ponto de acesso do ionizador é desligado</strong> automaticamente (e religado se a rede cair).</p>
+    </div>
+
+    <!-- SENHA DO PONTO DE ACESSO (AP) -->
+    <div class="section-box" style="border:1px solid #b45309;">
+      <div class="section-title" style="color:#fbbf24;">Ponto de Acesso (AP) — Senha</div>
+      <p style="font-size:0.7rem; color:#fcd34d; line-height:1.45; margin-bottom:8px;">
+        ⚠️ <strong>Anote a senha do AP!</strong> Não há recuperação pela interface: se você esquecê‑la, será necessário um <strong>reset externo</strong> (apagar a NVS / regravar o firmware).
+        O AP só fica ativo quando o ionizador <strong>não</strong> está conectado à sua rede. Padrão de fábrica: <code>12345678</code> — recomendamos trocar.
+      </p>
+      <input type="text" id="ap-senha" placeholder="Nova senha do AP (mín. 8, ou vazio = aberto)" style="margin-bottom:8px;">
+      <button onclick="salvarSenhaAP()" style="background:#451a03; color:#fde68a; border:1px solid #b45309; padding:10px; border-radius:8px; width:100%; font-weight:800;">🔐 Salvar senha do AP</button>
+    </div>
+
     <!-- PERIFÉRICOS COMUNS (Manual e Semanal) -->
     <div class="section-box" style="border:1px solid #0e7490;">
       <div class="section-title">Periféricos do Sistema (Manual e Semanal)</div>
@@ -796,6 +822,60 @@
       } catch (e) {
         exibirToast("Erro ao atualizar periféricos", "erro");
       }
+    }
+
+    // =========================================================================
+    // REDE WI-FI DO CLIENTE (STA) E SENHA DO PONTO DE ACESSO
+    // =========================================================================
+    async function buscarRedesWifi() {
+      const box = document.getElementById('wifi-lista');
+      box.innerHTML = '<span style="font-size:0.7rem;color:var(--muted);">Buscando redes (pode levar alguns segundos)...</span>';
+      try {
+        const res = await fetch('/api/wifi/scan', { cache: 'no-store' });
+        const redes = await res.json();
+        if (!Array.isArray(redes) || redes.length === 0) {
+          box.innerHTML = '<span style="font-size:0.7rem;color:var(--muted);">Nenhuma rede encontrada.</span>';
+          return;
+        }
+        box.innerHTML = redes.map(r => {
+          const nome = (r.ssid || '(sem nome)').replace(/</g, '&lt;');
+          return `<div onclick="selecionarRede(this.dataset.s)" data-s="${(r.ssid || '').replace(/"/g, '&quot;')}" style="padding:6px 8px;margin-bottom:4px;background:#0a0f1b;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:0.72rem;">${nome} <span style="color:var(--muted);">${r.rssi} dBm${r.enc ? ' 🔒' : ''}</span></div>`;
+        }).join('');
+      } catch (e) {
+        box.innerHTML = '<span style="font-size:0.7rem;color:#fca5a5;">Falha ao buscar redes.</span>';
+      }
+    }
+    function selecionarRede(ssid) {
+      document.getElementById('wifi-ssid').value = ssid;
+      document.getElementById('wifi-senha').focus();
+    }
+    async function conectarWifi() {
+      const ssid = document.getElementById('wifi-ssid').value.trim();
+      const senha = document.getElementById('wifi-senha').value;
+      if (!ssid) { exibirToast('Informe o nome da rede (SSID).', 'aviso'); return; }
+      try {
+        const res = await fetch('/api/wifi/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ssid: ssid, senha: senha})
+        });
+        const d = await res.json();
+        exibirToast(d.mensagem || 'Conectando...', res.ok ? 'sucesso' : 'erro');
+      } catch (e) { exibirToast('Falha ao conectar.', 'erro'); }
+    }
+    async function esquecerWifi() {
+      try {
+        await fetch('/api/wifi/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({esquecer:true}) });
+        exibirToast('Rede esquecida.', 'info');
+      } catch (e) {}
+    }
+    async function salvarSenhaAP() {
+      const senha = document.getElementById('ap-senha').value;
+      try {
+        const res = await fetch('/api/wifi/ap', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({senha: senha}) });
+        const d = await res.json();
+        exibirToast(d.mensagem || 'Senha atualizada', res.ok ? 'sucesso' : 'erro');
+      } catch (e) {}
     }
 
     // =========================================================================
@@ -1296,6 +1376,10 @@
         if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
         const bombaHab = d.bomba_hab !== undefined ? d.bomba_hab : false;
         if (document.getElementById('chk-bomba')) document.getElementById('chk-bomba').checked = bombaHab;
+
+        // Status da rede Wi-Fi (STA)
+        const wst = document.getElementById('wifi-status');
+        if (wst) wst.textContent = d.wifi_conectado ? ('Conectado: ' + (d.wifi_ssid || '') + ' (' + (d.wifi_ip || '') + ')') : 'Não conectado (AP ativo)';
 
         // Exclusão mútua Manual x Choque (estado vindo do ESP32)
         manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
