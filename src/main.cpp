@@ -912,9 +912,10 @@ void atualizarTempoIonizacao() {
 
 // ============================================================================
 // PID DE CORRENTE — loop de controle NORMAL da aplicação (produção + bancada).
-// O setpoint deriva do alvo percentual: sp_A = alvo% × I nominal.
+// O setpoint deriva do alvo percentual: sp_A = alvo% × I nominal. Durante a
+// sessão de Limpeza de Eletrodos, o setpoint passa a LIMPEZA_INOM_A.
 // Atua somente com potência liberada, leitura INA válida, alvo > 0, sem falha,
-// sem inversão pendente, com fluxo OK e fora do Modo Choque (que é 100% fixo).
+// sem inversão pendente e com fluxo OK.
 // ============================================================================
 static void pidResetar() {
     pidIntegral = 0.0f;
@@ -1824,10 +1825,10 @@ void setupServidorWeb() {
                         "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
             return;
         }
-        // Modo Choque ativo: manual indisponível (modos mutuamente exclusivos)
+        // Limpeza em curso: manual indisponível (modos mutuamente exclusivos)
         if (modoLimpezaAtivo) {
             server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Modo Choque ativo: desligue-o para usar o manual\"}");
+                        "{\"status\":\"erro\",\"mensagem\":\"Limpeza de eletrodos em andamento: aguarde o término para usar o manual\"}");
             return;
         }
         if (server.hasArg("plain")) {
