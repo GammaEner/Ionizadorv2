@@ -1305,7 +1305,8 @@ void setupServidorWeb() {
             "\"fluxostato_hab\":%s,\"fluxo_detectado\":%s,\"sensor_temp_hab\":%s,"
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
-            "\"bomba_hab\":%s,\"manual_ativo\":%s}",
+            "\"bomba_hab\":%s,\"manual_ativo\":%s,"
+            "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\"}",
             stNome,
             sensorTensaoV,
             sensorCorrenteA,
@@ -1332,7 +1333,10 @@ void setupServidorWeb() {
             modoChoqueAtivo ? "true" : "false",
             restanteChoqueS,
             configPerifericos.bomba_aux_ativa ? "true" : "false",
-            modoManualAtivo ? "true" : "false"
+            modoManualAtivo ? "true" : "false",
+            (WiFi.status() == WL_CONNECTED) ? "true" : "false",
+            WiFi.SSID().c_str(),
+            WiFi.localIP().toString().c_str()
         );
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
             Serial.println("[HTTP] AVISO: resposta /api/estado TRUNCADA (buffer JSON insuficiente).");
@@ -1776,6 +1780,70 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 #endif
+
+    // ---- Configuração de Rede Wi-Fi (STA) e Ponto de Acesso ----
+    server.on("/api/wifi/scan", HTTP_GET, []() {
+        if (!autenticado()) return;
+        int n = WiFi.scanNetworks();
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "application/json", "");
+        server.sendContent("[");
+        char buf[120];
+        for (int i = 0; i < n; i++) {
+            snprintf(buf, sizeof(buf), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"enc\":%d}",
+                     (i > 0) ? "," : "", WiFi.SSID(i).c_str(), WiFi.RSSI(i), (int)WiFi.encryptionType(i));
+            server.sendContent(buf);
+        }
+        server.sendContent("]");
+        WiFi.scanDelete();
+    });
+
+    server.on("/api/wifi/config", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\"}"); return; }
+        String cs = server.arg("plain");
+        const char* c = cs.c_str();
+        if (jsonBooleano(c, "esquecer") == 1) {
+            prefs.remove("sta_ssid");
+            prefs.remove("sta_pass");
+            WiFi.disconnect(true, true);
+            Serial.println("[WIFI] Credenciais STA esquecidas.");
+            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Rede esquecida\"}");
+            return;
+        }
+        char ssid[33] = "", senha[65] = "";
+        jsonTexto(c, "ssid", ssid, sizeof(ssid));
+        jsonTexto(c, "senha", senha, sizeof(senha));
+        if (strlen(ssid) > 0) {
+            prefs.putString("sta_ssid", ssid);
+            prefs.putString("sta_pass", senha);
+            WiFi.begin(ssid, senha);
+            Serial.printf("[WIFI] Conectando ao STA '%s'...\n", ssid);
+            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Conectando ao Wi-Fi...\"}");
+        } else {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"SSID vazio\"}");
+        }
+    });
+
+    server.on("/api/wifi/ap", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\"}"); return; }
+        String cs = server.arg("plain");
+        char nova[65] = "";
+        jsonTexto(cs.c_str(), "senha", nova, sizeof(nova));
+        size_t n = strlen(nova);
+        if (n == 0 || n >= 8) {
+            snprintf(apSenha, sizeof(apSenha), "%s", nova);
+            prefs.putString("ap_pass", apSenha);
+            if (apLigado) WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+            Serial.println("[WIFI] Senha do AP atualizada.");
+            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Senha do AP atualizada\"}");
+        } else {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"WPA2 exige >=8 caracteres (ou vazio p/ aberto)\"}");
+        }
+    });
 
     server.begin();
     Serial.println("[HTTP] Servidor Web iniciado na porta 80.");
