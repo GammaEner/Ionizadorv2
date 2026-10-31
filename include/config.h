@@ -134,10 +134,34 @@ namespace IonizadorConfig {
     // Permite testar bancada sem emitir corrente nos eletrodos
     constexpr bool POWER_STAGE_ENABLED_DEFAULT = false;
 
-    // Rampa Suave de Corrente (Calibrada entre 5 a 10s: ~8.0 segundos de 0 a 100%)
+    // Rampa Suave de Corrente (1% a cada 50ms = 5,0 segundos de 0 a 100%)
+    // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS:
+    //  subida/descida separados e passo de tempo)
     constexpr uint16_t RAMP_STEP_MS            = 50;  // Atualização a cada 50ms
-    constexpr uint8_t  RAMP_INC_PERCENT        = 1;   // 1% a cada 50ms -> 100% em ~8.0s
+    constexpr uint8_t  RAMP_INC_PERCENT        = 1;   // 1% a cada passo
     constexpr uint16_t RAMP_STEPS_TOTAL        = 160;
+
+    // Limites de ajuste em bancada da rampa (NVS, firmware de Engenharia)
+    constexpr uint8_t  RAMPA_INC_MIN_PCT       = 1;    // mínimo 1% por passo
+    constexpr uint8_t  RAMPA_INC_MAX_PCT       = 25;   // máximo 25% por passo
+    constexpr uint16_t RAMPA_PASSO_MIN_MS      = 10;
+    constexpr uint16_t RAMPA_PASSO_MAX_MS      = 1000;
+
+    // ========================================================================
+    // CONTROLADOR PID DE CORRENTE (MALHA FECHADA) — SOMENTE BANCADA/ENGENHARIA
+    // Ajusta o duty do Buck para um SETPOINT em ampères usando o INA226 como
+    // realimentação. Desativado por padrão; ganhos ajustáveis via NVS na página
+    // de Engenharia. Saída em % de duty: u = Kp*e + Ki*∫e + Kd*de/dt (e em A).
+    // As proteções de sobrecorrente/tensão/temperatura CONTINUAM ativas.
+    // ========================================================================
+    constexpr float    PID_KP_PADRAO          = 40.0f;  // %/A (proporcional)
+    constexpr float    PID_KI_PADRAO          = 10.0f;  // %/(A·s) (integral)
+    constexpr float    PID_KD_PADRAO          = 0.0f;   // %/(A/s) (derivativo)
+    constexpr float    PID_SETPOINT_PADRAO_A  = 0.50f;  // setpoint padrão (A)
+    constexpr float    PID_KP_MAX             = 200.0f;
+    constexpr float    PID_KI_MAX             = 100.0f;
+    constexpr float    PID_KD_MAX             = 100.0f;
+    // Setpoint máximo do PID = CORRENTE_MAX_A_PADRAO (definido abaixo)
 
     // Dead-Time Seguro para Inversão da Ponte H DRV8871 (Sem Centelhamento)
     // (valor de FÁBRICA; em firmware de Engenharia é ajustável via NVS)
