@@ -233,13 +233,26 @@ namespace IonizadorConfig {
     constexpr int TEMP_ADC_MAX_PLAUSIVEL = 4092;
 
     // ========================================================================
-    // 7. MODO CHOQUE (SUPER-IONIZAÇÃO TEMPORIZADA A 100% PWM)
-    // Permite aplicar 100% de corrente contínua por um período programado em horas
+    // 7. LIMPEZA DE ELETRODOS (substitui o antigo "Modo Choque")
+    // Corrente ELEVADA e REGULADA pelo PID por tempo CURTO, com esquema de
+    // polaridade 1:2:1 (25% polo atual → 50% invertido → 25% polo atual),
+    // terminando SEMPRE na polaridade original. Objetivo: desincrustar os
+    // eletrodos (frente ácida dissolve o CaCO3 do cátodo; frente alcalina + H2
+    // reduz/exfolia o filme de óxido do ânodo) sem desgaste excessivo.
     // ========================================================================
-    constexpr uint8_t  CHOQUE_PWM_PERCENT       = 100;
-    constexpr uint8_t  CHOQUE_DURACAO_MIN_H     = 1;
-    constexpr uint8_t  CHOQUE_DURACAO_MAX_H     = 6;
-    constexpr uint8_t  CHOQUE_DURACAO_PADRAO_H   = 2;
+    constexpr uint16_t LIMPEZA_DURACAO_PADRAO_MIN = 10;   // duração padrão (min)
+    constexpr uint16_t LIMPEZA_DURACAO_MIN_MIN    = 1;
+    constexpr uint16_t LIMPEZA_DURACAO_MAX_MIN    = 30;
+    constexpr float    LIMPEZA_INOM_PADRAO_A      = 1.50f; // corrente nominal da limpeza (≠ I nominal normal)
+    constexpr float    LIMPEZA_INOM_MIN_A         = 0.80f;
+    constexpr float    LIMPEZA_INOM_MAX_A         = 1.50f; // teto = proteção de sobrecorrente
+    constexpr uint8_t  PURGA_JANELA_PADRAO_MIN    = 5;     // purga no início da janela semanal
+    constexpr uint8_t  PURGA_JANELA_MIN_MIN       = 0;     // 0 = purga semanal desativada
+    constexpr uint8_t  PURGA_JANELA_MAX_MIN       = 15;
+    constexpr uint8_t  PURGA_MODO_PADRAO          = 1;     // 0=off 1=primeira janela do dia 2=todas as janelas
+    constexpr uint8_t  PURGA_MODO_MAX             = 2;
+    constexpr uint8_t  LIMPEZA_FASE1_PCT          = 25;    // sanduíche 1:2:1 (fixo de fábrica)
+    constexpr uint8_t  LIMPEZA_FASE2_PCT          = 50;
 
     // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
