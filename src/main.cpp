@@ -2126,7 +2126,7 @@ void setupServidorWeb() {
             (unsigned)IonizadorConfig::I2C_JANELA_DIAGNOSTICO_MS,
             (unsigned)amostrasJanelaI2C, (unsigned)falhasJanelaI2C, (unsigned)taxaFalhaPct,
             (unsigned)falhasConsecutivasI2C, (unsigned)idadeUltimaLeitura,
-            pidCorrenteAtivo ? "true" : "false",
+            (!pidMalhaAbertaTeste) ? "true" : "false",
             (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
             correnteEstimadaA, sensorCorrenteA,
             IonizadorConfig::FIRMWARE_VERSION,
@@ -2213,8 +2213,8 @@ void setupServidorWeb() {
 
         // Controlador PID de corrente (estado no instante do relatório)
         nRel = snprintf(bufRel, sizeof(bufRel),
-            "\"pid\":{\"ativo\":%s,\"setpoint_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f},",
-            pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd);
+            "\"pid\":{\"ativo\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f},",
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
         if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
             Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho pid (buffer insuficiente).");
         }
@@ -2267,17 +2267,19 @@ void setupServidorWeb() {
         ESP.restart();
     });
 
-    // 26. Controlador PID de corrente (malha fechada de bancada):
+    // 26. Controlador PID de corrente (loop de controle NORMAL da aplicação):
     //     leitura de ganhos/estado (GET) e ajuste/persistência NVS (POST).
-    //     Ao ativar com o sistema em OFF, parte pela sequência segura existente
-    //     (sondagem → estabilização → rampa); o PID assume em RUNNING/RAMP_UP.
+    //     O setpoint em A deriva do alvo % da FSM (sp = alvo% × I nominal).
+    //     Em Engenharia, "malha_aberta_teste" suspende o PID p/ teste A/B.
     server.on("/api/eng/pid", HTTP_GET, []() {
         if (!autenticado()) return;
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ativo\":%s,\"setpoint_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f,"
+            "{\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,"
+            "\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f,"
             "\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
             "\"corrente_real_a\":%.3f,\"corrente_estimada_a\":%.3f}",
-            pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd,
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
+            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd,
             (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
             sensorCorrenteA, correnteEstimadaA);
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
@@ -2295,8 +2297,8 @@ void setupServidorWeb() {
                 pidKp = IonizadorConfig::PID_KP_PADRAO;
                 pidKi = IonizadorConfig::PID_KI_PADRAO;
                 pidKd = IonizadorConfig::PID_KD_PADRAO;
-                pidSetpointA = IonizadorConfig::PID_SETPOINT_PADRAO_A;
-                prefs.remove("pid_kp"); prefs.remove("pid_ki"); prefs.remove("pid_kd"); prefs.remove("pid_sp");
+                pidINominalA = IonizadorConfig::PID_INOMINAL_PADRAO_A;
+                prefs.remove("pid_kp"); prefs.remove("pid_ki"); prefs.remove("pid_kd"); prefs.remove("pid_inom");
                 Serial.println("[ENG] Ganhos do PID restaurados para os padroes de fabrica.");
             } else {
                 float f = jsonDecimal(corpo, "kp", -1.0f);
@@ -2314,39 +2316,45 @@ void setupServidorWeb() {
                     pidKd = constrain(f, 0.0f, IonizadorConfig::PID_KD_MAX);
                     prefs.putFloat("pid_kd", pidKd);
                 }
-                f = jsonDecimal(corpo, "setpoint_a", -1.0f);
+                f = jsonDecimal(corpo, "inom_a", -1.0f);
                 if (f >= 0.0f) {
-                    // Teto do setpoint = teto de proteção de sobrecorrente
-                    pidSetpointA = constrain(f, 0.0f, IonizadorConfig::CORRENTE_MAX_A_PADRAO);
-                    prefs.putFloat("pid_sp", pidSetpointA);
+                    // Corrente nominal a 100% de duty (calibração da célula na bancada)
+                    pidINominalA = constrain(f, IonizadorConfig::PID_INOMINAL_MIN_A, IonizadorConfig::PID_INOMINAL_MAX_A);
+                    prefs.putFloat("pid_inom", pidINominalA);
+                }
+                // Compatibilidade: setpoint em A agora deriva do alvo % da FSM
+                f = jsonDecimal(corpo, "setpoint_a", -1.0f);
+                if (f >= 0.0f && pidINominalA > 0.05f) {
+                    long pctSp = (long)(((float)f / pidINominalA) * 100.0f + 0.5f);
+                    correnteTargetPct = (uint8_t)constrain(pctSp, 0, 100);
+                    Serial.printf("[ENG] Setpoint %.2fA -> alvo %d%% (I nom %.2fA)\n",
+                                  f, (int)correnteTargetPct, pidINominalA);
                 }
             }
-            int at = jsonBooleano(corpo, "ativo");
-            if (at == 1) {
-                pidCorrenteAtivo = true;
-                pidResetar();
-                // Partida pela sequência segura existente se estiver em repouso
-                if (estadoSistema == SystemState::OFF && saidaPotenciaHabilitada && correnteTargetPct == 0) {
-                    modoAtivo = ModoOperacao::MANUAL;
-                    correnteTargetPct = 100; // o PID limita o duty real ao setpoint
-                    modoManualAtivo = true;
-                    solicitarInicioIonizacao(false);
-                }
-            } else if (at == 0) {
-                pidCorrenteAtivo = false;
-                pidResetar();
-                // Ao desativar com partida manual em curso, desce em malha aberta
-                if (modoManualAtivo && correnteTargetPct > 0 && estadoSistema != SystemState::FAULT) {
-                    correnteTargetPct = 0;
-                    estadoSistema = SystemState::RAMP_DOWN;
-                }
+            // Teste A/B de bancada: "malha_aberta_teste" suspende o PID (rampa pura).
+            // "ativo" mantido por compatibilidade: 1 = malha fechada, 0 = malha aberta.
+            int aberta = jsonBooleano(corpo, "malha_aberta_teste");
+            if (aberta < 0) {
+                int at = jsonBooleano(corpo, "ativo");
+                if (at >= 0) aberta = (at == 1) ? 0 : 1;
             }
-            Serial.printf("[ENG] PID: ativo=%s sp=%.2fA Kp=%.1f Ki=%.1f Kd=%.1f\n",
-                          pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd);
+            if (aberta == 1) {
+                pidMalhaAbertaTeste = true;
+                pidResetar();
+                prefs.putBool("pid_aberta", true);
+            } else if (aberta == 0) {
+                pidMalhaAbertaTeste = false;
+                pidResetar();
+                prefs.putBool("pid_aberta", false);
+            }
+            Serial.printf("[ENG] PID: malha_fechada=%s sp=%.2fA inom=%.2fA Kp=%.1f Ki=%.1f Kd=%.1f\n",
+                          (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(),
+                          pidINominalA, pidKp, pidKi, pidKd);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"ativo\":%s,\"setpoint_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f}",
-            pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd);
+            "{\"status\":\"ok\",\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f}",
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
+            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 #endif
