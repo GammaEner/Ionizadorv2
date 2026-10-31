@@ -1491,6 +1491,23 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     setInterval(atualizarDados, 1000);
     atualizarDados();
   </script>
+)rawliteral";
+
+// ----------------------------------------------------------------------------
+// 1b. RODAPÉ CONDICIONAL DA PÁGINA PRINCIPAL — link para /engenharia APENAS em
+//     firmware de teste (FIRMWARE_ENGENHARIA). Injetado entre PAGE_INDEX e
+//     PAGE_INDEX_FIM via sendContent_P na rota "/". No firmware de produção
+//     nada disso é compilado nem servido (nenhum rastro de engenharia na UI).
+// ----------------------------------------------------------------------------
+#if FIRMWARE_ENGENHARIA
+static const char PAGE_INDEX_ENG_LINK[] PROGMEM = R"rawliteral(
+<div style="text-align:center; margin-top:14px; padding:10px 0 2px; border-top:1px solid #1f2a3f;">
+  <a href="/engenharia" style="font-size:0.72rem; color:#f59e0b; font-weight:800;">🛠️ Página de Engenharia / Teste (bancada) →</a>
+</div>
+)rawliteral";
+#endif
+
+static const char PAGE_INDEX_FIM[] PROGMEM = R"rawliteral(
 </body>
 </html>
 )rawliteral";
