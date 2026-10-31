@@ -26,6 +26,8 @@
     .btn-mini { padding: 4px 8px; font-size: 0.7rem; border-radius: 6px; font-weight: 700; cursor: pointer; background: #0a0f1b; color: #e2e8f0; border: 1px solid #1f2a3f; }
     .aviso { background: #451a03; border: 1px solid #d97706; color: #fde68a; padding: 8px; border-radius: 8px; font-size: 0.7rem; margin-top: 8px; }
     .det { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
+    input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #06b6d4; cursor: pointer; box-shadow: 0 0 10px rgba(6,182,212,0.3); }
   </style>
 <script>
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
@@ -48,10 +50,9 @@
     wifi: { con: true, ssid: 'MinhaRede_5G', ip: '192.168.0.42', rssi: -52, ap: false },
     strobe: false,
     i2c: { mfg: '0x5449', mfgOk: true, valida: true, amostras: 126, falhas: 2, consec: 0, idade: 84 },
-    tempos: { pre: 30, pos: 30, probe: 3000, estab: 2000, dead: 500,
-              rup: 1, rdn: 1, rms: 50 },
+    tempos: { pre: 30, pos: 30, probe: 3000, estab: 2000, dead: 500, rup: 1, rdn: 1, rms: 50 },
     inv: { intervalo: 3600, cargaAlvoMah: 1000, cargaAtual: 230, tempoIon: 840 },
-    pid: { on: false, sp: 0.5, kp: 40, ki: 10, kd: 0, integ: 0, e0: 0 },
+    pid: { kp: 40, ki: 10, kd: 0, inom: 1.2, integ: 0, malhaAberta: false },
     sim: { tensao: null, corrente: null, temp: null },
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, fluxo: true, modo: 'Manual' } ],
     agenda: [
@@ -121,7 +122,7 @@
         falhas_consecutivas: D.i2c.consec, idade_ultima_leitura_ms: D.i2c.idade
       },
       controle: {
-        pid_ativo: D.pid.on, pwm_alvo_pct: D.target, pwm_atual_pct: D.atual,
+        pid_ativo: !D.pid.malhaAberta, pwm_alvo_pct: D.target, pwm_atual_pct: D.atual,
         corrente_estimada_a: r3(D.correnteEst), corrente_real_a: r3(D.corrente)
       },
       sistema: {
@@ -162,14 +163,15 @@
         estabilizacao_ms: D.tempos.estab, dead_time_ms: D.tempos.dead,
         rampa_subida_pct: D.tempos.rup, rampa_descida_pct: D.tempos.rdn, rampa_passo_ms: D.tempos.rms,
         inversao_intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah },
-      pid: { ativo: D.pid.on, setpoint_a: D.pid.sp, kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd },
+      pid: { ativo: !D.pid.malhaAberta, setpoint_a: r2(D.target / 100 * D.pid.inom), inom_a: D.pid.inom,
+             kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd },
       historico_falhas: D.hist.map(function(f, i){ return { id: i + 1, data: f.t, codigo: f.codigo, motivo: f.msg, v: f.v, a: f.a, t: f.t }; })
     };
   }
 
-  // ---------------- TICK DA RAMA/PID (50 ms — igual ao firmware real) ----------------
+  // ---------------- TICK DA RAMPA/PID (50 ms — igual ao firmware real) ----------------
   setInterval(function(){
-    var pidPode = D.pid.on && D.potencia && D.target > 0 && !D.falha &&
+    var pidPode = !D.pid.malhaAberta && D.potencia && D.target > 0 && !D.falha &&
                   (D.estado === 'RUNNING' || D.estado === 'RAMPA_SUBIDA') &&
                   D.fluxo && !D.choque;
 
@@ -177,8 +179,9 @@
       // planta com inércia: corrente segue o duty
       var desej = (D.atual / 100) * 1.18;
       D.corrente += (desej - D.corrente) * 0.08;
-      // PID posicional com anti-windup
-      var e = D.pid.sp - D.corrente;
+      // PID posicional com anti-windup; setpoint deriva do alvo % × I nominal
+      var sp = (D.target / 100) * D.pid.inom;
+      var e = sp - D.corrente;
       D.pid.integ += e * 0.05;
       var lim = 100 / Math.max(0.01, D.pid.ki);
       D.pid.integ = Math.max(-lim, Math.min(lim, D.pid.integ));
@@ -252,7 +255,8 @@
       if (u === '/api/eng/tempos') return resp(temposJson());
       if (u === '/api/eng/inversao') return resp({ intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah,
         carga_atual_mah: Math.round(D.inv.cargaAtual), tempo_ion_s: D.inv.tempoIon, polaridade_direta: D.polDireta });
-      if (u === '/api/eng/pid') return resp({ ativo: D.pid.on, setpoint_a: D.pid.sp, kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd,
+      if (u === '/api/eng/pid') return resp({ ativo: !D.pid.malhaAberta, malha_aberta_teste: D.pid.malhaAberta,
+        setpoint_a: r2(D.target / 100 * D.pid.inom), inom_a: D.pid.inom, kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd,
         pwm_alvo_pct: D.target, pwm_atual_pct: D.atual, corrente_real_a: r3(D.corrente), corrente_estimada_a: r3(D.correnteEst) });
       if (u === '/api/eng/relatorio') return resp(relatorioJson(), 400);
       if (u === '/api/wifi/scan') return resp([
@@ -266,7 +270,7 @@
 
     if (u === '/api/teste/potencia_hab') {
       D.potencia = !!body.habilitada;
-      if (!D.potencia) { D.atual = 0; D.corrente = 0; D.pid.on = false; }
+      if (!D.potencia) { D.atual = 0; D.corrente = 0; }
       return resp({ potencia_habilitada: D.potencia });
     }
     if (u === '/api/manual/pwm') {
@@ -326,26 +330,22 @@
     }
     if (u === '/api/eng/pid') {
       if (body.padrao_fabrica === true) {
-        D.pid = { on: false, sp: 0.5, kp: 40, ki: 10, kd: 0, integ: 0, e0: 0 };
+        D.pid = { kp: 40, ki: 10, kd: 0, inom: 1.2, integ: 0, malhaAberta: false };
       } else {
         if (body.kp >= 0) D.pid.kp = Math.max(0, Math.min(200, parseFloat(body.kp) || 0));
         if (body.ki >= 0) D.pid.ki = Math.max(0, Math.min(100, parseFloat(body.ki) || 0));
         if (body.kd >= 0) D.pid.kd = Math.max(0, Math.min(100, parseFloat(body.kd) || 0));
-        if (body.setpoint_a >= 0) D.pid.sp = Math.max(0, Math.min(1.5, parseFloat(body.setpoint_a) || 0));
-      }
-      var at = body.ativo;
-      if (at === true) {
-        D.pid.on = true; D.pid.integ = 0; D.pid.e0 = 0;
-        if (D.estado === 'OFF' && D.potencia && D.target === 0) {
-          // sequência segura: sondagem → estabilização → rampa → PID assume
-          D.manual = true; D.target = 100; D.estado = 'SONDAGEM';
-          setTimeout(function(){ if (D.estado === 'SONDAGEM') D.estado = 'RAMPA_SUBIDA'; }, 1200);
+        if (body.inom_a >= 0) D.pid.inom = Math.max(0.1, Math.min(1.5, parseFloat(body.inom_a) || 1.2));
+        if (body.setpoint_a >= 0) {
+          D.target = Math.max(0, Math.min(100, Math.round((parseFloat(body.setpoint_a) || 0) / D.pid.inom * 100)));
         }
-      } else if (at === false) {
-        D.pid.on = false;
-        if (D.manual && D.target > 0) { D.target = 0; D.estado = 'RAMPA_DESCIDA'; }
       }
-      return resp({ status: 'ok', ativo: D.pid.on, setpoint_a: D.pid.sp, kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd });
+      var aberta = body.malha_aberta_teste;
+      if (aberta == null) aberta = (body.ativo === false) ? true : (body.ativo === true ? false : null);
+      if (aberta === true) { D.pid.malhaAberta = true; D.pid.integ = 0; }
+      else if (aberta === false) { D.pid.malhaAberta = false; D.pid.integ = 0; }
+      return resp({ status: 'ok', ativo: !D.pid.malhaAberta, malha_aberta_teste: D.pid.malhaAberta,
+        setpoint_a: r2(D.target / 100 * D.pid.inom), inom_a: D.pid.inom, kp: D.pid.kp, ki: D.pid.ki, kd: D.pid.kd });
     }
     if (u === '/api/reset') {
       var eletricoOk = (D.sim.tensao == null) && (D.corrente <= 1.5) && (D.tensao >= 10.5) && (D.tensao <= 13.8);
@@ -433,6 +433,43 @@
   </div>
 
   <div class="box">
+    <h3>Controle de PWM + PID (malha fechada)</h3>
+    <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-bottom:6px;">
+      <span>Potência (PWM):</span>
+      <span class="kv" style="color:#06b6d4; font-size:1rem;" id="pwm-val">0%</span>
+    </div>
+    <input type="range" id="pwm-slider" min="0" max="100" value="0"
+      oninput="atualizarSliderPWM(this.value)"
+      onchange="enviarPWM(this.value)">
+    <div class="grid2" style="margin-top:8px;">
+      <button class="act" id="btn-iniciar" onclick="iniciarManual()" style="color:#10b981;">▶ Iniciar</button>
+      <button class="act" id="btn-parar" onclick="pararManual()" style="color:#ef4444;">⏹ Parar</button>
+    </div>
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
+      <div class="row"><span>PWM aplicado (duty PID):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
+      <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
+      <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
+      <div class="row"><span>Setpoint PID (alvo × I nom):</span><strong class="kv"><span id="p-sp">—</span> A</strong></div>
+      <div class="row"><span>Estado da malha:</span><strong id="p-malha">—</strong></div>
+    </div>
+    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:#94a3b8;">🧪 Teste malha aberta (bypass PID)</button>
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>Corrente nominal a 100% (A):</span><div style="width:110px;"><input type="number" id="pid-inom" min="0.1" max="1.5" step="0.05"></div></div>
+      <div class="row"><span>Kp (%/A):</span><div style="width:110px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
+      <div class="grid2">
+        <div class="row"><span>Ki (%/A·s):</span><div style="width:80px;"><input type="number" id="pid-ki" min="0" max="100" step="0.5"></div></div>
+        <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
+      </div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
+        <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      </div>
+    </div>
+    <div class="aviso">⚠️ O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
+  </div>
+
+  <div class="box">
     <h3>Saídas Físicas (bancada)</h3>
     <div class="grid2">
       <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:#06b6d4;">💧 Bomba: LIGAR</button>
@@ -502,26 +539,6 @@
     </div>
     <div class="aviso">⚠️ VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
     <div class="aviso" id="aviso-alterado" style="display:none;">⚠️ ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
-  </div>
-
-  <div class="box">
-    <h3>Controle de PWM — Malha Fechada (PID)</h3>
-    <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
-    <div class="row"><span>PWM aplicado (duty):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
-    <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
-    <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
-    <button class="act" id="btn-pid" onclick="alternarPid()" style="width:100%; margin-top:8px; color:#a855f7; border-color:#9333ea;">▶ ATIVAR MALHA FECHADA (PID)</button>
-    <div class="row" style="margin-top:8px;"><span>Setpoint de corrente (A):</span><div style="width:110px;"><input type="number" id="pid-sp" min="0" max="1.5" step="0.05"></div></div>
-    <div class="grid2">
-      <div class="row"><span>Kp (%/A):</span><div style="width:80px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
-      <div class="row"><span>Ki (%/A·s):</span><div style="width:80px;"><input type="number" id="pid-ki" min="0" max="100" step="0.5"></div></div>
-    </div>
-    <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
-      <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
-    </div>
-    <div class="aviso">⚠️ MODO DE TESTE: com a malha ativa o PID comanda o duty real para o setpoint (em A). A proteção de sobrecorrente (1,5 A), subtensão, tensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
   </div>
 
   <div class="box">
@@ -611,26 +628,53 @@
       lerEstado();
     }
 
-    async function alternarPid(){
+    async function alternarMalha(){
       try {
         const p = await jget('/api/eng/pid');
-        await jpost('/api/eng/pid', {ativo: !p.ativo});
+        await jpost('/api/eng/pid', {malha_aberta_teste: !p.malha_aberta_teste});
       } catch(e){}
       lerEstado();
     }
     async function salvarPid(padrao){
       let corpo;
-      if (padrao) corpo = {padrao_fabrica: true, ativo: false};
+      if (padrao) corpo = {padrao_fabrica: true};
       else corpo = {
         kp: parseFloat($('pid-kp').value)||0,
         ki: parseFloat($('pid-ki').value)||0,
         kd: parseFloat($('pid-kd').value)||0,
-        setpoint_a: parseFloat($('pid-sp').value)||0
+        inom_a: parseFloat($('pid-inom').value)||0
       };
       await jpost('/api/eng/pid', corpo);
-      alert(padrao ? 'Padrões do PID restaurados (malha desativada).' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
+      alert(padrao ? 'Padrões do PID restaurados.' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
       lerEstado();
     }
+
+    // ---- Controle manual de PWM (MESMA rota da aba Manual: /api/manual/pwm) ----
+    let pwmArrastando = false;
+    function atualizarSliderPWM(v){
+      $('pwm-val').textContent = v + '%';
+    }
+    async function enviarPWM(v){
+      try { await jpost('/api/manual/pwm', {pwm: parseInt(v)||0}); } catch(e){}
+      lerEstado();
+    }
+    async function iniciarManual(){
+      const v = parseInt($('pwm-slider').value)||0;
+      if (v === 0) { alert('Ajuste o slider de PWM antes de iniciar (0% = parado).'); return; }
+      await enviarPWM(v);
+    }
+    async function pararManual(){
+      $('pwm-slider').value = 0;
+      atualizarSliderPWM(0);
+      await enviarPWM(0);
+    }
+    (function(){      const sl = $('pwm-slider');
+      if (!sl) return;
+      sl.addEventListener('touchstart', function(){ pwmArrastando = true; });
+      sl.addEventListener('mousedown', function(){ pwmArrastando = true; });
+      sl.addEventListener('change', function(){ pwmArrastando = false; });
+      sl.addEventListener('touchend', function(){ pwmArrastando = false; });
+    })();
 
     // ============ CHECKLIST GUIADO DE COMISSIONAMENTO ============
     const passos = [
@@ -670,7 +714,8 @@
         chk.i2c = (diag && diag.mfg_ok && diag.leitura_valida)
           ? {s:'ok', d:'ID ' + diag.mfg_id + ', leitura válida'}
           : {s:'fail', d:'ID ' + (diag?diag.mfg_id:'?') + ' / leitura ' + (diag && diag.leitura_valida ? 'válida' : 'inválida')};
-      } else if (id === 'fluxo') {        chk.fluxo = (est && est.fluxo_detectado) ? {s:'ok', d:'Fluxo detectado'} : {s:'fail', d:'Sem fluxo — ligue a água/bomba'};
+      } else if (id === 'fluxo') {
+        chk.fluxo = (est && est.fluxo_detectado) ? {s:'ok', d:'Fluxo detectado'} : {s:'fail', d:'Sem fluxo — ligue a água/bomba'};
       } else if (id === 'temp') {
         const t = est ? est.temperatura_c : null;
         chk.temp = (est && est.sensor_temp_hab && t !== null && t >= 0 && t <= 80)
@@ -831,10 +876,19 @@
         $('p-atual').textContent = (p.pwm_atual_pct != null) ? p.pwm_atual_pct : '—';
         $('p-iest').textContent = (p.corrente_estimada_a != null) ? p.corrente_estimada_a.toFixed(3) : '—';
         $('p-ireal').textContent = (p.corrente_real_a != null) ? p.corrente_real_a.toFixed(3) : '—';
-        const bp = $('btn-pid');
-        if (p.ativo) { bp.textContent = '⏸ MALHA FECHADA ATIVA — clique p/ desativar'; bp.style.color = '#fca5a5'; }
-        else { bp.textContent = '▶ ATIVAR MALHA FECHADA (PID)'; bp.style.color = '#a855f7'; }
-        [['pid-sp','setpoint_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
+        $('p-sp').textContent = (p.setpoint_a != null) ? p.setpoint_a.toFixed(2) : '—';
+        const pm = $('p-malha');
+        if (p.malha_aberta_teste) { pm.textContent = 'MALHA ABERTA (TESTE A/B)'; pm.style.color = '#f59e0b'; }
+        else { pm.textContent = 'ATIVA (produção)'; pm.style.color = '#6ee7b7'; }
+        const bm = $('btn-malha');
+        if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
+        else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = '#94a3b8'; }
+        const sl = $('pwm-slider');
+        if (sl && !pwmArrastando && p.pwm_alvo_pct != null) {
+          sl.value = p.pwm_alvo_pct;
+          $('pwm-val').textContent = p.pwm_alvo_pct + '%';
+        }
+        [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}
       try {
