@@ -1671,6 +1671,38 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
   </div>
 
   <div class="box">
+    <h3>Limpeza de Eletrodos (bancada)</h3>
+    <p class="det" style="margin-bottom:8px;">Corrente regulada pelo PID com polaridade 1:2:1 (25% polo atual → 50% invertida → 25% polo atual), terminando na polaridade original. Purga automática no início das janelas semanais.</p>
+    <div class="row"><span>Corrente da limpeza (A):</span><div style="width:110px;"><input type="number" id="lim-inom" min="0.8" max="1.5" step="0.05"></div></div>
+    <div class="row"><span>Duração da limpeza (min):</span><div style="width:110px;"><input type="number" id="lim-min" min="1" max="30" step="1"></div></div>
+    <div class="row"><span>Purga semanal (min/janela):</span><div style="width:110px;"><input type="number" id="purg-min" min="0" max="15" step="1"></div></div>
+    <div class="row"><span>Quando purgar:</span>
+      <div style="width:150px;">
+        <select id="purg-modo" style="background:#0a0f1b; border:1px solid #1f2a3f; color:#e2e8f0; border-radius:6px; padding:6px 8px; width:100%; font-size:0.75rem;">
+          <option value="0">Desativada</option>
+          <option value="1">1ª janela do dia</option>
+          <option value="2">Todas as janelas</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarLimpeza(false)">💾 Salvar</button>
+      <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" id="btn-lim-iniciar" onclick="iniciarLimpezaUI()" style="color:#10b981;">🧹 Iniciar limpeza agora</button>
+      <button class="act" id="btn-lim-cancelar" onclick="cancelarLimpezaUI()" style="color:#ef4444;">⏹ Cancelar sessão</button>
+    </div>
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>Sessão:</span><strong id="lim-sessao">—</strong></div>
+      <div class="row"><span>Fase (1:2:1):</span><strong class="kv" id="lim-fase">—</strong></div>
+      <div class="row"><span>Polaridade original:</span><strong id="lim-pol">—</strong></div>
+      <div class="row"><span>Restante:</span><strong class="kv"><span id="lim-rest">—</span> s</strong></div>
+    </div>
+    <div class="aviso">⚠️ A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
+  </div>
+
+  <div class="box">
     <h3>Recuperação do Barramento I2C</h3>
     <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Utilize após <code>E_I2C_FAILURE</code> (INA226, SDA=21/SCL=22). Dispara 9 pulsos de clock.</p>
     <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Executar Reset I2C</button>
@@ -1816,7 +1848,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       {id:'rampa',   nome:'6. Rampa de corrente 0 → 100% (liberar potência)', auto:false},
       {id:'inv',     nome:'7. Inversão de polaridade + dead-time', auto:false},
       {id:'cenario', nome:'8. Cenários de falha + reset', auto:false},
-      {id:'choque',  nome:'9. Modo Choque curto (ligar e desligar)', auto:false},
+      {id:'choque',  nome:'9. Limpeza de eletrodos curta (ligar e desligar)', auto:false},
       {id:'wifi',    nome:'10. Wi-Fi STA / Ponto de Acesso (AP)', auto:true}
     ];
     let chk = {}; passos.forEach(p => chk[p.id] = {s:'pend', d:''});
@@ -1907,15 +1939,38 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       chk.cenario = (e2.estado !== 'FAULT') ? {s:'ok', d:'Cenário + reset OK'} : {s:'fail', d:'Reset não liberou a falha'};
       renderChk();
     }
+    async function salvarLimpeza(padrao){
+      let corpo;
+      if (padrao) corpo = {padrao_fabrica: true};
+      else corpo = {
+        inom_a: parseFloat($('lim-inom').value)||0,
+        duracao_min: parseInt($('lim-min').value)||0,
+        purga_janela_min: parseInt($('purg-min').value)||0,
+        purga_modo: parseInt($('purg-modo').value)||0
+      };
+      await jpost('/api/eng/limpeza', corpo);
+      alert(padrao ? 'Padrões de limpeza restaurados.' : 'Parâmetros de limpeza salvos!');
+      lerEstado();
+    }
+    async function iniciarLimpezaUI(){
+      await jpost('/api/eng/limpeza', {iniciar: true});
+      alert('Limpeza solicitada: a sessão 1:2:1 inicia quando o sistema estiver em regime (RUNNING).');
+      lerEstado();
+    }
+    async function cancelarLimpezaUI(){
+      await jpost('/api/eng/limpeza', {cancelar: true});
+      lerEstado();
+    }
+
     async function testarChoque(){
-      chk.choque = {s:'exec', d:'Iniciando Modo Choque (1 h)...'}; renderChk();
-      await jpost('/api/choque', {ativo:true, duracao_horas:1});
+      chk.choque = {s:'exec', d:'Iniciando Limpeza de eletrodos (1 min)...'}; renderChk();
+      await jpost('/api/choque', {ativo:true, duracao_min:1});
       const e1 = await jget('/api/estado');
-      if (!e1.modo_choque) { chk.choque = {s:'fail', d:'Choque não ativou (falha ativa ou manual ligado?)'}; renderChk(); return; }
+      if (!e1.modo_choque) { chk.choque = {s:'fail', d:'Limpeza não ativou (falha ativa ou manual ligado?)'}; renderChk(); return; }
       await jpost('/api/choque', {ativo:false});
       await new Promise(r=>setTimeout(r,400));
       const e2 = await jget('/api/estado');
-      chk.choque = (!e2.modo_choque) ? {s:'ok', d:'Ativação e cancelamento OK'} : {s:'fail', d:'Choque não cancelou'};
+      chk.choque = (!e2.modo_choque) ? {s:'ok', d:'Ativação e cancelamento OK'} : {s:'fail', d:'Limpeza não cancelou'};
       renderChk();
     }
 
@@ -2030,6 +2085,23 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         if (campo && !campo.matches(':focus')) campo.value = Math.round((iv.intervalo_s || 3600)/60);
         const cmah = $('inv-mah');
         if (cmah && !cmah.matches(':focus')) cmah.value = Math.round(iv.carga_alvo_mah || 1000);
+      } catch(e){}
+      try {
+        const l = await jget('/api/eng/limpeza');
+        [['lim-inom','inom_a'],['lim-min','duracao_min'],['purg-min','purga_janela_min']]
+          .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && l[k]!=null) c.value = l[k]; });
+        const selM = $('purg-modo');
+        if (selM && !selM.matches(':focus') && l.purga_modo != null) selM.value = String(l.purga_modo);
+        const ls = $('lim-sessao');
+        if (l.sessao_ativa) { ls.textContent = 'EM ANDAMENTO'; ls.style.color = '#6ee7b7'; }
+        else if (l.modo_unico) { ls.textContent = 'solicitada (aguardando regime)'; ls.style.color = '#f59e0b'; }
+        else { ls.textContent = 'inativa'; ls.style.color = '#e2e8f0'; }
+        const fases = {1:'1/3 — polo atual', 2:'2/3 — invertida', 3:'3/3 — polo atual'};
+        $('lim-fase').textContent = l.sessao_ativa ? (fases[l.fase] || ('fase ' + l.fase)) : '—';
+        const lp = $('lim-pol');
+        if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = '#6ee7b7'; }
+        else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = '#f59e0b'; }
+        $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
       } catch(e){}
       autoCheck();
     }
