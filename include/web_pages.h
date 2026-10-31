@@ -201,7 +201,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <strong>ℹ️ INTERTRAVAMENTO HIDRÁULICO</strong>: Sem fluxo de água no fluxostato (GPIO 33). Ionização suspensa.
   </div>
   <div class="banner choque" id="banner-choque">
-    <strong>⚡ MODO CHOQUE EM ANDAMENTO (100% PWM CONTÍNUO)</strong>: Super-ionização acelerada ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
+    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO (corrente regulada)</strong>: Desincrustação 1:2:1 ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
 
   <!-- CARDS RÁPIDOS SUPERIORES -->
@@ -265,40 +265,40 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       </div>
     </div>
 
-    <!-- MODO CHOQUE INTERTRAVADO (1-6H, 100% PWM CONTÍNUO) -->
+    <!-- LIMPEZA DE ELETRODOS INTERTRAVADA (1-30 MIN, CORRENTE REGULADA 1:2:1) -->
     <div class="section-box" style="border: 1px solid #7e22ce; background: #130924;">
       <div class="section-title" style="color: #c084fc;">
-        <span>⚡ Modo Choque (Super-Ionização)</span>
+        <span>🧹 Limpeza de Eletrodos</span>
         <span class="badge" id="choque-badge" style="background:#581c87; color:#f3e8ff; border:1px solid #9333ea;">DESATIVADO</span>
       </div>
       <p style="color: #d8b4fe; font-size: 0.7rem; margin-bottom: 10px; line-height: 1.4;">
-        ⚠️ <strong>MODO DE ALTA POTÊNCIA: 100% PWM CONTÍNUO</strong>.<br>
-        Aplica dosagem máxima acelerada de cobre. Intertravado automaticamente com os sensores — desliga imediatamente em caso de falha elétrica ou término do timer.
+        ⚠️ <strong>DESIONCRUSTAÇÃO COM CORRENTE REGULADA (PID)</strong>.<br>
+        Corrente elevada por tempo curto com polaridade 1:2:1 (25% atual → 50% invertida → 25% atual), dissolvendo o calcário do cátodo e renovando o filme do ânodo. Intertravada com os sensores — desliga imediatamente em caso de falha elétrica ou término do timer.
       </p>
 
       <div class="row" style="margin-bottom:10px;">
-        <span style="color:#e9d5ff; font-weight:700;">Duração do Choque:</span>
+        <span style="color:#e9d5ff; font-weight:700;">Duração da Limpeza:</span>
         <div style="width: 140px;">
-          <select id="sel-choque-horas" style="background:#1c0d38; border:1px solid #9333ea; color:#f3e8ff; font-weight:700;">
-            <option value="1">1 hora</option>
-            <option value="2" selected>2 horas (Padrão)</option>
-            <option value="3">3 horas</option>
-            <option value="4">4 horas</option>
-            <option value="5">5 horas</option>
-            <option value="6">6 horas (Máx)</option>
+          <select id="sel-limpeza-min" style="background:#1c0d38; border:1px solid #9333ea; color:#f3e8ff; font-weight:700;">
+            <option value="1">1 minuto</option>
+            <option value="5">5 minutos</option>
+            <option value="10" selected>10 minutos (Padrão)</option>
+            <option value="15">15 minutos</option>
+            <option value="20">20 minutos</option>
+            <option value="30">30 minutos (Máx)</option>
           </select>
         </div>
       </div>
 
       <!-- TIMER REGRESSIVO VISÍVEL QUANDO ATIVO -->
       <div id="choque-timer-box" style="display:none; background:#2e1065; border:1px solid #a855f7; border-radius:8px; padding:10px; margin-bottom:10px; text-align:center;">
-        <span style="font-size:0.65rem; color:#d8b4fe; text-transform:uppercase; font-weight:700; letter-spacing:0.05em;">Tempo Restante de Super-Ionização</span>
+        <span style="font-size:0.65rem; color:#d8b4fe; text-transform:uppercase; font-weight:700; letter-spacing:0.05em;">Tempo Restante de Limpeza</span>
         <div id="choque-countdown" style="font-size:1.8rem; font-weight:900; font-family:monospace; color:#f3e8ff; margin:2px 0;">00:00:00</div>
         <span style="font-size:0.65rem; color:#e9d5ff;">Desligamento automático ao zerar</span>
       </div>
 
       <button class="btn-act btn-choque-start" id="btn-choque-toggle" onclick="toggleModoChoque()">
-        ⚡ Iniciar Modo Choque
+        🧹 Iniciar Limpeza
       </button>
     </div>
 
@@ -719,10 +719,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         exibirToast("Desligue o controle Manual antes de ativar o Modo Choque.", "aviso");
         return;
       }
-      const horas = parseInt(document.getElementById('sel-choque-horas').value) || 2;
+      const minutos = parseInt(document.getElementById('sel-limpeza-min').value) || 10;
       
       const payload = novoEstado 
-        ? { ativo: true, duracao_h: horas, origem: "manual" }
+        ? { ativo: true, duracao_min: minutos, origem: "manual" }
         : { ativo: false };
 
       try {
@@ -735,11 +735,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const ativoResp = (typeof d.choque_ativo === 'boolean') ? d.choque_ativo : novoEstado;
         const restanteResp = (typeof d.tempo_restante_s === 'number') ? d.tempo_restante_s : (horas * 3600);
         atualizarUIModoChoque(ativoResp, restanteResp);
-        exibirToast(ativoResp ? `Modo Choque iniciado (${horas}h a 100% PWM)` : "Modo Choque cancelado", ativoResp ? "sucesso" : "info");
+        exibirToast(ativoResp ? `Limpeza de eletrodos iniciada (${minutos} min, corrente regulada)` : "Limpeza cancelada", ativoResp ? "sucesso" : "info");
       } catch (e) {
-        console.warn("[CHOQUE] Comunicação offline, aplicando estado local:", e);
-        atualizarUIModoChoque(novoEstado, horas * 3600);
-        exibirToast(novoEstado ? `Modo Choque local iniciado (${horas}h)` : "Modo Choque desativado", "aviso");
+        console.warn("[LIMPEZA] Comunicação offline, aplicando estado local:", e);
+        atualizarUIModoChoque(novoEstado, minutos * 60);
+        exibirToast(novoEstado ? `Limpeza local iniciada (${minutos} min)` : "Limpeza desativada", "aviso");
       }
     }
 
@@ -751,16 +751,16 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       const timerBox = document.getElementById('choque-timer-box');
       const btn = document.getElementById('btn-choque-toggle');
       const banner = document.getElementById('banner-choque');
-      const selHoras = document.getElementById('sel-choque-horas');
+      const selMin = document.getElementById('sel-limpeza-min');
 
       if (ativo) {
         badge.textContent = "EM EXECUÇÃO";
         badge.style.background = "#7e22ce";
         timerBox.style.display = "block";
         banner.style.display = "block";
-        if (selHoras) selHoras.disabled = true;
+        if (selMin) selMin.disabled = true;
         btn.className = "btn-act btn-choque-stop";
-        btn.textContent = "⏹ Cancelar Modo Choque";
+        btn.textContent = "⏹ Cancelar Limpeza";
 
         const str = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
         document.getElementById('choque-countdown').textContent = str;
@@ -774,11 +774,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             document.getElementById('choque-countdown').textContent = relStr;
             document.getElementById('banner-choque-timer').textContent = relStr;
           } else {
-            console.log("[CHOQUE] Tempo esgotado. Desativando super-ionização automaticamente.");
+            console.log("[LIMPEZA] Tempo esgotado. Desativando a limpeza automaticamente.");
             clearInterval(intervaloChoqueLocal);
             intervaloChoqueLocal = null;
             atualizarUIModoChoque(false, 0);
-            exibirToast("Tempo do Modo Choque finalizado!", "info");
+            exibirToast("Tempo da Limpeza finalizado!", "info");
             fetch('/api/choque', {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
@@ -791,9 +791,9 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         badge.style.background = "#581c87";
         timerBox.style.display = "none";
         banner.style.display = "none";
-        if (selHoras) selHoras.disabled = false;
+        if (selMin) selMin.disabled = false;
         btn.className = "btn-act btn-choque-start";
-        btn.textContent = "⚡ Iniciar Modo Choque";
+        btn.textContent = "🧹 Iniciar Limpeza";
         if (intervaloChoqueLocal) {
           clearInterval(intervaloChoqueLocal);
           intervaloChoqueLocal = null;
