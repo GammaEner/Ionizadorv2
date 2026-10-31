@@ -1742,7 +1742,8 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       } else if (id === 'rele') {
         chk.rele = {s:'exec', d:'Ciclo LIGA (1,2s) → DESLIGA executado; confirme ✔/✖'};
         renderChk();
-        await jpost('/api/eng/bomba', {ligar:true});
+        const r1 = await jpost('/api/eng/bomba', {ligar:true});
+        if (r1 && r1.status === 'erro') { chk.rele = {s:'fail', d:r1.mensagem || 'Recusado'}; renderChk(); return; }
         await new Promise(r=>setTimeout(r,1200));
         await jpost('/api/eng/bomba', {ligar:false});
         lerEstado();
