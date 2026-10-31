@@ -1620,12 +1620,35 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     <div class="row"><span>Sondagem de sobrecorrente (ms):</span><div style="width:110px;"><input type="number" id="t-probe" min="200" max="30000" step="100"></div></div>
     <div class="row"><span>Estabilização (ms):</span><div style="width:110px;"><input type="number" id="t-estab" min="200" max="30000" step="100"></div></div>
     <div class="row"><span>Dead-time da inversão (ms):</span><div style="width:110px;"><input type="number" id="t-dead" min="50" max="5000" step="50"></div></div>
+    <div class="row"><span>Rampa de subida (%/passo):</span><div style="width:110px;"><input type="number" id="t-rup" min="1" max="25" step="1"></div></div>
+    <div class="row"><span>Rampa de descida (%/passo):</span><div style="width:110px;"><input type="number" id="t-rdn" min="1" max="25" step="1"></div></div>
+    <div class="row"><span>Passo da rampa (ms):</span><div style="width:110px;"><input type="number" id="t-rms" min="10" max="1000" step="10"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarTempos(false)">💾 Salvar tempos</button>
       <button class="act" onclick="salvarTempos(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
     </div>
     <div class="aviso">⚠️ VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
     <div class="aviso" id="aviso-alterado" style="display:none;">⚠️ ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
+  </div>
+
+  <div class="box">
+    <h3>Controle de PWM — Malha Fechada (PID)</h3>
+    <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
+    <div class="row"><span>PWM aplicado (duty):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
+    <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
+    <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
+    <button class="act" id="btn-pid" onclick="alternarPid()" style="width:100%; margin-top:8px; color:#a855f7; border-color:#9333ea;">▶ ATIVAR MALHA FECHADA (PID)</button>
+    <div class="row" style="margin-top:8px;"><span>Setpoint de corrente (A):</span><div style="width:110px;"><input type="number" id="pid-sp" min="0" max="1.5" step="0.05"></div></div>
+    <div class="grid2">
+      <div class="row"><span>Kp (%/A):</span><div style="width:80px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
+      <div class="row"><span>Ki (%/A·s):</span><div style="width:80px;"><input type="number" id="pid-ki" min="0" max="100" step="0.5"></div></div>
+    </div>
+    <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
+      <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+    </div>
+    <div class="aviso">⚠️ MODO DE TESTE: com a malha ativa o PID comanda o duty real para o setpoint (em A). A proteção de sobrecorrente (1,5 A), subtensão, tensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
   </div>
 
   <div class="box">
@@ -1705,10 +1728,34 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         pos_purga_s: parseInt($('t-pos').value)||0,
         sondagem_ms: parseInt($('t-probe').value)||3000,
         estabilizacao_ms: parseInt($('t-estab').value)||2000,
-        dead_time_ms: parseInt($('t-dead').value)||500
+        dead_time_ms: parseInt($('t-dead').value)||500,
+        rampa_subida_pct: parseInt($('t-rup').value)||1,
+        rampa_descida_pct: parseInt($('t-rdn').value)||1,
+        rampa_passo_ms: parseInt($('t-rms').value)||50
       };
       await jpost('/api/eng/tempos', corpo);
       alert(padrao ? 'Padrões de fábrica restaurados.' : 'Salvo! LEMBRETE: valor temporário de teste — restaure os padrões antes de liberar o firmware de produção.');
+      lerEstado();
+    }
+
+    async function alternarPid(){
+      try {
+        const p = await jget('/api/eng/pid');
+        await jpost('/api/eng/pid', {ativo: !p.ativo});
+      } catch(e){}
+      lerEstado();
+    }
+    async function salvarPid(padrao){
+      let corpo;
+      if (padrao) corpo = {padrao_fabrica: true, ativo: false};
+      else corpo = {
+        kp: parseFloat($('pid-kp').value)||0,
+        ki: parseFloat($('pid-ki').value)||0,
+        kd: parseFloat($('pid-kd').value)||0,
+        setpoint_a: parseFloat($('pid-sp').value)||0
+      };
+      await jpost('/api/eng/pid', corpo);
+      alert(padrao ? 'Padrões do PID restaurados (malha desativada).' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
       lerEstado();
     }
 
@@ -1901,9 +1948,22 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       }
       try {
         const t = await jget('/api/eng/tempos');
-        [['t-pre','pre_fluxo_s'],['t-pos','pos_purga_s'],['t-probe','sondagem_ms'],['t-estab','estabilizacao_ms'],['t-dead','dead_time_ms']]
+        [['t-pre','pre_fluxo_s'],['t-pos','pos_purga_s'],['t-probe','sondagem_ms'],['t-estab','estabilizacao_ms'],['t-dead','dead_time_ms'],
+         ['t-rup','rampa_subida_pct'],['t-rdn','rampa_descida_pct'],['t-rms','rampa_passo_ms']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && t[k]!=null) c.value = t[k]; });
         $('aviso-alterado').style.display = t.alterado_do_padrao ? 'block' : 'none';
+      } catch(e){}
+      try {
+        const p = await jget('/api/eng/pid');
+        $('p-alvo').textContent = (p.pwm_alvo_pct != null) ? p.pwm_alvo_pct : '—';
+        $('p-atual').textContent = (p.pwm_atual_pct != null) ? p.pwm_atual_pct : '—';
+        $('p-iest').textContent = (p.corrente_estimada_a != null) ? p.corrente_estimada_a.toFixed(3) : '—';
+        $('p-ireal').textContent = (p.corrente_real_a != null) ? p.corrente_real_a.toFixed(3) : '—';
+        const bp = $('btn-pid');
+        if (p.ativo) { bp.textContent = '⏸ MALHA FECHADA ATIVA — clique p/ desativar'; bp.style.color = '#fca5a5'; }
+        else { bp.textContent = '▶ ATIVAR MALHA FECHADA (PID)'; bp.style.color = '#a855f7'; }
+        [['pid-sp','setpoint_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
+          .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}
       try {
         const iv = await jget('/api/eng/inversao');
