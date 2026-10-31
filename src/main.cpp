@@ -1808,7 +1808,10 @@ void setupServidorWeb() {
             prefs.remove("sta_ssid");
             prefs.remove("sta_pass");
             WiFi.disconnect(true, true);
-            Serial.println("[WIFI] Credenciais STA esquecidas.");
+            WiFi.mode(WIFI_AP_STA);
+            WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+            apLigado = true;
+            Serial.println("[WIFI] Credenciais STA esquecidas; AP reativado.");
             server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Rede esquecida\"}");
             return;
         }
