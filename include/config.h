@@ -148,20 +148,22 @@ namespace IonizadorConfig {
     constexpr uint16_t RAMPA_PASSO_MAX_MS      = 1000;
 
     // ========================================================================
-    // CONTROLADOR PID DE CORRENTE (MALHA FECHADA) — SOMENTE BANCADA/ENGENHARIA
-    // Ajusta o duty do Buck para um SETPOINT em ampères usando o INA226 como
-    // realimentação. Desativado por padrão; ganhos ajustáveis via NVS na página
-    // de Engenharia. Saída em % de duty: u = Kp*e + Ki*∫e + Kd*de/dt (e em A).
-    // As proteções de sobrecorrente/tensão/temperatura CONTINUAM ativas.
+    // CONTROLADOR PID DE CORRENTE (MALHA FECHADA) — LOOP DE CONTROLE NORMAL
+    // É o MESMO controlador e os MESMOS parâmetros usados pela aplicação geral
+    // (Manual/Semanal) e pela página de Engenharia (persistidos na NVS).
+    // O setpoint deriva do alvo percentual da FSM: sp_A = alvo% × I_NOMINAL.
+    // Saída em % de duty: u = Kp*e + Ki*∫e + Kd*de/dt (e em A). As proteções
+    // de sobrecorrente/tensão/temperatura CONTINUAM ativas.
     // ========================================================================
     constexpr float    PID_KP_PADRAO          = 40.0f;  // %/A (proporcional)
     constexpr float    PID_KI_PADRAO          = 10.0f;  // %/(A·s) (integral)
     constexpr float    PID_KD_PADRAO          = 0.0f;   // %/(A/s) (derivativo)
-    constexpr float    PID_SETPOINT_PADRAO_A  = 0.50f;  // setpoint padrão (A)
+    constexpr float    PID_INOMINAL_PADRAO_A  = 1.20f;  // corrente real a 100% duty (calibração)
+    constexpr float    PID_INOMINAL_MIN_A     = 0.10f;
+    constexpr float    PID_INOMINAL_MAX_A     = 1.50f;  // teto = proteção de sobrecorrente
     constexpr float    PID_KP_MAX             = 200.0f;
     constexpr float    PID_KI_MAX             = 100.0f;
     constexpr float    PID_KD_MAX             = 100.0f;
-    // Setpoint máximo do PID = CORRENTE_MAX_A_PADRAO (definido abaixo)
 
     // Dead-Time Seguro para Inversão da Ponte H DRV8871 (Sem Centelhamento)
     // (valor de FÁBRICA; em firmware de Engenharia é ajustável via NVS)
