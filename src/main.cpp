@@ -48,6 +48,8 @@ enum class SystemState {
 WebServer server(80);
 Preferences prefs;
 String apiSenha; // senha da API (HTTP Basic), carregada da NVS
+char apSenha[64] = ""; // senha do Ponto de Acesso (AP)
+bool apLigado = false;  // estado do Ponto de Acesso
 
 SystemState estadoSistema = SystemState::BOOT_WAIT;
 ModoOperacao modoAtivo = ModoOperacao::MANUAL;
@@ -267,6 +269,7 @@ void atualizarAgendaSemanal();
 bool parsearAgendaJSON(const char* corpo);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
+void gerenciarAP();
 void setupServidorWeb();
 
 // ============================================================================
@@ -1092,6 +1095,31 @@ void gerenciarConectividadeRede() {
 }
 
 // ============================================================================
+// GESTÃO DO PONTO DE ACESSO (AP)
+// Liga o AP quando o STA está desconectado; desliga quando o STA conecta.
+// ============================================================================
+void gerenciarAP() {
+    static unsigned long msStaConectadoDesde = 0;
+    bool staOk = (WiFi.status() == WL_CONNECTED);
+
+    if (staOk) {
+        if (msStaConectadoDesde == 0) msStaConectadoDesde = millis();
+    } else {
+        msStaConectadoDesde = 0;
+    }
+
+    if (!staOk && !apLigado) {
+        WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+        apLigado = true;
+        Serial.println("[WIFI] STA desconectado — AP religado.");
+    } else if (staOk && apLigado && (millis() - msStaConectadoDesde >= 20000UL)) {
+        WiFi.softAPdisconnect(false);
+        apLigado = false;
+        Serial.println("[WIFI] STA conectado estavel — AP desligado.");
+    }
+}
+
+// ============================================================================
 // HORÁRIO (NTP + RELÓGIO INTERNO) E AGENDA SEMANAL
 // ============================================================================
 
@@ -1813,9 +1841,25 @@ void setup() {
     }
     Serial.printf("[AUTH] API protegida (usuario '%s'). Troque a senha padrao.\n", IonizadorConfig::API_USER);
 
-    // Inicialização da Rede Wi-Fi em Modo Híbrido (AP + STA)
+    // Senha do Ponto de Acesso (NVS) — padrão de fábrica se não existir
+    if (prefs.isKey("ap_pass")) {
+        snprintf(apSenha, sizeof(apSenha), "%s", prefs.getString("ap_pass", IonizadorConfig::AP_PASS_DEFAULT).c_str());
+    } else {
+        snprintf(apSenha, sizeof(apSenha), "%s", IonizadorConfig::AP_PASS_DEFAULT);
+        prefs.putString("ap_pass", apSenha);
+    }
+
+    // Rede: modo híbrido AP + STA. Se houver credenciais STA salvas, conecta;
+    // o AP fica ligado até o STA conectar (desligado por gerenciarAP()).
     WiFi.mode(WIFI_AP_STA);
-    WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, IonizadorConfig::AP_PASS_DEFAULT);
+    String staSsid = prefs.getString("sta_ssid", "");
+    String staPass = prefs.getString("sta_pass", "");
+    if (staSsid.length() > 0) {
+        WiFi.begin(staSsid.c_str(), staPass.c_str());
+        Serial.printf("[WIFI] Conectando ao STA '%s'...\n", staSsid.c_str());
+    }
+    WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+    apLigado = true;
 
     if (MDNS.begin(IonizadorConfig::MDNS_HOSTNAME)) {
         Serial.println("[MDNS] Respondedor mDNS ativo: http://ionizador.local");
@@ -1877,8 +1921,9 @@ void loop() {
     // 6. Acúmulo do Horímetro de Operação Efetiva
     acumularHorimetro();
 
-    // 7. Gerenciamento de Rede e Watchdog Inteligente
+    // 7. Gerenciamento de Rede, Watchdog e Ponto de Acesso
     gerenciarConectividadeRede();
+    gerenciarAP();
 
     // 8. Horário (NTP + relógio interno) e Agenda Semanal
     gerenciarHorario();
