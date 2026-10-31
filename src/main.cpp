@@ -91,6 +91,25 @@ PerifericosConfig configPerifericos = { true, true, false };
 // I2C Heartbeat (INA226) & Recuperação de Barramento
 uint8_t falhasConsecutivasI2C = 0;
 
+// Identidade do INA226 lida no boot (diagnóstico da página de Engenharia)
+uint16_t inaManufacturerId = 0;    // ex.: 0x5449 ("TI")
+bool inaIdentificadoNoBoot = false;
+
+// Parâmetros de tempo ajustáveis na bancada (persistidos na NVS apenas no
+// firmware de Engenharia; no firmware de produção ficam nos padrões de fábrica)
+uint32_t tempoPreFluxoS       = IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S;
+uint32_t tempoPospurgaS       = IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S;
+uint32_t duracaoSondagemMs    = IonizadorConfig::PROBE_DURATION_MS;
+uint32_t tempoEstabilizacaoMs = IonizadorConfig::STABILIZATION_MS;
+uint32_t deadTimeInversaoMs   = IonizadorConfig::DRV8871_DEAD_TIME_MS;
+
+#if FIRMWARE_ENGENHARIA
+// Strobe dos LEDs de status/falha (teste de saídas na bancada, não-bloqueante)
+bool engStrobeAtivo = false;
+bool engStrobeFase = false;
+unsigned long msUltimoStrobe = 0;
+#endif
+
 // Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
 bool modoChoqueAtivo = false;
 bool modoManualAtivo = false; // controle manual ligado (mutuamente exclusivo com o Modo Choque)
@@ -273,6 +292,9 @@ void gerenciarConectividadeRede();
 void gerenciarAP();
 void verificarResetFabrica();
 void setupServidorWeb();
+#if FIRMWARE_ENGENHARIA
+void atualizarStrobeLeds();
+#endif
 
 // ============================================================================
 // INICIALIZAÇÃO E HARDWARE SEGURO
@@ -366,9 +388,11 @@ void inicializarINA226() {
     if (Wire.endTransmission(false) == 0 &&
         Wire.requestFrom((uint8_t)IonizadorConfig::INA226_I2C_ADDR, (uint8_t)2) == 2) {
         uint16_t mfg = (Wire.read() << 8) | Wire.read();
+        inaManufacturerId = mfg; // guardado para diagnóstico da página de Engenharia
         if (mfg != 0x5449) {
             Serial.printf("[I2C] AVISO: Manufacturer ID inesperado (0x%04X) no endereco 0x40.\n", mfg);
         } else {
+            inaIdentificadoNoBoot = true;
             Serial.println("[I2C] INA226 identificado com sucesso (Manufacturer ID 0x5449).");
         }
     } else {
@@ -601,7 +625,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
         msInicioFaseBomba = millis();
         estadoSistema = SystemState::WAIT_PUMP_PRE;
         Serial.printf("[SEQ] Bomba ligada. Aguardando %us antes de ionizar...\n",
-                      (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S);
+                      (unsigned)tempoPreFluxoS);
     } else {
         // Sem bomba auxiliar: inicia direto pela sondagem de sobrecorrente
         correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
@@ -716,7 +740,7 @@ void atualizarRampaCorrente() {
     // --- Fases de sequenciamento da bomba (ionização sempre em zero) ---
     if (estadoSistema == SystemState::WAIT_PUMP_PRE) {
         aplicarSaidaPotencia(0);
-        if (millis() - msInicioFaseBomba >= IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S * 1000UL) {
+        if (millis() - msInicioFaseBomba >= tempoPreFluxoS * 1000UL) {
             Serial.println("[SEQ] Atraso pre-ionizacao concluido. Sondando celula...");
             correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
             msInicioProbe = millis();
@@ -726,7 +750,7 @@ void atualizarRampaCorrente() {
     }
     if (estadoSistema == SystemState::WAIT_PUMP_POST) {
         aplicarSaidaPotencia(0);
-        if (millis() - msInicioFaseBomba >= IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S * 1000UL) {
+        if (millis() - msInicioFaseBomba >= tempoPospurgaS * 1000UL) {
             desligarBombaAux();
             estadoSistema = SystemState::OFF;
             Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
@@ -743,7 +767,7 @@ void atualizarRampaCorrente() {
             registrarFalha("E_SHORT_CIRCUIT", "Sobrecorrente na sondagem inicial (possivel curto-circuito)");
             return;
         }
-        if (millis() - msInicioProbe >= IonizadorConfig::PROBE_DURATION_MS) {
+        if (millis() - msInicioProbe >= duracaoSondagemMs) {
             msInicioProbe = millis();
             estadoSistema = SystemState::WAIT_VOLTAGE_STABILIZATION;
         }
@@ -755,7 +779,7 @@ void atualizarRampaCorrente() {
         bool semFluxo = fluxostatoHabilitado && !fluxoAguaDetectado;
         correnteAtualPct = semFluxo ? 0 : IonizadorConfig::PROBE_PWM_PERCENT;
         aplicarSaidaPotencia(correnteAtualPct);
-        if (millis() - msInicioProbe >= IonizadorConfig::STABILIZATION_MS) {
+        if (millis() - msInicioProbe >= tempoEstabilizacaoMs) {
             Serial.println("[SEQ] Estabilizacao concluida. Iniciando rampa de ionizacao.");
             estadoSistema = SystemState::RAMP_UP;
         }
@@ -795,7 +819,7 @@ void atualizarRampaCorrente() {
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
 
-        if (millis() - msInicioDeadTime >= IonizadorConfig::DRV8871_DEAD_TIME_MS) {
+        if (millis() - msInicioDeadTime >= deadTimeInversaoMs) {
             emDeadTimeInversao = false;
             polaridadeDireta = !polaridadeDireta; // Inverte o lado
             msIonizacaoAcumulada = 0;             // reinicia o ciclo de inversão
