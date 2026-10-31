@@ -137,11 +137,11 @@ unsigned long msUltimoStrobe = 0;
 #endif
 
 // Modo Choque (Super-Ionização a 100% PWM com Temporização em Horas)
-bool modoChoqueAtivo = false;
+bool modoLimpezaAtivo = false;
 bool modoManualAtivo = false; // controle manual ligado (mutuamente exclusivo com o Modo Choque)
-uint8_t duracaoChoqueHoras = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
-unsigned long msInicioChoque = 0;
-ModoOperacao modoOrigemChoque = ModoOperacao::MANUAL;
+uint8_t limpezaDuracaoMin = IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
+unsigned long msInicioLimpeza = 0;
+ModoOperacao modoOrigemLimpeza = ModoOperacao::MANUAL;
 
 // Debounce do Fluxostato
 int ultimoLeituraPinoFluxo = HIGH;
@@ -660,7 +660,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
     }
 }
 
-void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
+void iniciarLimpeza(uint8_t duracaoH, ModoOperacao origem) {
     if (estadoSistema == SystemState::FAULT) {
         Serial.println("[CHOQUE] Recusado: Sistema com falha ativa.");
         return;
@@ -669,24 +669,24 @@ void iniciarModoChoque(uint8_t duracaoH, ModoOperacao origem) {
         Serial.println("[CHOQUE] Recusado: controle Manual ativo. Desligue o manual antes.");
         return;
     }
-    modoChoqueAtivo = true;
+    modoLimpezaAtivo = true;
     modoManualAtivo = false;
-    modoOrigemChoque = origem;
+    modoOrigemLimpeza = origem;
     modoAtivo = ModoOperacao::CHOQUE;
-    duracaoChoqueHoras = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
+    limpezaDuracaoMin = (duracaoH >= IonizadorConfig::CHOQUE_DURACAO_MIN_H && duracaoH <= IonizadorConfig::CHOQUE_DURACAO_MAX_H)
                          ? duracaoH : IonizadorConfig::CHOQUE_DURACAO_PADRAO_H;
-    msInicioChoque = millis();
+    msInicioLimpeza = millis();
     correnteTargetPct = IonizadorConfig::CHOQUE_PWM_PERCENT;
 
     solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-    Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", duracaoChoqueHoras);
+    Serial.printf("[CHOQUE] Modo Choque iniciado com sucesso: %d horas a 100%% PWM.\n", limpezaDuracaoMin);
 }
 
-void cancelarModoChoque() {
-    if (!modoChoqueAtivo) return;
-    modoChoqueAtivo = false;
-    modoAtivo = modoOrigemChoque;
-    msInicioChoque = 0;
+void cancelarLimpeza() {
+    if (!modoLimpezaAtivo) return;
+    modoLimpezaAtivo = false;
+    modoAtivo = modoOrigemLimpeza;
+    msInicioLimpeza = 0;
     correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
     // A bomba NÃO é desligada aqui: ao parar a ionização o sistema entra em
     // WAIT_PUMP_POST (purga) e a bomba só desliga após BOMBA_ATRASO_POS_PURGA_PADRAO_S.
@@ -697,14 +697,13 @@ void cancelarModoChoque() {
     }
     Serial.println("[CHOQUE] Modo Choque finalizado. Retornando ao estado anterior.");
 }
-
-void atualizarModoChoque() {
-    if (!modoChoqueAtivo) return;
+void atualizarLimpeza() {
+    if (!modoLimpezaAtivo) return;
 
     // Intertravamento: se qualquer falha do sistema ocorrer, cancela o choque imediatamente
     if (estadoSistema == SystemState::FAULT) {
         Serial.println("[CHOQUE INTERTRAVAMENTO] Falha do sistema detectada! Modo Choque desativado imediatamente.");
-        cancelarModoChoque();
+        cancelarLimpeza();
         return;
     }
 
@@ -713,17 +712,17 @@ void atualizarModoChoque() {
     if (fluxostatoHabilitado && !fluxoAguaDetectado &&
         (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
         Serial.println("[CHOQUE] Sem fluxo de agua. Cancelando Modo Choque por seguranca.");
-        cancelarModoChoque();
+        cancelarLimpeza();
         // Garante corte total da ionização (não retoma automaticamente)
         correnteTargetPct = 0;
         if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
         return;
     }
 
-    unsigned long duracaoMs = (unsigned long)duracaoChoqueHoras * 3600UL * 1000UL;
-    if (millis() - msInicioChoque >= duracaoMs) {
+    unsigned long duracaoMs = (unsigned long)limpezaDuracaoMin * 3600UL * 1000UL;
+    if (millis() - msInicioLimpeza >= duracaoMs) {
         Serial.println("[CHOQUE] Tempo esgotado. Desativando super-ionizacao automaticamente.");
-        cancelarModoChoque();
+        cancelarLimpeza();
     }
 }
 
@@ -805,7 +804,7 @@ static bool pidPodeAtuar() {
     if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
 #endif
     return saidaPotenciaHabilitada && leituraSensorValida &&
-           correnteTargetPct > 0 && !emDeadTimeInversao && !modoChoqueAtivo &&
+           correnteTargetPct > 0 && !emDeadTimeInversao && !modoLimpezaAtivo &&
            !(fluxostatoHabilitado && !fluxoAguaDetectado) &&
            estadoSistema == SystemState::RUNNING;
 }
@@ -1048,8 +1047,8 @@ void registrarFalha(const char* codigo, const char* motivo) {
     mensagemFalhaAtiva = motivo;
 
     // Intertravamento de Segurança: Modo Choque desativado imediatamente em caso de qualquer falha
-    if (modoChoqueAtivo) {
-        cancelarModoChoque();
+    if (modoLimpezaAtivo) {
+        cancelarLimpeza();
         Serial.println("[CHOQUE INTERTRAVAMENTO] Modo Choque cancelado por registro de falha.");
     }
 
@@ -1278,7 +1277,7 @@ void atualizarAgendaSemanal() {
 
     // Não interfere durante falha, espera térmica, choque ou boot autônomo
     if (estadoSistema == SystemState::FAULT || estadoSistema == SystemState::OVERTEMP_HOLD ||
-        estadoSistema == SystemState::BOOT_WAIT || modoChoqueAtivo) {
+        estadoSistema == SystemState::BOOT_WAIT || modoLimpezaAtivo) {
         return;
     }
     if (!horaValida()) return; // sem relógio confiável: não opera por horário
@@ -1397,8 +1396,7 @@ void setupServidorWeb() {
     static const char* hdrsCSRF[] = {"Origin"};
     server.collectHeaders(hdrsCSRF, 1);
 
-    // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):
-    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
+    // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
     //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
     server.on("/", HTTP_GET, []() {
         if (!autenticado()) return;
@@ -1440,9 +1438,9 @@ void setupServidorWeb() {
         }
 
         uint32_t restanteChoqueS = 0;
-        if (modoChoqueAtivo) {
-            unsigned long decorridoS = (millis() - msInicioChoque) / 1000UL;
-            unsigned long totalS = (unsigned long)duracaoChoqueHoras * 3600UL;
+        if (modoLimpezaAtivo) {
+            unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 3600UL;
             restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
@@ -1481,7 +1479,7 @@ void setupServidorWeb() {
             jaConectouRoteadorAlgumaVez ? "true" : "false",
             watchdogSuspensoPorTempo ? "true" : "false",
             falhasConsecutivasI2C,
-            modoChoqueAtivo ? "true" : "false",
+            modoLimpezaAtivo ? "true" : "false",
             restanteChoqueS,
             configPerifericos.bomba_aux_ativa ? "true" : "false",
             modoManualAtivo ? "true" : "false",
@@ -1568,20 +1566,20 @@ void setupServidorWeb() {
             ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
                                 ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
             if (ativar) {
-                iniciarModoChoque(durH, orig);
+                iniciarLimpeza(durH, orig);
             } else {
-                cancelarModoChoque();
+                cancelarLimpeza();
             }
         }
         uint32_t restanteS = 0;
-        if (modoChoqueAtivo) {
-            unsigned long decorridoS = (millis() - msInicioChoque) / 1000UL;
-            unsigned long totalS = (unsigned long)duracaoChoqueHoras * 3600UL;
+        if (modoLimpezaAtivo) {
+            unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 3600UL;
             restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"choque_ativo\":%s,\"duracao_h\":%d,\"tempo_restante_s\":%u}",
-            modoChoqueAtivo ? "true" : "false", duracaoChoqueHoras, restanteS);
+            modoLimpezaAtivo ? "true" : "false", limpezaDuracaoMin, restanteS);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1653,7 +1651,7 @@ void setupServidorWeb() {
             return;
         }
         // Modo Choque ativo: manual indisponível (modos mutuamente exclusivos)
-        if (modoChoqueAtivo) {
+        if (modoLimpezaAtivo) {
             server.send(409, "application/json",
                         "{\"status\":\"erro\",\"mensagem\":\"Modo Choque ativo: desligue-o para usar o manual\"}");
             return;
@@ -2097,8 +2095,7 @@ void setupServidorWeb() {
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
-            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u}",
-            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u}",            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
             (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
             (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs);
         server.send(200, "application/json", jsonBufferEstatico);
@@ -2634,7 +2631,7 @@ void loop() {
     verificarProtecoes();
 
     // 5. Atualização do Temporizador do Modo Choque
-    atualizarModoChoque();
+    atualizarLimpeza();
 
     // 6. Acúmulo do Horímetro de Operação Efetiva
     acumularHorimetro();
