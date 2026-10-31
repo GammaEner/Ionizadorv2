@@ -1297,10 +1297,18 @@ void setupServidorWeb() {
     static const char* hdrsCSRF[] = {"Origin"};
     server.collectHeaders(hdrsCSRF, 1);
 
-    // 1. Página Principal em PROGMEM
+    // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):
+    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
+    //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
     server.on("/", HTTP_GET, []() {
         if (!autenticado()) return;
-        server.send_P(200, "text/html", PAGE_INDEX);
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "text/html", "");
+        server.sendContent_P(PAGE_INDEX);
+#if FIRMWARE_ENGENHARIA
+        server.sendContent_P(PAGE_INDEX_ENG_LINK);
+#endif
+        server.sendContent_P(PAGE_INDEX_FIM);
     });
 
     // 2. Página de Teste Exclusiva em PROGMEM
