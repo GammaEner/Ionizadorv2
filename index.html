@@ -381,6 +381,24 @@
       </div>
     </div>
 
+    <!-- VOLUME DA PISCINA -->
+    <div class="section-box" style="border:1px solid #0e7490;">
+      <div class="section-title">💧 Volume da Piscina</div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
+        Informe o volume total da piscina em litros (usado na dosagem de cobre e no cálculo de horas).
+      </p>
+      <div class="row">
+        <span>Volume (litros):</span>
+        <div style="width:150px;">
+          <input type="text" id="inp-piscina-vol" inputmode="numeric" placeholder="Ex.: 40.000" oninput="formatarMilhar(this)" style="text-align:right;">
+        </div>
+      </div>
+      <button onclick="salvarVolumePiscina()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800; margin-top:8px;">
+        💾 Salvar Volume
+      </button>
+      <p id="vol-aviso" style="font-size:0.68rem; color:#fbbf24; margin-top:6px; display:none;">⚠️ Defina o volume da piscina para habilitar a dosagem.</p>
+    </div>
+
     <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
       <div class="section-title" style="color:#67e8f9;">
         <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
@@ -415,13 +433,6 @@
         </div>
       </div>
 
-      <div class="row" style="margin-bottom:10px;">
-        <span style="font-size:0.7rem; color:var(--muted);">Volume da Piscina (Litros):</span>
-        <div style="width:130px;">
-          <input type="number" id="inp-piscina-vol" value="40000" step="1000">
-        </div>
-      </div>
-
       <button class="btn-act btn-start" id="btn-calc-ppm" onclick="calcularDosagemPPM()" style="margin-bottom:10px; background:var(--cyan); color:#020617; font-weight:800;">
         📊 Calcular Dosagem &amp; Horas
       </button>
@@ -443,11 +454,8 @@
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-        <button onclick="salvarVolumePiscina()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; font-size:0.7rem; border-radius:8px;">
-          💾 Salvar Volume
-        </button>
-        <button onclick="aplicarTempoCalculado()" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; padding:8px; font-size:0.7rem; font-weight:800; border-radius:8px;">
+      <div style="margin-top:10px;">
+        <button onclick="aplicarTempoCalculado()" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; padding:8px; font-size:0.7rem; font-weight:800; border-radius:8px; width:100%;">
           ⚡ Usar no Choque
         </button>
       </div>
@@ -945,7 +953,7 @@
         }
       } catch (e) {
         console.warn("[PPM] Fallback local de cálculo:", e);
-        const vol = parseFloat(document.getElementById('inp-piscina-vol').value) || 40000;
+        const vol = lerMilhar('inp-piscina-vol');
         const delta = Math.max(0, alvo - medido);
         const massa = (delta * vol) / 1000.0;
         const horas = massa / 1.185; // Lei de Faraday a 1.0A
@@ -971,17 +979,33 @@
       exibirToast(`Tempo de ${horas}h configurado para o Modo Choque!`, "sucesso");
     }
 
+    // Formata o campo com separador de milhar (ex.: 40.000)
+    function formatarMilhar(el) {
+      const digitos = (el.value || '').replace(/\D/g, '');
+      el.value = digitos ? parseInt(digitos, 10).toLocaleString('pt-BR') : '';
+    }
+    function lerMilhar(id) {
+      const el = document.getElementById(id);
+      if (!el) return 0;
+      const digitos = (el.value || '').replace(/\D/g, '');
+      return digitos ? parseInt(digitos, 10) : 0;
+    }
     async function salvarVolumePiscina() {
-      const vol = parseInt(document.getElementById('inp-piscina-vol').value) || 40000;
+      const vol = lerMilhar('inp-piscina-vol');
+      if (!(vol >= 1000 && vol <= 1000000)) {
+        exibirToast('Informe um volume válido (1.000 a 1.000.000 litros).', 'aviso');
+        return;
+      }
       try {
-        await fetch('/api/volume', {
+        const res = await fetch('/api/volume', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({volume_litros: vol})
         });
-        exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo na NVS!`, "sucesso");
+        if (res.ok) exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo!`, 'sucesso');
+        else exibirToast('Falha ao salvar o volume.', 'erro');
       } catch (e) {
-        exibirToast("Volume salvo localmente", "info");
+        exibirToast('Falha ao salvar o volume.', 'erro');
       }
     }
 
@@ -1380,6 +1404,14 @@
         // Status da rede Wi-Fi (STA)
         const wst = document.getElementById('wifi-status');
         if (wst) wst.textContent = d.wifi_conectado ? ('Conectado: ' + (d.wifi_ssid || '') + ' (' + (d.wifi_ip || '') + ')') : 'Não conectado (AP ativo)';
+
+        // Volume da piscina: só mostra o valor percebido se já foi definido pelo usuário
+        const volEl = document.getElementById('inp-piscina-vol');
+        if (volEl && !volEl.matches(':focus') && d.volume_definido) {
+          volEl.value = Number(d.volume_litros || 0).toLocaleString('pt-BR');
+        }
+        const volAviso = document.getElementById('vol-aviso');
+        if (volAviso) volAviso.style.display = d.volume_definido ? 'none' : 'block';
 
         // Exclusão mútua Manual x Choque (estado vindo do ESP32)
         manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
