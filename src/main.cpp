@@ -2332,6 +2332,26 @@ void setup() {
     duracaoSondagemMs = constrain(duracaoSondagemMs, IonizadorConfig::SONDAGEM_MIN_MS, IonizadorConfig::SONDAGEM_MAX_MS);
     tempoEstabilizacaoMs = constrain(tempoEstabilizacaoMs, IonizadorConfig::ESTABILIZACAO_MIN_MS, IonizadorConfig::ESTABILIZACAO_MAX_MS);
     deadTimeInversaoMs = constrain(deadTimeInversaoMs, IonizadorConfig::DEAD_TIME_MIN_MS, IonizadorConfig::DEAD_TIME_MAX_MS);
+
+    // Parâmetros de rampa de bancada (NVS) — subida/descida separadas + passo
+    rampaIncSubidaPct = prefs.getUChar("r_up", IonizadorConfig::RAMP_INC_PERCENT);
+    rampaIncDescidaPct = prefs.getUChar("r_dn", IonizadorConfig::RAMP_INC_PERCENT);
+    rampaPassoMs = prefs.getUShort("r_ms", IonizadorConfig::RAMP_STEP_MS);
+    rampaIncSubidaPct = constrain(rampaIncSubidaPct, IonizadorConfig::RAMPA_INC_MIN_PCT, IonizadorConfig::RAMPA_INC_MAX_PCT);
+    rampaIncDescidaPct = constrain(rampaIncDescidaPct, IonizadorConfig::RAMPA_INC_MIN_PCT, IonizadorConfig::RAMPA_INC_MAX_PCT);
+    rampaPassoMs = constrain(rampaPassoMs, IonizadorConfig::RAMPA_PASSO_MIN_MS, IonizadorConfig::RAMPA_PASSO_MAX_MS);
+
+    // Controlador PID de corrente (malha fechada de bancada)
+    pidCorrenteAtivo = prefs.getBool("pid_on", false);
+    pidKp = prefs.getFloat("pid_kp", IonizadorConfig::PID_KP_PADRAO);
+    pidKi = prefs.getFloat("pid_ki", IonizadorConfig::PID_KI_PADRAO);
+    pidKd = prefs.getFloat("pid_kd", IonizadorConfig::PID_KD_PADRAO);
+    pidSetpointA = prefs.getFloat("pid_sp", IonizadorConfig::PID_SETPOINT_PADRAO_A);
+    pidKp = constrain(pidKp, 0.0f, IonizadorConfig::PID_KP_MAX);
+    pidKi = constrain(pidKi, 0.0f, IonizadorConfig::PID_KI_MAX);
+    pidKd = constrain(pidKd, 0.0f, IonizadorConfig::PID_KD_MAX);
+    pidSetpointA = constrain(pidSetpointA, 0.0f, IonizadorConfig::CORRENTE_MAX_A_PADRAO);
+    pidResetar();
 #endif
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
