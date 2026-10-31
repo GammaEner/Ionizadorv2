@@ -1882,7 +1882,7 @@ void setupServidorWeb() {
                          deadTimeInversaoMs != IonizadorConfig::DRV8871_DEAD_TIME_MS);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
-            "\"padrao_fabrica\":{%" "\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u},"
+            "\"padrao_fabrica\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u},"
             "\"alterado_do_padrao\":%s}",
             (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
             (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
