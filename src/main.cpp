@@ -103,7 +103,28 @@ uint32_t duracaoSondagemMs    = IonizadorConfig::PROBE_DURATION_MS;
 uint32_t tempoEstabilizacaoMs = IonizadorConfig::STABILIZATION_MS;
 uint32_t deadTimeInversaoMs   = IonizadorConfig::DRV8871_DEAD_TIME_MS;
 
+// Parâmetros de rampa ajustáveis na bancada (NVS no firmware de Engenharia;
+// no firmware de produção ficam nos padrões de fábrica de config.h)
+uint8_t  rampaIncSubidaPct  = IonizadorConfig::RAMP_INC_PERCENT;
+uint8_t  rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
+uint16_t rampaPassoMs       = IonizadorConfig::RAMP_STEP_MS;
+
+// Corrente estimada pelo modelo da célula (I = duty% × V/R) — card de Engenharia
+float correnteEstimadaA = 0.0f;
+
 #if FIRMWARE_ENGENHARIA
+// --- Controlador PID de corrente (malha fechada de bancada) ---
+// Assume o controle do duty quando habilitado e o sistema está em RUNNING/RAMP_UP.
+// As proteções de sobrecorrente/tensão/temperatura permanecem inalteradas.
+bool  pidCorrenteAtivo = false;
+float pidKp        = IonizadorConfig::PID_KP_PADRAO;
+float pidKi        = IonizadorConfig::PID_KI_PADRAO;
+float pidKd        = IonizadorConfig::PID_KD_PADRAO;
+float pidSetpointA = IonizadorConfig::PID_SETPOINT_PADRAO_A;
+float pidIntegral = 0.0f;
+float pidErroAnterior = 0.0f;
+unsigned long msUltimoPid = 0;
+
 // Strobe dos LEDs de status/falha (teste de saídas na bancada, não-bloqueante)
 bool engStrobeAtivo = false;
 bool engStrobeFase = false;
@@ -733,8 +754,52 @@ void atualizarTempoIonizacao() {
     }
 }
 
+// ============================================================================
+// PID DE CORRENTE (FIRMWARE DE ENGENHARIA) — malha fechada de bancada
+// Atua somente com potência liberada, leitura INA válida, alvo > 0, sem falha,
+// sem inversão pendente, com fluxo OK e fora do Modo Choque (que é 100% fixo).
+// ============================================================================
+#if FIRMWARE_ENGENHARIA
+static void pidResetar() {
+    pidIntegral = 0.0f;
+    pidErroAnterior = 0.0f;
+    msUltimoPid = 0;
+}
+
+// Um passo do PID (chamado a cada rampaPassoMs). Retorna o duty 0-100%.
+static uint8_t pidPasso() {
+    unsigned long agora = millis();
+    if (msUltimoPid == 0) msUltimoPid = agora;
+    float dt = (agora - msUltimoPid) / 1000.0f;
+    if (dt <= 0.0001f) dt = 0.05f;
+    msUltimoPid = agora;
+
+    float erro = pidSetpointA - sensorCorrenteA;
+    float dErro = (erro - pidErroAnterior) / dt;
+    pidErroAnterior = erro;
+
+    // Anti-windup: limita o termo integral ao que satura a saída sozinho
+    pidIntegral += erro * dt;
+    float limIntegral = (pidKi > 0.01f) ? (100.0f / pidKi) : 1000.0f;
+    if (pidIntegral > limIntegral) pidIntegral = limIntegral;
+    if (pidIntegral < -limIntegral) pidIntegral = -limIntegral;
+
+    float u = pidKp * erro + pidKi * pidIntegral + pidKd * dErro;
+    if (u < 0.0f) u = 0.0f;
+    if (u > 100.0f) u = 100.0f;
+    return (uint8_t)u;
+}
+
+static bool pidPodeAtuar() {
+    return pidCorrenteAtivo && saidaPotenciaHabilitada && leituraSensorValida &&
+           correnteTargetPct > 0 && !emDeadTimeInversao && !modoChoqueAtivo &&
+           !(fluxostatoHabilitado && !fluxoAguaDetectado) &&
+           (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP);
+}
+#endif
+
 void atualizarRampaCorrente() {
-    if (millis() - msUltimaRampa < IonizadorConfig::RAMP_STEP_MS) return;
+    if (millis() - msUltimaRampa < rampaPassoMs) return;
     msUltimaRampa = millis();
 
     // --- Fases de sequenciamento da bomba (ionização sempre em zero) ---
@@ -828,13 +893,14 @@ void atualizarRampaCorrente() {
         return;
     }
 
-    // Rampa suave de ajuste da corrente contínua (1% a cada 50ms = ~8s full scale)
+    // Rampa suave de ajuste da corrente contínua (subida/descida e passo
+    // ajustáveis na bancada; padrão de fábrica: 1% a cada 50ms = ~5s full scale)
     if (correnteAtualPct < alvoReal) {
-        correnteAtualPct = (correnteAtualPct + IonizadorConfig::RAMP_INC_PERCENT > alvoReal) 
-                           ? alvoReal : (correnteAtualPct + IonizadorConfig::RAMP_INC_PERCENT);
+        correnteAtualPct = (correnteAtualPct + rampaIncSubidaPct > alvoReal)
+                           ? alvoReal : (correnteAtualPct + rampaIncSubidaPct);
     } else if (correnteAtualPct > alvoReal) {
-        correnteAtualPct = (correnteAtualPct < IonizadorConfig::RAMP_INC_PERCENT) 
-                           ? 0 : (correnteAtualPct - IonizadorConfig::RAMP_INC_PERCENT);
+        correnteAtualPct = (correnteAtualPct < rampaIncDescidaPct)
+                           ? 0 : (correnteAtualPct - rampaIncDescidaPct);
     }
 
     // Transições de estado avaliadas APÓS a rampa, tanto na subida quanto na descida.
@@ -852,10 +918,34 @@ void atualizarRampaCorrente() {
         }
     }
 
+#if FIRMWARE_ENGENHARIA
+    // Malha fechada (PID) de bancada: sobrepõe o duty da rampa em malha aberta.
+    // Ao engatar durante a subida, considera a partida concluída (RUNNING).
+    if (pidPodeAtuar()) {
+        if (estadoSistema == SystemState::RAMP_UP) estadoSistema = SystemState::RUNNING;
+        correnteAtualPct = pidPasso();
+    } else {
+        pidResetar();
+    }
+#endif
+
     aplicarSaidaPotencia(correnteAtualPct);
 }
 
 void aplicarSaidaPotencia(uint8_t nivelPct) {
+#if FIRMWARE_ENGENHARIA
+    // Corrente estimada pelo modelo da célula (I = duty% × V/R_media) para o
+    // card de Engenharia. Zero sempre que a saída estiver fisicamente bloqueada.
+    if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
+        estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida || emDeadTimeInversao) {
+        correnteEstimadaA = 0.0f;
+    } else if (resistividadeMediaOhm > 0.5f && sensorTensaoV > 1.0f) {
+        correnteEstimadaA = ((float)nivelPct / 100.0f) * (sensorTensaoV / resistividadeMediaOhm);
+    } else {
+        correnteEstimadaA = 0.0f;
+    }
+#endif
+
     // Bloqueio se: potência desabilitada, nível zero, FAULT, leitura de sensor
     // inválida/obsoleta, ou inversão de polaridade pendente (dead-time).
     if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
