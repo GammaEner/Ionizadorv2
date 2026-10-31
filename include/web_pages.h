@@ -1757,26 +1757,54 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       lerEstado();
     }
 
-    async function alternarPid(){
+    async function alternarMalha(){
       try {
         const p = await jget('/api/eng/pid');
-        await jpost('/api/eng/pid', {ativo: !p.ativo});
+        await jpost('/api/eng/pid', {malha_aberta_teste: !p.malha_aberta_teste});
       } catch(e){}
       lerEstado();
     }
     async function salvarPid(padrao){
       let corpo;
-      if (padrao) corpo = {padrao_fabrica: true, ativo: false};
+      if (padrao) corpo = {padrao_fabrica: true};
       else corpo = {
         kp: parseFloat($('pid-kp').value)||0,
         ki: parseFloat($('pid-ki').value)||0,
         kd: parseFloat($('pid-kd').value)||0,
-        setpoint_a: parseFloat($('pid-sp').value)||0
+        inom_a: parseFloat($('pid-inom').value)||0
       };
       await jpost('/api/eng/pid', corpo);
-      alert(padrao ? 'Padrões do PID restaurados (malha desativada).' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
+      alert(padrao ? 'Padrões do PID restaurados.' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
       lerEstado();
     }
+
+    // ---- Controle manual de PWM (MESMA rota da aba Manual: /api/manual/pwm) ----
+    let pwmArrastando = false;
+    function atualizarSliderPWM(v){
+      $('pwm-val').textContent = v + '%';
+    }
+    async function enviarPWM(v){
+      try { await jpost('/api/manual/pwm', {pwm: parseInt(v)||0}); } catch(e){}
+      lerEstado();
+    }
+    async function iniciarManual(){
+      const v = parseInt($('pwm-slider').value)||0;
+      if (v === 0) { alert('Ajuste o slider de PWM antes de iniciar (0% = parado).'); return; }
+      await enviarPWM(v);
+    }
+    async function pararManual(){
+      $('pwm-slider').value = 0;
+      atualizarSliderPWM(0);
+      await enviarPWM(0);
+    }
+    (function(){
+      const sl = $('pwm-slider');
+      if (!sl) return;
+      sl.addEventListener('touchstart', function(){ pwmArrastando = true; });
+      sl.addEventListener('mousedown', function(){ pwmArrastando = true; });
+      sl.addEventListener('change', function(){ pwmArrastando = false; });
+      sl.addEventListener('touchend', function(){ pwmArrastando = false; });
+    })();
 
     // ============ CHECKLIST GUIADO DE COMISSIONAMENTO ============
     const passos = [
@@ -1978,10 +2006,19 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         $('p-atual').textContent = (p.pwm_atual_pct != null) ? p.pwm_atual_pct : '—';
         $('p-iest').textContent = (p.corrente_estimada_a != null) ? p.corrente_estimada_a.toFixed(3) : '—';
         $('p-ireal').textContent = (p.corrente_real_a != null) ? p.corrente_real_a.toFixed(3) : '—';
-        const bp = $('btn-pid');
-        if (p.ativo) { bp.textContent = '⏸ MALHA FECHADA ATIVA — clique p/ desativar'; bp.style.color = '#fca5a5'; }
-        else { bp.textContent = '▶ ATIVAR MALHA FECHADA (PID)'; bp.style.color = '#a855f7'; }
-        [['pid-sp','setpoint_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
+        $('p-sp').textContent = (p.setpoint_a != null) ? p.setpoint_a.toFixed(2) : '—';
+        const pm = $('p-malha');
+        if (p.malha_aberta_teste) { pm.textContent = 'MALHA ABERTA (TESTE A/B)'; pm.style.color = '#f59e0b'; }
+        else { pm.textContent = 'ATIVA (produção)'; pm.style.color = '#6ee7b7'; }
+        const bm = $('btn-malha');
+        if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
+        else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = '#94a3b8'; }
+        const sl = $('pwm-slider');
+        if (sl && !pwmArrastando && p.pwm_alvo_pct != null) {
+          sl.value = p.pwm_alvo_pct;
+          $('pwm-val').textContent = p.pwm_alvo_pct + '%';
+        }
+        [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}
       try {
