@@ -1273,6 +1273,22 @@ bool parsearAgendaJSON(const char* corpo) {
 }
 
 // ============================================================================
+// STROBE DE LEDs (FIRMWARE DE ENGENHARIA) — teste visual das saídas GPIO 23/4.
+// Roda no fim do loop(): sobrepõe visualmente os LED por 250ms em cada fase;
+// ao desativar, os gerenciadores normais restauram o estado correto sozinhos.
+// ============================================================================
+#if FIRMWARE_ENGENHARIA
+void atualizarStrobeLeds() {
+    if (!engStrobeAtivo) return;
+    if (millis() - msUltimoStrobe < 250) return; // 4 Hz alternado
+    msUltimoStrobe = millis();
+    engStrobeFase = !engStrobeFase;
+    digitalWrite(IonizadorConfig::PIN_LED_STATUS, engStrobeFase ? HIGH : LOW);
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, engStrobeFase ? LOW : HIGH); // alternados
+}
+#endif
+
+// ============================================================================
 // ENDPOINTS REST DA API (BUFFERS ESTÁTICOS / ZERO FRAGMENTAÇÃO)
 // ============================================================================
 
@@ -1946,6 +1962,21 @@ void setup() {
     if (alvoCargaAh < 0.01f) alvoCargaAh = 0.01f;   // mínimo 10 mAh
     if (alvoCargaAh > 100.0f) alvoCargaAh = 100.0f; // máximo 100 Ah
 
+#if FIRMWARE_ENGENHARIA
+    // Parâmetros de tempo de bancada (NVS) — restam nos padrões de fábrica se ausentes
+    tempoPreFluxoS = prefs.getUInt("t_pre_s", IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S);
+    tempoPospurgaS = prefs.getUInt("t_pos_s", IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S);
+    duracaoSondagemMs = prefs.getUInt("t_probe_ms", IonizadorConfig::PROBE_DURATION_MS);
+    tempoEstabilizacaoMs = prefs.getUInt("t_estab_ms", IonizadorConfig::STABILIZATION_MS);
+    deadTimeInversaoMs = prefs.getUInt("t_dead_ms", IonizadorConfig::DRV8871_DEAD_TIME_MS);
+    // Clamp de segurança (mesmos limites da rota /api/eng/tempos)
+    tempoPreFluxoS = constrain(tempoPreFluxoS, IonizadorConfig::TEMPO_PRE_FLUXO_MIN_S, IonizadorConfig::TEMPO_PRE_FLUXO_MAX_S);
+    tempoPospurgaS = constrain(tempoPospurgaS, IonizadorConfig::TEMPO_POS_PURGA_MIN_S, IonizadorConfig::TEMPO_POS_PURGA_MAX_S);
+    duracaoSondagemMs = constrain(duracaoSondagemMs, IonizadorConfig::SONDAGEM_MIN_MS, IonizadorConfig::SONDAGEM_MAX_MS);
+    tempoEstabilizacaoMs = constrain(tempoEstabilizacaoMs, IonizadorConfig::ESTABILIZACAO_MIN_MS, IonizadorConfig::ESTABILIZACAO_MAX_MS);
+    deadTimeInversaoMs = constrain(deadTimeInversaoMs, IonizadorConfig::DEAD_TIME_MIN_MS, IonizadorConfig::DEAD_TIME_MAX_MS);
+#endif
+
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
     tzset();
@@ -2060,6 +2091,11 @@ void loop() {
     // 8. Horário (NTP + relógio interno) e Agenda Semanal
     gerenciarHorario();
     atualizarAgendaSemanal();
+
+#if FIRMWARE_ENGENHARIA
+    // 9. Strobe de LEDs de bancada (por último: sobrepõe visualmente os gerenciadores)
+    atualizarStrobeLeds();
+#endif
 
     // Finalização da janela inicial de boot autônomo (5 minutos)
     if (estadoSistema == SystemState::BOOT_WAIT) {
