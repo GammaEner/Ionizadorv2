@@ -1602,7 +1602,7 @@ void setupServidorWeb() {
         uint32_t restanteChoqueS = 0;
         if (modoLimpezaAtivo) {
             unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
-            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 3600UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 60UL; // duração em MINUTOS
             restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
@@ -1714,7 +1714,10 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 6. Controle do Modo Choque (Super-Ionização a 100% PWM)
+    // 6. Controle da LIMPEZA DE ELETRODOS (substitui o antigo Modo Choque):
+    //    corrente regulada pelo PID em LIMPEZA_INOM_A, polaridade 1:2:1.
+    //    Compatibilidade: "duracao_horas"/"duracao_h" legados são tratados como
+    //    MINUTOS (1-30) — clientes antigos continuam funcionando.
     server.on("/api/choque", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
@@ -1722,26 +1725,35 @@ void setupServidorWeb() {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
             bool ativar = (jsonBooleano(corpo, "ativo") == 1);
-            long dh = jsonInteiro(corpo, "duracao_horas", jsonInteiro(corpo, "duracao_h", IonizadorConfig::CHOQUE_DURACAO_PADRAO_H));
-            uint8_t durH = (uint8_t)constrain(dh, 0, 255);
-            char origemStr[16];
-            ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
-                                ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
             if (ativar) {
-                iniciarLimpeza(durH, orig);
+                long durMin = jsonInteiro(corpo, "duracao_min", -1);
+                if (durMin < 0) {
+                    durMin = jsonInteiro(corpo, "duracao_horas",
+                           jsonInteiro(corpo, "duracao_h", IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN));
+                }
+                durMin = constrain(durMin, (long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
+                                   (long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+                limpezaDuracaoMin = (uint8_t)durMin;
+                prefs.putUChar("lim_min", limpezaDuracaoMin);
+                char origemStr[16];
+                ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
+                                    ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
+                iniciarLimpeza(orig);
             } else {
-                cancelarLimpeza();
+                cancelarLimpeza(true);
             }
         }
+        bool limpezaEmCurso = (modoLimpezaAtivo || limpezaSessaoAtiva);
         uint32_t restanteS = 0;
         if (modoLimpezaAtivo) {
             unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
-            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 3600UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 60UL;
             restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"choque_ativo\":%s,\"duracao_h\":%d,\"tempo_restante_s\":%u}",
-            modoLimpezaAtivo ? "true" : "false", limpezaDuracaoMin, restanteS);
+            "{\"status\":\"ok\",\"choque_ativo\":%s,\"limpeza_ativa\":%s,\"duracao_min\":%u,\"tempo_restante_s\":%u}",
+            limpezaEmCurso ? "true" : "false", limpezaEmCurso ? "true" : "false",
+            (unsigned)limpezaDuracaoMin, (unsigned)restanteS);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1917,7 +1929,7 @@ void setupServidorWeb() {
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Limpeza");
             snprintf(bufReg, sizeof(bufReg),
                 "%s{\"id\":%d,\"data\":\"+%us\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
                 (i > 0) ? "," : "", i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
@@ -1942,7 +1954,7 @@ void setupServidorWeb() {
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Choque");
+            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Limpeza");
             
             snprintf(linhaCsv, sizeof(linhaCsv),
                 "%d;+%ds;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\r\n",
@@ -2379,6 +2391,15 @@ void setupServidorWeb() {
         }
         server.sendContent(bufRel);
 
+        // Limpeza de Eletrodos (parâmetros no instante do relatório)
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"limpeza\":{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u},",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho limpeza (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
         // Histórico circular de falhas (mesmo padrão da rota 14)
         server.sendContent("\"historico_falhas\":[");
         char bufReg[288];
@@ -2514,6 +2535,88 @@ void setupServidorWeb() {
             "{\"status\":\"ok\",\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f}",
             (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
             pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 27. Limpeza de Eletrodos (bancada): parâmetros NVS + status da sessão 1:2:1
+    server.on("/api/eng/limpeza", HTTP_GET, []() {
+        if (!autenticado()) return;
+        uint32_t restanteS = 0;
+        if (limpezaSessaoAtiva && limpezaSessaoTotalMs > 0) {
+            unsigned long decorridoTotal = (limpezaFase >= 2 ? (unsigned long)limpezaFase1Ms : 0) +
+                                           (limpezaFase >= 3 ? (unsigned long)limpezaFase2Ms : 0) +
+                                           (millis() - msInicioFaseLimpeza);
+            restanteS = (limpezaSessaoTotalMs > decorridoTotal)
+                        ? (uint32_t)((limpezaSessaoTotalMs - decorridoTotal) / 1000UL) : 0;
+        }
+        bool polaridadeOk = (!limpezaSessaoAtiva) || (polaridadeDireta == limpezaPolaridadeInicial);
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,"
+            "\"sessao_ativa\":%s,\"fase\":%u,\"polaridade_ok\":%s,\"restante_s\":%u,"
+            "\"modo_unico\":%s,\"purg_pendente\":%s}",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
+            limpezaSessaoAtiva ? "true" : "false", (unsigned)limpezaFase,
+            polaridadeOk ? "true" : "false", (unsigned)restanteS,
+            modoLimpezaAtivo ? "true" : "false",
+            (limpezaPendAgenda || limpezaPendManual) ? "true" : "false");
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/limpeza TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/limpeza", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                limpezaInomA = IonizadorConfig::LIMPEZA_INOM_PADRAO_A;
+                limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
+                purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
+                purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
+                prefs.remove("lim_inom"); prefs.remove("lim_min");
+                prefs.remove("purg_min"); prefs.remove("purg_modo");
+                Serial.println("[ENG] Parâmetros de limpeza restaurados para os padrões de fábrica.");
+            } else {
+                float f = jsonDecimal(corpo, "inom_a", -1.0f);
+                if (f >= 0.0f) {
+                    limpezaInomA = constrain(f, IonizadorConfig::LIMPEZA_INOM_MIN_A, IonizadorConfig::LIMPEZA_INOM_MAX_A);
+                    prefs.putFloat("lim_inom", limpezaInomA);
+                }
+                long v = jsonInteiro(corpo, "duracao_min", -1);
+                if (v >= 0) {
+                    limpezaDuracaoMin = (uint8_t)constrain((unsigned long)v,
+                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
+                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+                    prefs.putUChar("lim_min", limpezaDuracaoMin);
+                }
+                v = jsonInteiro(corpo, "purga_janela_min", -1);
+                if (v >= 0) {
+                    purgaJanelaMin = (uint8_t)constrain((unsigned long)v,
+                        (unsigned long)IonizadorConfig::PURGA_JANELA_MIN_MIN,
+                        (unsigned long)IonizadorConfig::PURGA_JANELA_MAX_MIN);
+                    prefs.putUChar("purg_min", purgaJanelaMin);
+                }
+                v = jsonInteiro(corpo, "purga_modo", -1);
+                if (v >= 0) {
+                    purgaModo = (uint8_t)constrain((unsigned long)v, 0, IonizadorConfig::PURGA_MODO_MAX);
+                    prefs.putUChar("purg_modo", purgaModo);
+                }
+            }
+            if (jsonBooleano(corpo, "iniciar") == 1) {
+                iniciarLimpeza(ModoOperacao::MANUAL); // recusa internamente se já em andamento
+            }
+            if (jsonBooleano(corpo, "cancelar") == 1) {
+                cancelarLimpeza(true);
+            }
+            Serial.printf("[ENG] Limpeza: inom=%.2fA dur=%umin purga=%umin modo=%u\n",
+                          limpezaInomA, (unsigned)limpezaDuracaoMin,
+                          (unsigned)purgaJanelaMin, (unsigned)purgaModo);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u}",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 #endif
@@ -2802,7 +2905,7 @@ void loop() {
     // 4. Verificação Não-Bloqueante de Proteções Elétricas e Térmicas
     verificarProtecoes();
 
-    // 5. Atualização do Temporizador do Modo Choque
+    // 5. Gerencia a sessão de Limpeza de Eletrodos (1:2:1) e disparos pendentes
     atualizarLimpeza();
 
     // 6. Acúmulo do Horímetro de Operação Efetiva
