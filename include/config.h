@@ -32,6 +32,29 @@ namespace IonizadorConfig {
     constexpr unsigned long SERIAL_BAUD = 115200;
 
     // ========================================================================
+    // VERSÃO DO FIRMWARE (exibida na página de Engenharia e no relatório
+    // de comissionamento; incremente a cada build liberada)
+    // ========================================================================
+    constexpr const char* FIRMWARE_VERSION = "1.1.0";
+
+    // ========================================================================
+    // LIMITES DE AJUSTE EM BANCADA DOS PARÂMETROS DE TEMPO (NVS)
+    // No firmware de Engenharia (FIRMWARE_ENGENHARIA=1) estes valores são
+    // variáveis ajustáveis via web/NVS; os constexpr *_PADRAO abaixo continuam
+    // sendo os PADRÕES DE FÁBRICA usados no firmware de produção.
+    // ========================================================================
+    constexpr uint32_t TEMPO_PRE_FLUXO_MIN_S   = 0;      // pré-fluxo pode ser 0 (bancada)
+    constexpr uint32_t TEMPO_PRE_FLUXO_MAX_S   = 600;    // 10 minutos
+    constexpr uint32_t TEMPO_POS_PURGA_MIN_S   = 0;      // purga pode ser 0 (bancada)
+    constexpr uint32_t TEMPO_POS_PURGA_MAX_S   = 600;    // 10 minutos
+    constexpr uint32_t SONDAGEM_MIN_MS         = 200;    // sondagem mínima p/ detectar curto
+    constexpr uint32_t SONDAGEM_MAX_MS         = 30000;
+    constexpr uint32_t ESTABILIZACAO_MIN_MS    = 200;
+    constexpr uint32_t ESTABILIZACAO_MAX_MS    = 30000;
+    constexpr uint32_t DEAD_TIME_MIN_MS        = 50;     // mínimo seguro p/ DRV8871
+    constexpr uint32_t DEAD_TIME_MAX_MS        = 5000;
+
+    // ========================================================================
     // 1. PINAGEM DE POTÊNCIA E INVERSOR DE ESTADO SÓLIDO (DRV8871)
     // Proteção de Hardware Obrigatória: Pull-down externo de 10kΩ ao GND
     // Garante que a ponte H permaneça em alta impedância (desligada) durante o boot/reset
@@ -117,6 +140,7 @@ namespace IonizadorConfig {
     constexpr uint16_t RAMP_STEPS_TOTAL        = 160;
 
     // Dead-Time Seguro para Inversão da Ponte H DRV8871 (Sem Centelhamento)
+    // (valor de FÁBRICA; em firmware de Engenharia é ajustável via NVS)
     constexpr uint32_t DRV8871_DEAD_TIME_MS    = 500; // 500ms com LD24AJTA em zero antes de inverter
 
     // Monitoramento Dinâmico de Resistividade da Água / Célula (R = V / I)
@@ -138,12 +162,14 @@ namespace IonizadorConfig {
     constexpr float TEMP_AUTO_RESET_C_PADRAO   = 50.0f; // Histerese para rearme térmico automático
 
     // Intertravamento Hidráulico da Bomba Auxiliar (GPIO 26)
+    // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS)
     constexpr uint32_t BOMBA_ATRASO_PRE_FLUXO_PADRAO_S = 30; // Aguarda água fluir antes da ionização
     constexpr uint32_t BOMBA_ATRASO_POS_PURGA_PADRAO_S = 30; // Mantém bomba ligada para purga de gases
 
     // Sondagem de sobrecorrente e estabilização da tensão na partida
     // Aplica uma corrente baixa antes de rampar, detectando curto-circuito na célula,
     // e aguarda a estabilização do barramento antes da rampa completa.
+    // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS)
     constexpr uint8_t  PROBE_PWM_PERCENT   = 5;    // nível baixo de sondagem (0-100%)
     constexpr uint32_t PROBE_DURATION_MS   = 3000; // 3s monitorando sobrecorrente/curto
     constexpr uint32_t STABILIZATION_MS    = 2000; // 2s de estabilização antes da rampa
