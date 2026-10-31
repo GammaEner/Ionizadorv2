@@ -2139,22 +2139,30 @@ void setupServidorWeb() {
         server.sendHeader("Content-Disposition", "attachment; filename=\"relatorio_comissionamento.json\"");
         server.send(200, "application/json", "");
 
-        char bufRel[512]; // pior caso medido do trecho tempos_bancada+pid: 463 chars
+        // Buffer LOCAL de STACK (sem fragmentação de heap). Pior caso calculado
+        // por chunk: cabecalho ~147B, sensores ~294B, i2c+tempos ~262B, pid ~92B.
+        // Antes: bufRel[512] com os trechos i2c+tempos+pid unificados (~463B) —
+        // margem de apenas ~49B: qualquer campo novo truncaria o JSON
+        // SILENCIOSAMENTE no meio do stream, corrompendo o relatório baixado.
+        char bufRel[640];
         uint32_t taxaFalhaPct = (amostrasJanelaI2C > 0)
                                 ? (uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C : 0;
 
         // Cabeçalho + identificação do equipamento
-        snprintf(bufRel, sizeof(bufRel),
+        int nRel = snprintf(bufRel, sizeof(bufRel),
             "{\"tipo\":\"relatorio_comissionamento\",\"versao_firmware\":\"%s\","
             "\"uptime_s\":%lu,\"heap_livre\":%u,\"rssi_dbm\":%d,\"ip\":\"%s\",",
             IonizadorConfig::FIRMWARE_VERSION, (unsigned long)(millis() / 1000UL),
             (unsigned)ESP.getFreeHeap(),
             (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0,
             WiFi.localIP().toString().c_str());
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no cabecalho (buffer insuficiente).");
+        }
         server.sendContent(bufRel);
 
         // Snapshot dos sensores no instante do relatório
-        snprintf(bufRel, sizeof(bufRel),
+        nRel = snprintf(bufRel, sizeof(bufRel),
             "\"sensores\":{\"tensao_v\":%.3f,\"corrente_a\":%.4f,\"temperatura_c\":%.1f,"
             "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"leitura_valida\":%s,"
             "\"fluxo_detectado\":%s,\"bomba_ligada\":%s,\"polaridade_direta\":%s,"
@@ -2167,27 +2175,40 @@ void setupServidorWeb() {
             polaridadeDireta ? "true" : "false",
             saidaPotenciaHabilitada ? "true" : "false",
             (unsigned)correnteAtualPct);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho sensores (buffer insuficiente).");
+        }
         server.sendContent(bufRel);
 
-        // Diagnóstico I2C e parâmetros de tempo de bancada
-        snprintf(bufRel, sizeof(bufRel),
+        // Diagnóstico I2C e parâmetros de tempo de bancada (trecho dividido em 2:
+        // antes i2c+tempos+pid saíam numa única snprintf de ~463B — agora cada
+        // parte tem folga >300B e o PID fica em um chunk próprio, facilmente auditável)
+        nRel = snprintf(bufRel, sizeof(bufRel),
             "\"i2c\":{\"mfg_id\":\"0x%04X\",\"mfg_ok\":%s,\"amostras_janela\":%u,\"falhas_janela\":%u,"
             "\"taxa_falha_pct\":%u,\"falhas_consecutivas\":%u},"
             "\"tempos_bancada\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,"
             "\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,"
-            "\"rampa_passo_ms\":%u,\"inversao_intervalo_s\":%u,\"carga_alvo_mah\":%.0f},"
-            "\"pid\":{\"ativo\":%s,\"setpoint_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f},",
+            "\"rampa_passo_ms\":%u,\"inversao_intervalo_s\":%u,\"carga_alvo_mah\":%.0f},",
             inaManufacturerId, inaIdentificadoNoBoot ? "true" : "false",
             (unsigned)amostrasJanelaI2C, (unsigned)falhasJanelaI2C, (unsigned)taxaFalhaPct,
             (unsigned)falhasConsecutivasI2C,
             (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
             (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
             (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs,
-            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f,
-            pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd);
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho i2c/tempos (buffer insuficiente).");
+        }
         server.sendContent(bufRel);
 
         // Controlador PID de corrente (estado no instante do relatório)
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"pid\":{\"ativo\":%s,\"setpoint_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f},",
+            pidCorrenteAtivo ? "true" : "false", pidSetpointA, pidKp, pidKi, pidKd);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho pid (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
 
         // Histórico circular de falhas (mesmo padrão da rota 14)
         server.sendContent("\"historico_falhas\":[");
@@ -2195,10 +2216,13 @@ void setupServidorWeb() {
         for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
             uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
             RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            snprintf(bufReg, sizeof(bufReg),
+            int nReg = snprintf(bufReg, sizeof(bufReg),
                 "%s{\"id\":%d,\"data\":\"+%us\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f}\n",
                 (i > 0) ? "," : "", i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
                 f.tensao_v, f.corrente_a, f.temperatura_c);
+            if (nReg < 0 || (size_t)nReg >= sizeof(bufReg)) {
+                Serial.println("[HTTP] AVISO: relatorio TRUNCADO em historico_falhas (buffer insuficiente).");
+            }
             server.sendContent(bufReg);
         }
         server.sendContent("]");
