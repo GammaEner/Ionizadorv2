@@ -1970,25 +1970,34 @@ void setupServidorWeb() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 22. Parâmetros de tempo de bancada: leitura (GET) e gravação NVS (POST)
+    // 22. Parâmetros de bancada: tempos e rampa — leitura (GET) e gravação NVS (POST)
     server.on("/api/eng/tempos", HTTP_GET, []() {
         if (!autenticado()) return;
         bool alterado = (tempoPreFluxoS != IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S ||
                          tempoPospurgaS != IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S ||
                          duracaoSondagemMs != IonizadorConfig::PROBE_DURATION_MS ||
                          tempoEstabilizacaoMs != IonizadorConfig::STABILIZATION_MS ||
-                         deadTimeInversaoMs != IonizadorConfig::DRV8871_DEAD_TIME_MS);
+                         deadTimeInversaoMs != IonizadorConfig::DRV8871_DEAD_TIME_MS ||
+                         rampaIncSubidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
+                         rampaIncDescidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
+                         rampaPassoMs != IonizadorConfig::RAMP_STEP_MS);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
-            "\"padrao_fabrica\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u},"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u,"
+            "\"padrao_fabrica\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u},"
             "\"alterado_do_padrao\":%s}",
             (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
             (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs,
             (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S,
             (unsigned)IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S,
             (unsigned)IonizadorConfig::PROBE_DURATION_MS,
             (unsigned)IonizadorConfig::STABILIZATION_MS,
             (unsigned)IonizadorConfig::DRV8871_DEAD_TIME_MS,
+            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
+            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
+            (unsigned)IonizadorConfig::RAMP_STEP_MS,
             alterado ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
@@ -2005,9 +2014,13 @@ void setupServidorWeb() {
                 duracaoSondagemMs = IonizadorConfig::PROBE_DURATION_MS;
                 tempoEstabilizacaoMs = IonizadorConfig::STABILIZATION_MS;
                 deadTimeInversaoMs = IonizadorConfig::DRV8871_DEAD_TIME_MS;
+                rampaIncSubidaPct = IonizadorConfig::RAMP_INC_PERCENT;
+                rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
+                rampaPassoMs = IonizadorConfig::RAMP_STEP_MS;
                 prefs.remove("t_pre_s"); prefs.remove("t_pos_s"); prefs.remove("t_probe_ms");
                 prefs.remove("t_estab_ms"); prefs.remove("t_dead_ms");
-                Serial.println("[ENG] Parametros de tempo restaurados para os padroes de fabrica.");
+                prefs.remove("r_up"); prefs.remove("r_dn"); prefs.remove("r_ms");
+                Serial.println("[ENG] Parametros de tempo/rampa restaurados para os padroes de fabrica.");
             } else {
                 long v;
                 v = jsonInteiro(corpo, "pre_fluxo_s", -1);
@@ -2045,15 +2058,39 @@ void setupServidorWeb() {
                                            (unsigned long)IonizadorConfig::DEAD_TIME_MAX_MS);
                     prefs.putUInt("t_dead_ms", deadTimeInversaoMs);
                 }
-                Serial.printf("[ENG] Tempos de bancada: pre=%us pos=%us probe=%ums estab=%ums dead=%ums\n",
+                v = jsonInteiro(corpo, "rampa_subida_pct", -1);
+                if (v >= 0) {
+                    rampaIncSubidaPct = (uint8_t)constrain((unsigned long)v,
+                                          (unsigned long)IonizadorConfig::RAMPA_INC_MIN_PCT,
+                                          (unsigned long)IonizadorConfig::RAMPA_INC_MAX_PCT);
+                    prefs.putUChar("r_up", rampaIncSubidaPct);
+                }
+                v = jsonInteiro(corpo, "rampa_descida_pct", -1);
+                if (v >= 0) {
+                    rampaIncDescidaPct = (uint8_t)constrain((unsigned long)v,
+                                           (unsigned long)IonizadorConfig::RAMPA_INC_MIN_PCT,
+                                           (unsigned long)IonizadorConfig::RAMPA_INC_MAX_PCT);
+                    prefs.putUChar("r_dn", rampaIncDescidaPct);
+                }
+                v = jsonInteiro(corpo, "rampa_passo_ms", -1);
+                if (v >= 0) {
+                    rampaPassoMs = (uint16_t)constrain((unsigned long)v,
+                                     (unsigned long)IonizadorConfig::RAMPA_PASSO_MIN_MS,
+                                     (unsigned long)IonizadorConfig::RAMPA_PASSO_MAX_MS);
+                    prefs.putUShort("r_ms", rampaPassoMs);
+                }
+                Serial.printf("[ENG] Bancada: pre=%us pos=%us probe=%ums estab=%ums dead=%ums | rampa: +%u%%/-%u%% a cada %ums\n",
                               (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
-                              (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs);
+                              (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+                              (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs);
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u}",
+            "{\"status\":\"ok\",\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u}",
             (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
-            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs);
+            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
