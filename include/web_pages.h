@@ -525,12 +525,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
           Clique em "Calcular Dosagem" para consultar o algoritmo do ESP32.
         </div>
       </div>
-
-      <div style="margin-top:10px;">
-        <button onclick="aplicarTempoCalculado()" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; padding:8px; font-size:0.7rem; font-weight:800; border-radius:8px; width:100%;">
-          ⚡ Usar no Choque
-        </button>
-      </div>
     </div>
 
     <!-- RESISTIVIDADE DA CÉLULA -->
