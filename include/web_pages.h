@@ -1597,7 +1597,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     </div>
     <input type="range" id="pwm-slider" min="0" max="100" value="0"
       oninput="atualizarSliderPWM(this.value)"
-      onchange="enviarPWM(this.value)">
+      onchange="mudarSliderPWM(this.value)">
     <div class="grid2" style="margin-top:8px;">
       <button class="act" id="btn-iniciar" onclick="iniciarManual()" style="color:#10b981;">▶ Iniciar</button>
       <button class="act" id="btn-parar" onclick="pararManual()" style="color:#ef4444;">⏹ Parar</button>
@@ -1846,6 +1846,13 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     async function enviarPWM(v){
       try { await jpost('/api/manual/pwm', {pwm: parseInt(v)||0}); } catch(e){}
       lerEstado();
+    }
+
+    // Igual à aba Manual: o slider só envia ao servidor quando o manual JÁ está
+    // em operação; parado, o valor fica apenas "armado" — liga pelo botão ▶ Iniciar
+    function mudarSliderPWM(v){
+      atualizarSliderPWM(v);
+      if (est && est.manual_ativo) enviarPWM(v);
     }
     async function iniciarManual(){
       const v = parseInt($('pwm-slider').value)||0;
