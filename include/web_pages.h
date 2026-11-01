@@ -241,7 +241,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         </div>
         <input type="range" id="pwm-slider" min="0" max="100" value="100" 
           oninput="atualizarSliderPWM(this.value)" 
-          onchange="enviarPWM(this.value)">
+          onchange="mudarSliderPWM(this.value)">
       </div>
 
       <div class="ramp-bar-box">
@@ -310,7 +310,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <div class="section-box">
       <div class="section-title">
         <span>Janelas Diárias de Programação (NTP)</span>
-        <button onclick="copiarDiaTodaSemana()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:4px 8px; font-size:0.65rem; border-radius:6px;">Copiar para toda semana</button>
+        <button onclick="copiarDiaTodaSemana(this)" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:4px 8px; font-size:0.65rem; border-radius:6px;">Copiar para toda semana</button>
       </div>
       
       <div class="day-tabs">
@@ -565,14 +565,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // Flag de controle de alterações pendentes na programação semanal
     let agendaModificada = false;
 
-    // 6 Janelas Diárias Pré-configuradas escalonadas sem conflito temporal
+    // 6 Janelas Diárias pré-configuradas SEM conflito entre si (o usuário habilita
+    // as que quiser — qualquer combinação é válida sem precisar ajustar horários)
     const JANELAS_PADRAO = [
-      { hab: true,  ini: "08:00", fim: "12:00", pwm: 100 },
-      { hab: false, ini: "13:00", fim: "15:00", pwm: 100 },
-      { hab: false, ini: "16:00", fim: "18:00", pwm: 100 },
-      { hab: false, ini: "19:00", fim: "21:00", pwm: 100 },
-      { hab: false, ini: "22:00", fim: "23:00", pwm: 100 },
-      { hab: false, ini: "00:00", fim: "00:00", pwm: 100 }
+      { hab: false, ini: "08:00", fim: "10:00", pwm: 100 },
+      { hab: false, ini: "11:00", fim: "13:00", pwm: 100 },
+      { hab: false, ini: "14:00", fim: "16:00", pwm: 100 },
+      { hab: false, ini: "17:00", fim: "19:00", pwm: 100 },
+      { hab: false, ini: "20:00", fim: "21:30", pwm: 100 },
+      { hab: false, ini: "22:00", fim: "23:00", pwm: 100 }
     ];
 
     let agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(JANELAS_PADRAO)));
@@ -669,13 +670,24 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       } catch (e) { console.error(e); }
     }
 
+    // Slider só envia ao servidor quando o manual JÁ está em operação;
+    // parado, o valor fica apenas "armado" — a saída liga pelo botão ▶ Ligar
+    function mudarSliderPWM(v) {
+      atualizarSliderPWM(v);
+      if (manualAtivoUI) enviarPWM(v);
+    }
+
     async function iniciarManual() {
       if (modoChoqueAtivo) {
         exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
         return;
       }
+      const pwm = parseInt(document.getElementById('pwm-slider').value);
+      if (!(pwm > 0)) {
+        exibirToast("Ajuste a potência (slider) antes de ligar.", "aviso");
+        return;
+      }
       try {
-        const pwm = parseInt(document.getElementById('pwm-slider').value);
         const res = await fetch('/api/manual/pwm', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
@@ -815,7 +827,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
         btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
       }
-      // Choque ativo -> inibe o controle Manual
+      // Limpeza ativa -> inibe o controle Manual (slider e ambos os botões esmaecem)
       if (slider) slider.disabled = modoChoqueAtivo;
       if (btnLigar) {
         btnLigar.disabled = modoChoqueAtivo;
@@ -823,7 +835,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
         btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
       }
-      if (btnParar) btnParar.disabled = !manualAtivoUI;
+      if (btnParar) {
+        btnParar.disabled = !manualAtivoUI || modoChoqueAtivo;
+        btnParar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+      }
     }
 
     // =========================================================================
@@ -1214,10 +1229,16 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       renderizarJanelas();
     }
 
-    function copiarDiaTodaSemana() {
+    function copiarDiaTodaSemana(btn) {
       const res = validarJanelasDia(agenda[diaAtivo]);
       if (res.temErro) {
         exibirToast("Erro ao copiar: o dia atual possui horários em conflito!", "erro");
+        if (btn) {
+          const t0 = btn.textContent;
+          btn.textContent = "⚠️ Conflito!";
+          btn.style.background = "#450a0a";
+          setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; }, 1500);
+        }
         return;
       }
       const modelo = JSON.parse(JSON.stringify(agenda[diaAtivo]));
@@ -1225,6 +1246,13 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       agendaModificada = true;
       verificarEExibirAlertaConflito();
       exibirToast("Configuração do dia copiada para toda a semana!", "sucesso");
+      if (btn) {
+        const t0 = btn.textContent;
+        btn.textContent = "✅ Copiado!";
+        btn.style.background = "#064e3b";
+        btn.style.color = "#a7f3d0";
+        setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; btn.style.color = "var(--cyan)"; }, 1500);
+      }
     }
 
     async function salvarProgramacaoSemanal() {
