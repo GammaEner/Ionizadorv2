@@ -208,39 +208,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         to { transform: scale(400); opacity: 0; }
     }
 
-    /* HIDE CLEANING/SHOCK UI ELEMENTS - INDUSTRIAL SECRET */
-    .section-box.highlight-purple,
-    .banner.choque,
-    .badge.choque,
-    .btn-choque-start,
-    #choque-timer-box,
-    #banner-choque,
-    #sel-limpeza-min,
-    #choque-countdown,
-    #btn-choque-toggle {
-        display: none !important;
-        opacity: 0;
-        pointer-events: none;
-        height: 0;
-        margin: 0;
-        padding: 0;
-        overflow: hidden;
-    }
-
-    .section-box.highlight-purple,
-    .banner.choque,
-    .badge.choque,
-    .btn-choque-start,
-    #choque-timer-box,
-    #banner-choque {
-        min-height: 0;
-        transition: all 0.3s ease;
-    }
-
-    #tab-manual .section-box.highlight-purple {
-        display: none !important;
-    }
-
     /* TOASTS FLUTUANTES NÃO-BLOQUEANTES */
     #toast-box {
       position: fixed;
