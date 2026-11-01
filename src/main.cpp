@@ -348,6 +348,7 @@ void gerenciarConectividadeRede();
 void gerenciarAP();
 void verificarResetFabrica();
 void setupServidorWeb();
+static void pidResetar(); // zera o integral/derivada do PID (definida na seção do controlador)
 #if FIRMWARE_ENGENHARIA
 void atualizarStrobeLeds();
 #endif
@@ -376,26 +377,36 @@ void inicializarHardware() {
 }
 
 void inicializarLEDC() {
-    // 1. Canal LEDC para as entradas da Ponte H DRV8871 (Comutação Estática a 0 Hz)
-    ledcSetup(IonizadorConfig::LEDC_CH_IN1, IonizadorConfig::PWM_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
-    ledcAttachPin(IonizadorConfig::PIN_DRV8871_IN1, IonizadorConfig::LEDC_CH_IN1);
-
-    ledcSetup(IonizadorConfig::LEDC_CH_IN2, IonizadorConfig::PWM_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
-    ledcAttachPin(IonizadorConfig::PIN_DRV8871_IN2, IonizadorConfig::LEDC_CH_IN2);
+    // API LEDC do Arduino-ESP32 3.x: ledcSetup/ledcAttachPin foram REMOVIDOS.
+    // ledcAttachChannel(pino, freq, resolucao, canal) configura timer+canal e anexa o pino.
+    // 1. Canais LEDC para as entradas da Ponte H DRV8871 (Comutação Estática a 0 Hz)
+    if (!ledcAttachChannel(IonizadorConfig::PIN_DRV8871_IN1, IonizadorConfig::PWM_FREQ_HZ,
+                           IonizadorConfig::PWM_RESOLUTION, IonizadorConfig::LEDC_CH_IN1)) {
+        Serial.println("[LEDC] FALHA: nao anexou PIN_DRV8871_IN1 (canal IN1).");
+    }
+    if (!ledcAttachChannel(IonizadorConfig::PIN_DRV8871_IN2, IonizadorConfig::PWM_FREQ_HZ,
+                           IonizadorConfig::PWM_RESOLUTION, IonizadorConfig::LEDC_CH_IN2)) {
+        Serial.println("[LEDC] FALHA: nao anexou PIN_DRV8871_IN2 (canal IN2).");
+    }
 
     // 2. Canal LEDC de 20 kHz para o pino DIM do módulo LD24AJTA / Driver Buck (Protótipo)
-    ledcSetup(IonizadorConfig::LEDC_CH_BUCK_CTRL, IonizadorConfig::PWM_BUCK_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
-    ledcAttachPin(IonizadorConfig::PIN_BUCK_CORRENTE_CTRL, IonizadorConfig::LEDC_CH_BUCK_CTRL);
+    if (!ledcAttachChannel(IonizadorConfig::PIN_BUCK_CORRENTE_CTRL, IonizadorConfig::PWM_BUCK_FREQ_HZ,
+                           IonizadorConfig::PWM_RESOLUTION, IonizadorConfig::LEDC_CH_BUCK_CTRL)) {
+        Serial.println("[LEDC] FALHA: nao anexou PIN_BUCK_CORRENTE_CTRL (canal BUCK_CTRL).");
+    }
 
     // 3. Canal LEDC de 50 kHz reservado para o conversor Buck dedicado (Circuito Final)
-    ledcSetup(IonizadorConfig::LEDC_CH_BUCK_FUTURO, IonizadorConfig::PWM_BUCK_FUTURO_FREQ_HZ, IonizadorConfig::PWM_RESOLUTION);
-    ledcAttachPin(IonizadorConfig::PIN_BUCK_FUTURO_CTRL, IonizadorConfig::LEDC_CH_BUCK_FUTURO);
+    if (!ledcAttachChannel(IonizadorConfig::PIN_BUCK_FUTURO_CTRL, IonizadorConfig::PWM_BUCK_FUTURO_FREQ_HZ,
+                           IonizadorConfig::PWM_RESOLUTION, IonizadorConfig::LEDC_CH_BUCK_FUTURO)) {
+        Serial.println("[LEDC] FALHA: nao anexou PIN_BUCK_FUTURO_CTRL (canal BUCK_FUTURO).");
+    }
 
     // Inicializa todas as saídas de comutação em 0 (Nível baixo garantido pelos pull-downs de 10k)
-    ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
-    ledcWrite(IonizadorConfig::LEDC_CH_IN2, 0);
-    ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
-    ledcWrite(IonizadorConfig::LEDC_CH_BUCK_FUTURO, 0);
+    // ledcWrite no core 3.x atua por PINO; para escrever por CANAL use ledcWriteChannel.
+    ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 0);
+    ledcWriteChannel(IonizadorConfig::LEDC_CH_IN2, 0);
+    ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
+    ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_FUTURO, 0);
 }
 
 void recoverI2CBus() {
@@ -1106,25 +1117,25 @@ void aplicarSaidaPotencia(uint8_t nivelPct) {
     if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
         estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida || emDeadTimeInversao) {
         // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada (Hi-Z)
-        ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
-        ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);
-        ledcWrite(IonizadorConfig::LEDC_CH_IN2, 0);
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 0);
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN2, 0);
         return;
     }
 
     // 1. Ajusta o nível de Corrente Contínua no LD24AJTA (via pino DIM/ADJ no GPIO 25)
     // 0 a 255 corresponde a 0 a 100% da corrente ajustada no módulo
     uint32_t dutyBuck = (nivelPct * 255) / 100;
-    ledcWrite(IonizadorConfig::LEDC_CH_BUCK_CTRL, dutyBuck);
+    ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, dutyBuck);
 
     // 2. Define a Polaridade Estática (0 Hz) na Ponte H DRV8871
     // Sem chaveamento PWM na água! Corrente contínua pura e reversão estática.
     if (polaridadeDireta) {
-        ledcWrite(IonizadorConfig::LEDC_CH_IN1, 255); // 100% estático (VCC no terminal A)
-        ledcWrite(IonizadorConfig::LEDC_CH_IN2, 0);   // 0V no terminal B
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 255); // 100% estático (VCC no terminal A)
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN2, 0);   // 0V no terminal B
     } else {
-        ledcWrite(IonizadorConfig::LEDC_CH_IN1, 0);   // 0V no terminal A
-        ledcWrite(IonizadorConfig::LEDC_CH_IN2, 255); // 100% estático (VCC no terminal B)
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 0);   // 0V no terminal A
+        ledcWriteChannel(IonizadorConfig::LEDC_CH_IN2, 255); // 100% estático (VCC no terminal B)
     }
 }
 
@@ -1674,7 +1685,7 @@ void setupServidorWeb() {
             mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
             saidaPotenciaHabilitada ? "true" : "false",
             horasAtivasIonizacao,
-            volumePiscinaLitros,
+            (unsigned)volumePiscinaLitros,
             sensorTempHabilitado ? "true" : "false",
             bombaLigada ? "true" : "false",
             polaridadeDireta ? "true" : "false",
@@ -1682,7 +1693,7 @@ void setupServidorWeb() {
             watchdogSuspensoPorTempo ? "true" : "false",
             falhasConsecutivasI2C,
             modoLimpezaAtivo ? "true" : "false",
-            restanteChoqueS,
+            (unsigned)restanteChoqueS,
             configPerifericos.bomba_aux_ativa ? "true" : "false",
             modoManualAtivo ? "true" : "false",
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
@@ -1743,11 +1754,11 @@ void setupServidorWeb() {
                 volumeDefinido = true;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
                 prefs.putBool("vol_set", true);
-                Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", volumePiscinaLitros);
+                Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", (unsigned)volumePiscinaLitros);
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"volume_litros\":%u}", volumePiscinaLitros);
+            "{\"status\":\"ok\",\"volume_litros\":%u}", (unsigned)volumePiscinaLitros);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1991,8 +2002,8 @@ void setupServidorWeb() {
             const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Limpeza");
             
             snprintf(linhaCsv, sizeof(linhaCsv),
-                "%d;+%ds;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\r\n",
-                i + 1, f.timestamp_s, f.codigo, f.motivo,
+                "%d;+%us;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\r\n",
+                i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
                 f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
                 f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
             );
@@ -2365,7 +2376,7 @@ void setupServidorWeb() {
             "\"uptime_s\":%lu,\"heap_livre\":%u,\"rssi_dbm\":%d,\"ip\":\"%s\",",
             IonizadorConfig::FIRMWARE_VERSION, (unsigned long)(millis() / 1000UL),
             (unsigned)ESP.getFreeHeap(),
-            (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0,
+            (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
             WiFi.localIP().toString().c_str());
         if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
             Serial.println("[HTTP] AVISO: relatorio TRUNCADO no cabecalho (buffer insuficiente).");
@@ -2381,7 +2392,7 @@ void setupServidorWeb() {
             sensorTensaoV, sensorCorrenteA, sensorTemperaturaC,
             resistividadeOhm, resistividadeMediaOhm,
             leituraSensorValida ? "true" : "false",
-            fluxoAguaDetectado ? "true" : "false",
+            "true", // fluxostato removido: campo mantido por compatibilidade
             bombaLigada ? "true" : "false",
             polaridadeDireta ? "true" : "false",
             saidaPotenciaHabilitada ? "true" : "false",
@@ -2630,7 +2641,7 @@ void setupServidorWeb() {
                 }
                 v = jsonInteiro(corpo, "purga_modo", -1);
                 if (v >= 0) {
-                    purgaModo = (uint8_t)constrain((unsigned long)v, 0, IonizadorConfig::PURGA_MODO_MAX);
+                    purgaModo = (uint8_t)constrain(v, 0L, (long)IonizadorConfig::PURGA_MODO_MAX);
                     prefs.putUChar("purg_modo", purgaModo);
                 }
             }
@@ -2758,7 +2769,7 @@ void setupServidorWeb() {
         char buf[120];
         for (int i = 0; i < n; i++) {
             snprintf(buf, sizeof(buf), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"enc\":%d}",
-                     (i > 0) ? "," : "", WiFi.SSID(i).c_str(), WiFi.RSSI(i), (int)WiFi.encryptionType(i));
+                     (i > 0) ? "," : "", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), (int)WiFi.encryptionType(i));
             server.sendContent(buf);
         }
         server.sendContent("]");
@@ -2805,7 +2816,9 @@ void setupServidorWeb() {
         jsonTexto(cs.c_str(), "senha", nova, sizeof(nova));
         size_t n = strlen(nova);
         if (n == 0 || n >= 8) {
-            snprintf(apSenha, sizeof(apSenha), "%s", nova);
+            // WPA2 aceita no máximo 63 caracteres: strlcpy copia até 63 + NUL
+            // (mesma semântica do snprintf anterior, sem warning de truncamento)
+            strlcpy(apSenha, nova, sizeof(apSenha));
             prefs.putString("ap_pass", apSenha);
             if (apLigado) WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
             Serial.println("[WIFI] Senha do AP atualizada.");
@@ -2952,7 +2965,7 @@ void setup() {
         tv.tv_sec = (time_t)epochSalvo;
         tv.tv_usec = 0;
         settimeofday(&tv, nullptr);
-        Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", epochSalvo);
+        Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", (unsigned)epochSalvo);
     }
 
     // Carrega a agenda semanal persistida (fallback: nenhuma janela habilitada)
