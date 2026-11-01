@@ -1731,6 +1731,31 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
   </div>
 
   <div class="box">
+    <h3>Dosagem de Cobre (modelo + medições)</h3>
+    <div class="row"><span>PPM estimado hoje:</span><strong class="kv"><span id="cu-est">—</span> ppm</strong></div>
+    <div class="row"><span>Última medição (kit de teste):</span><strong class="kv" id="cu-med">—</strong></div>
+    <div class="row"><span>Dias desde a medição:</span><strong class="kv" id="cu-dias">—</strong></div>
+    <div class="row"><span>Cu dissolvido (acumul.):</span><strong class="kv"><span id="cu-massa">—</span> g</strong></div>
+    <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
+      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:#10b981;">📥 Registrar medição</button>
+      <div class="row" style="margin-top:8px;"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
+      <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="act" onclick="salvarCobre(false)">💾 Salvar</button>
+        <button class="act" onclick="salvarCobre(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      </div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="act" onclick="carregarHistoricoCobre()">📋 Ver histórico</button>
+        <a href="/api/eng/cobre/exportar.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;">⬇️ Exportar CSV</a>
+      </div>
+      <div id="cu-hist" style="margin-top:8px; font-size:0.65rem; color:#94a3b8; display:none;"></div>
+    </div>
+    <div class="aviso">⚠️ Estimativa de modelo: valide SEMPRE com o kit de teste e registre a medição — o modelo se autocalibra com ela. A eficiência real depende da água (dureza, cloretos) e do desgaste dos eletrodos.</div>
+  </div>
+
+  <div class="box">
     <h3>Recuperação do Barramento I2C</h3>
     <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Utilize após <code>E_I2C_FAILURE</code> (INA226, SDA=21/SCL=22). Dispara 9 pulsos de clock.</p>
     <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Executar Reset I2C</button>
@@ -1997,6 +2022,39 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       lerEstado();
     }
 
+    // ---- Dosagem de Cobre: modelo + registro de medições ----
+    async function salvarCobre(padrao){
+      let corpo;
+      if (padrao) corpo = {padrao_fabrica: true};
+      else corpo = {
+        eficiencia: parseFloat($('cu-ef').value)||0,
+        decaimento_pct: parseFloat($('cu-dec').value)||0
+      };
+      await jpost('/api/eng/cobre', corpo);
+      alert(padrao ? 'Padrões de cobre restaurados.' : 'Parâmetros de cobre salvos!');
+      lerEstado();
+    }
+    async function registrarMedicao(){
+      const ppm = parseFloat($('cu-novo').value);
+      if (!(ppm >= 0)) { alert('Informe o ppm medido no kit de teste.'); return; }
+      await jpost('/api/eng/cobre', {ppm_medido: ppm});
+      $('cu-novo').value = '';
+      alert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
+      lerEstado();
+    }
+    async function carregarHistoricoCobre(){
+      try {
+        const h = await jget('/api/eng/cobre/historico');
+        const div = $('cu-hist');
+        div.style.display = 'block';
+        if (!h.length) { div.textContent = 'Sem medições registradas.'; return; }
+        div.innerHTML = h.slice(-10).reverse().map(function(m){
+          const d = (m.epoch > 0) ? new Date(m.epoch*1000).toLocaleString('pt-BR') : ('boot+' + m.uptime_s + 's');
+          return '<div style="margin-bottom:4px;">' + d + ' — medido <b>' + m.ppm_medido.toFixed(2) + '</b> ppm (modelo ' + m.ppm_estimado.toFixed(2) + ', ' + m.massa_acum_g.toFixed(2) + ' g)</div>';
+        }).join('');
+      } catch(e){ alert('Falha ao carregar histórico: ' + e); }
+    }
+
     async function testarChoque(){
       chk.choque = {s:'exec', d:'Iniciando Limpeza de eletrodos (1 min)...'}; renderChk();
       await jpost('/api/choque', {ativo:true, duracao_min:1});
@@ -2137,6 +2195,16 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = '#6ee7b7'; }
         else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = '#f59e0b'; }
         $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
+      } catch(e){}
+      try {
+        const c = await jget('/api/eng/cobre');
+        $('cu-est').textContent = (c.ppm_estimado != null) ? c.ppm_estimado.toFixed(3) : '—';
+        $('cu-med').textContent = c.tem_medicao ? (c.ppm_ultima_medida.toFixed(2) + ' ppm') : 'nenhuma';
+        $('cu-dias').textContent = c.tem_medicao ? c.dias_desde_medida.toFixed(1) : '—';
+        $('cu-massa').textContent = (c.massa_acum_g != null) ? c.massa_acum_g.toFixed(2) : '—';
+        $('cu-carga').textContent = (c.carga_desde_medida_ah != null) ? c.carga_desde_medida_ah.toFixed(3) : '—';
+        [['cu-ef','eficiencia'],['cu-dec','decaimento_pct']]
+          .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && c[k]!=null) el.value = c[k]; });
       } catch(e){}
       autoCheck();
     }
