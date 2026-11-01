@@ -85,10 +85,13 @@ namespace IonizadorConfig {
     // ========================================================================
     // 4. ENTRADAS E SENSORES (ADC1 / RTC GPIO — 100% SEGURO COM WI-FI)
     // Proteção de Hardware:
-    // - Fluxostato: Pull-up 4.7kΩ ao +3.3V + Filtro RC passa-baixa (1kΩ em série + 100nF ao GND)
     // - Sensor Temp: Divisor 10k NTC + Capacitor cerâmico 100nF anti-ripple
+    //   (OPCIONAL: desativável via aba Configuração → fallback neutro 25 °C)
+    // NOTA: o FLUXOSTATO foi REMOVIDO do projeto (instalação invasiva). O
+    // intertravamento de célula é agora ELÉTRICO: corrente ≈ 0 na sondagem
+    // (com potência liberada) → E_CELULA_SEMA_AGUA. GPIO 33 ficou LIVRE
+    // (reserva para NTC do terminal, lado seco — fase futura).
     // ========================================================================
-    constexpr uint8_t PIN_FLUXOSTATO           = 33; // Entrada Digital INPUT_PULLUP (Contato Seco com filtro RC)
     constexpr uint8_t PIN_SENSOR_TEMP          = 32; // ADC1_CH4 (NTC 10k / LM35 / Sensor de Temperatura)
 
     // Canais Analógicos Backup Opcionais (ADC1 dedicada)
@@ -173,9 +176,6 @@ namespace IonizadorConfig {
     constexpr float RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT = 50.0f; // Alerta se desviar > 50% da média móvel
     constexpr float RESISTIVIDADE_CORRENTE_MIN_A        = 0.10f;  // Corrente mínima para cálculo válido de R
     constexpr float RESISTIVIDADE_ALPHA_MEDIA           = 0.05f;  // Fator de suavização exponencial (EMA)
-
-    // Intertravamento de Fluxostato
-    constexpr uint16_t FLUXO_DEBOUNCE_MS       = 500; // Debounce de 500ms contra turbulências
 
     // Fallback de Temperatura quando Desativada
     constexpr float TEMP_FALLBACK_PADRAO_C     = 25.0f; // Temperatura de referência neutra
@@ -318,7 +318,6 @@ namespace IonizadorConfig {
 
 // Configuração Independente de Periféricos (Manual vs Semanal)
 struct PerifericosConfig {
-    bool fluxostato_ativo;
     bool sensor_temp_ativo;
     bool bomba_aux_ativa;
 };
