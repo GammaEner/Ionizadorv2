@@ -197,9 +197,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <div class="banner alert" id="banner-falha">
     <strong id="banner-falha-cod">FALHA ATIVA</strong>: <span id="banner-falha-msg">Sistema bloqueado por segurança.</span>
   </div>
-  <div class="banner info" id="banner-fluxo">
-    <strong>ℹ️ INTERTRAVAMENTO HIDRÁULICO</strong>: Sem fluxo de água no fluxostato (GPIO 33). Ionização suspensa.
-  </div>
   <div class="banner choque" id="banner-choque">
     <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO (corrente regulada)</strong>: Desincrustação 1:2:1 ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
@@ -371,13 +368,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px;">
         Configuração única aplicada tanto ao controle Manual quanto à Programação Semanal.
       </p>
-      <div class="row">
-        <span>Monitorar Fluxostato (GPIO 33):</span>
-        <label class="switch">
-          <input type="checkbox" id="chk-fluxo" checked onchange="salvarPerifericos()">
-          <span class="slider"></span>
-        </label>
-      </div>
       <div class="row">
         <span>Monitorar Sensor Temperatura (GPIO 32):</span>
         <label class="switch">
@@ -845,14 +835,13 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // PERIFÉRICOS INDEPENDENTES (MANUAL & SEMANAL)
     // =========================================================================
     async function salvarPerifericos() {
-      const fl = document.getElementById('chk-fluxo').checked;
       const tp = document.getElementById('chk-temp').checked;
       const bm = document.getElementById('chk-bomba').checked;
       try {
         await fetch('/api/perifericos', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({fluxostato: fl, temp: tp, bomba: bm})
+          body: JSON.stringify({temp: tp, bomba: bm})
         });
         exibirToast("Periféricos atualizados (Manual e Semanal)", "sucesso");
       } catch (e) {
@@ -1351,8 +1340,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const codFalha = d.falha_codigo || (d.falha ? d.falha.codigo : 'FAULT');
         const msgFalha = d.falha_msg || (d.falha ? d.falha.mensagem : 'Falha ativa');
         const potHab = d.potencia_habilitada !== undefined ? d.potencia_habilitada : (d.potencia ? d.potencia.habilitada : false);
-        const fluxoAtivo = d.fluxostato_hab !== undefined ? d.fluxostato_hab : d.fluxostato_ativo;
-        const fluxoDet = d.fluxo_detectado !== undefined ? d.fluxo_detectado : false;
         const tempAtiva = d.sensor_temp_hab !== undefined ? d.sensor_temp_hab : d.temp_ativa;
         const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
         const polDireta = d.polaridade_direta !== undefined ? d.polaridade_direta : true;
@@ -1421,14 +1408,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
           }
         }
 
-        // Fluxostato
-        const bFluxo = document.getElementById('banner-fluxo');
-        if (fluxoAtivo && !fluxoDet && (d.estado === 'RUNNING' || d.estado === 'RAMP_UP' || d.estado === 'RAMPA_SUBIDA')) {
-          bFluxo.style.display = 'block';
-        } else {
-          bFluxo.style.display = 'none';
-        }
-
         // Rampa e PWM
         document.getElementById('ramp-fill').style.width = pwmAtual + '%';
         document.getElementById('ramp-txt').textContent = d.em_rampa ? `Rampa em curso: ${pwmAtual}%` : `Estável em ${pwmAtual}%`;
@@ -1437,7 +1416,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         document.getElementById('diag-horas-ativas').textContent = Number(horasAtivas).toFixed(1) + ' h';
 
         // Estado dos Switches (periféricos comuns)
-        if (document.getElementById('chk-fluxo')) document.getElementById('chk-fluxo').checked = fluxoAtivo;
         if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
         const bombaHab = d.bomba_hab !== undefined ? d.bomba_hab : false;
         if (document.getElementById('chk-bomba')) document.getElementById('chk-bomba').checked = bombaHab;
@@ -1769,7 +1747,6 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       <button class="act" onclick="cenario('sobretensao')" style="color:#f59e0b;">Sobretensão 14.5V</button>
       <button class="act" onclick="cenario('sobrecorrente')" style="color:#ef4444;">Sobrecorrente 2.85A</button>
       <button class="act" onclick="cenario('sobretemperatura')" style="color:#ef4444;">Sobretemp 68°C</button>
-      <button class="act" onclick="cenario('sem_fluxo')" style="color:#06b6d4;">Sem Fluxo</button>
       <button class="act" onclick="cenario('calcificacao')" style="color:#a855f7; grid-column:span 2;">Incrustação (42Ω)</button>
     </div>
   </div>
@@ -1902,7 +1879,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     const passos = [
       {id:'alim',    nome:'1. Alimentação / boot do controlador', auto:true},
       {id:'i2c',     nome:'2. Leitura I2C do INA226 (Manufacturer ID 0x5449)', auto:true},
-      {id:'fluxo',   nome:'3. Fluxostato (água circulando detectada)', auto:true},
+      {id:'fluxo',   nome:'3. Célula submersa (corrente > 0,05 A em operação)', auto:true},
       {id:'temp',    nome:'4. Sensor de temperatura (leitura plausível)', auto:true},
       {id:'rele',    nome:'5. Relé da bomba auxiliar (clique físico)', auto:false},
       {id:'rampa',   nome:'6. Rampa de corrente 0 → 100% (liberar potência)', auto:false},
@@ -1937,7 +1914,8 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
           ? {s:'ok', d:'ID ' + diag.mfg_id + ', leitura válida'}
           : {s:'fail', d:'ID ' + (diag?diag.mfg_id:'?') + ' / leitura ' + (diag && diag.leitura_valida ? 'válida' : 'inválida')};
       } else if (id === 'fluxo') {
-        chk.fluxo = (est && est.fluxo_detectado) ? {s:'ok', d:'Fluxo detectado'} : {s:'fail', d:'Sem fluxo — ligue a água/bomba'};
+        if (est && est.corrente_a > 0.05) chk.fluxo = {s:'ok', d:'Corrente ' + est.corrente_a.toFixed(2) + ' A — célula condutindo'};
+        else chk.fluxo = {s:'pend', d:'Inicie a ionização (bomba + água na célula) para validar'};
       } else if (id === 'temp') {
         const t = est ? est.temperatura_c : null;
         chk.temp = (est && est.sensor_temp_hab && t !== null && t >= 0 && t <= 80)
