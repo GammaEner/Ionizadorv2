@@ -2043,6 +2043,125 @@
     // Polling contínuo de dados
     setInterval(atualizarDados, 1000);
     atualizarDados();
+
+    // ========================================================================
+    // ENHANCED MANUAL BUTTON - PRESS STATE ANIMATIONS
+    // ========================================================================
+    function initManualButtonPressEffects() {
+      const btnManualLigar = document.getElementById('btn-manual-ligar');
+      if (!btnManualLigar) return;
+
+      let pressTimeout;
+
+      btnManualLigar.addEventListener('mousedown', function() {
+        this.classList.add('press-effect');
+        pressTimeout = setTimeout(() => {
+          this.classList.add('touch-ripple');
+        }, 150);
+      });
+
+      btnManualLigar.addEventListener('mouseup', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('mouseleave', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('press-effect', 'touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('touchstart', function(e) {
+        this.classList.add('press-effect', 'touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('touchend', function(e) {
+        this.classList.remove('touch-ripple');
+        setTimeout(() => {
+          this.classList.remove('press-effect');
+        }, 200);
+      });
+
+      function atualizarEstadoBotaoManual() {
+        if (manualAtivoUI) {
+          btnManualLigar.classList.add('manual-on', 'press-effect');
+          btnManualLigar.textContent = '● MANUAL ATIVO';
+          btnManualLigar.title = 'Modo Manual Ativo - slider ajusta a potência';
+        } else {
+          btnManualLigar.classList.remove('manual-on', 'press-effect');
+          btnManualLigar.textContent = '▶ Ligar Manual';
+          btnManualLigar.title = 'Iniciar controle manual de ionização';
+        }
+      }
+
+      setInterval(atualizarEstadoBotaoManual, 500);
+      atualizarEstadoBotaoManual();
+    }
+
+    // ========================================================================
+    // STATUS INDICATORS - SYSTEM STATUS BADGES
+    // ========================================================================
+    function initStatusIndicators() {
+      const topbar = document.querySelector('.top');
+      if (!topbar) return;
+
+      const statusContainer = document.createElement('div');
+      statusContainer.className = 'system-status';
+      statusContainer.style.cssText = 'display: flex; gap: 8px; align-items: center; margin-left: auto;';
+      topbar.appendChild(statusContainer);
+
+      if (!document.getElementById('status-animations')) {
+        const style = document.createElement('style');
+        style.id = 'status-animations';
+        style.textContent = `
+          @keyframes faultPulse {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.02); }
+          }
+          .status-indicator {
+            transition: all 0.2s ease;
+          }
+          .status-indicator:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      function atualizarStatusIndicators() {
+        const container = document.querySelector('.system-status');
+        if (!container) return;
+
+        const badges = [];
+
+        if (manualAtivoUI) {
+          badges.push(`
+            <div class="status-indicator manual-active">
+              <span>⚡</span>
+              <span>MANUAL</span>
+            </div>
+          `);
+        }
+
+        if (typeof estadoSistema !== 'undefined' && estadoSistema === 'FAULT') {
+          badges.push(`
+            <div class="status-indicator fault">
+              <span>⚠️</span>
+              <span>FALHA</span>
+            </div>
+          `);
+        }
+
+        container.innerHTML = badges.join('');
+      }
+
+      setInterval(atualizarStatusIndicators, 2000);
+      atualizarStatusIndicators();
+    }
+
+    // Initialize enhancements
+    initManualButtonPressEffects();
+    initStatusIndicators();
   </script>
 
 <div style="text-align:center; margin-top:14px; padding:10px 0 2px; border-top:1px solid #1f2a3f;">
