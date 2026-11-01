@@ -336,15 +336,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     </div>
 
     <!-- LIMPEZA DE ELETRODOS INTERTRAVADA (1-30 MIN, CORRENTE REGULADA 1:2:1) -->
-    <div class="section-box" style="border: 1px solid #7e22ce; background: #130924;">
+    <div class="section-box" style="border: 1px solid #7e22ce; background: #130924; display: none;">
       <div class="section-title" style="color: #c084fc;">
         <span>🧹 Limpeza de Eletrodos</span>
         <span class="badge" id="choque-badge" style="background:#581c87; color:#f3e8ff; border:1px solid #9333ea;">DESATIVADO</span>
       </div>
-      <p style="color: #d8b4fe; font-size: 0.7rem; margin-bottom: 10px; line-height: 1.4;">
-        ⚠️ <strong>DESIONCRUSTAÇÃO COM CORRENTE REGULADA (PID)</strong>.<br>
-        Corrente elevada por tempo curto com polaridade 1:2:1 (25% atual → 50% invertida → 25% atual), dissolvendo o calcário do cátodo e renovando o filme do ânodo. Intertravada com os sensores — desliga imediatamente em caso de falha elétrica ou término do timer.
-      </p>
 
       <div class="row" style="margin-bottom:10px;">
         <span style="color:#e9d5ff; font-weight:700;">Duração da Limpeza:</span>
