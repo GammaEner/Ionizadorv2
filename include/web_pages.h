@@ -135,6 +135,79 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .lock-active { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
     .lock-unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
 
+    /* ENHANCED MANUAL BUTTON - PRESS STATE ANIMATIONS */
+    .btn-start.manual-on {
+        background: linear-gradient(135deg, #06b6d4, #0ea5e9);
+        color: #020617;
+        box-shadow: 0 0 14px rgba(6,182,212,0.6);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        opacity: 1;
+        transform: translateY(0);
+        position: relative;
+        overflow: hidden;
+    }
+
+    .btn-start.manual-on::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        width: 0;
+        height: 0;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.5);
+        transform: translate(-50%, -50%);
+        transition: width 0.6s, height 0.6s;
+    }
+
+    .btn-start.manual-on:active::before {
+        width: 300px;
+        height: 300px;
+        opacity: 0;
+    }
+
+    .btn-start.manual-on:active {
+        transform: translateY(2px) scale(0.98);
+        box-shadow: 0 0 8px rgba(6,182,212,0.4);
+    }
+
+    .btn-start.manual-on:hover {
+        opacity: 0.9;
+        transform: translateY(-2px);
+        box-shadow: 0 0 20px rgba(6,182,212,0.8);
+        background: linear-gradient(135deg, #0ea5e9, #06b6d4);
+    }
+
+    @keyframes buttonPressFadeIn {
+        0% { opacity: 0.7; transform: scale(0.95) translateY(5px); box-shadow: 0 0 8px rgba(6,182,212,0.3); }
+        50% { opacity: 1; transform: scale(1.02) translateY(-2px); box-shadow: 0 0 20px rgba(6,182,212,0.7); }
+        100% { opacity: 1; transform: scale(1) translateY(0); box-shadow: 0 0 14px rgba(6,182,212,0.6); }
+    }
+
+    .btn-start.manual-on.press-effect {
+        animation: buttonPressFadeIn 0.4s ease-out;
+    }
+
+    .btn-start.manual-on { -webkit-tap-highlight-color: transparent; }
+
+    .btn-start.manual-on.touch-ripple { position: relative; overflow: hidden; }
+
+    .touch-ripple::after {
+        content: '';
+        position: absolute;
+        width: 5px;
+        height: 5px;
+        background: rgba(255, 255, 255, 0.6);
+        border-radius: 50%;
+        transform: scale(0);
+        animation: rippleEffect 0.6s ease-out;
+        pointer-events: none;
+    }
+
+    @keyframes rippleEffect {
+        to { transform: scale(400); opacity: 0; }
+    }
+
     /* TOASTS FLUTUANTES NÃO-BLOQUEANTES */
     #toast-box {
       position: fixed;
