@@ -2685,6 +2685,103 @@ void setupServidorWeb() {
             limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo);
         server.send(200, "application/json", jsonBufferEstatico);
     });
+
+    // 28. Dosagem de Cobre: modelo Faraday + registro de medições do usuário
+    server.on("/api/eng/cobre", HTTP_GET, []() {
+        if (!autenticado()) return;
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ppm_estimado\":%.3f,\"ppm_ultima_medida\":%.3f,\"tem_medicao\":%s,"
+            "\"dias_desde_medida\":%.2f,\"massa_acum_g\":%.2f,\"carga_desde_medida_ah\":%.3f,"
+            "\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"historico_total\":%u,\"volume_litros\":%u}",
+            ppmCobreEstimado(),
+            (ppmUltimaMedida < 0.0f) ? 0.0f : ppmUltimaMedida,
+            (ppmUltimaMedida >= 0.0f) ? "true" : "false",
+            diasDesdeMedida(), massaCuAcumuladaG, cuCargaDesdeMedidaAh,
+            cuEficiencia, cuDecaimentoPctDia, (unsigned)cuHistTotal,
+            (unsigned)volumePiscinaLitros);
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/cobre TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/cobre", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;
+                cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA;
+                prefs.remove("cu_ef"); prefs.remove("cu_dec");
+                Serial.println("[ENG] Parâmetros de cobre restaurados para os padrões de fábrica.");
+            } else {
+                float f = jsonDecimal(corpo, "eficiencia", -1.0f);
+                if (f >= 0.0f) {
+                    cuEficiencia = constrain(f, IonizadorConfig::CU_EFICIENCIA_MIN, IonizadorConfig::CU_EFICIENCIA_MAX);
+                    prefs.putFloat("cu_ef", cuEficiencia);
+                }
+                f = jsonDecimal(corpo, "decaimento_pct", -1.0f);
+                if (f >= 0.0f) {
+                    cuDecaimentoPctDia = constrain(f, IonizadorConfig::CU_DECAY_MIN_PCT, IonizadorConfig::CU_DECAY_MAX_PCT);
+                    prefs.putFloat("cu_dec", cuDecaimentoPctDia);
+                }
+            }
+            float ppm = jsonDecimal(corpo, "ppm_medido", -1.0f);
+            if (ppm >= 0.0f && ppm <= 5.0f) registrarMedicaoCobre(ppm);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"ppm_estimado\":%.3f}",
+            cuEficiencia, cuDecaimentoPctDia, ppmCobreEstimado());
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 29. Histórico de medições de cobre (streaming chunked)
+    server.on("/api/eng/cobre/historico", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "application/json", "");
+        server.sendContent("[");
+        char bufCu[176];
+        for (uint8_t i = 0; i < cuHistTotal; i++) {
+            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
+            RegistroCobre &m = historicoCobre[idx];
+            snprintf(bufCu, sizeof(bufCu),
+                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"corrente_a\":%.2f}",
+                (i > 0) ? "," : "", i + 1, (unsigned)m.epoch, (unsigned)m.uptime_s,
+                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, m.corrente_a);
+            server.sendContent(bufCu);
+        }
+        server.sendContent("]");
+        server.sendContent("");
+    });
+
+    // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
+    server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"cobre_historico.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
+        char linhaCu[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
+        char dbuf[24] = "epoch_invalido";
+        for (uint8_t i = 0; i < cuHistTotal; i++) {
+            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
+            RegistroCobre &m = historicoCobre[idx];
+            if (m.epoch > 0) {
+                time_t t = (time_t)m.epoch;
+                struct tm *lt = localtime(&t);
+                if (lt) strftime(dbuf, sizeof(dbuf), "%Y-%m-%d %H:%M:%S", lt);
+            } else {
+                snprintf(dbuf, sizeof(dbuf), "boot+%us", (unsigned)m.uptime_s);
+            }
+            snprintf(linhaCu, sizeof(linhaCu), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
+                     i + 1, dbuf, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
+                     m.massa_acum_g, m.corrente_a);
+            server.sendContent(linhaCu);
+        }
+        server.sendContent("");
+    });
 #endif
 
     // ---- Configuração de Rede Wi-Fi (STA) e Ponto de Acesso ----
