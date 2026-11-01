@@ -195,6 +195,17 @@ uint32_t volumePiscinaLitros = IonizadorConfig::VOLUME_PISCINA_PADRAO_L;
 bool volumeDefinido = false; // true depois que o usuário salvou o volume explicitamente
 unsigned long msUltimoAcumuloHorimetro = 0;
 
+// ---- Dosagem de Cobre: modelo Faraday + decaimento + histórico de medições ----
+float cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;      // fração da carga que vira Cu2+ dissolvido
+float cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA; // perda diária estimada
+float massaCuAcumuladaG = 0.0f;        // massa total de Cu dissolvida (vida útil)
+float cuCargaDesdeMedidaAh = 0.0f;     // carga integrada desde a última medição do usuário
+float ppmUltimaMedida = -1.0f;         // última medição do kit de teste (-1 = nenhuma)
+uint32_t cuMedidaEpoch = 0;            // epoch da última medição (0 = inválido)
+uint32_t cuMedidaUptime = 0;           // uptime da última medição
+RegistroCobre historicoCobre[IonizadorConfig::CU_HISTORICO_MAX];
+uint8_t cuHistInd = 0, cuHistTotal = 0;
+
 // Intertravamento de Bomba Auxiliar (GPIO 26 - Active-Low)
 bool bombaLigada = false;
 unsigned long msInicioFaseBomba = 0; // início das fases WAIT_PUMP_PRE / WAIT_PUMP_POST
@@ -906,7 +917,11 @@ void atualizarTempoIonizacao() {
         !emDeadTimeInversao && delta < 2000) {
         msIonizacaoAcumulada += delta;
         // Carga transferida (Ah) no sentido atual: I * dt(h)
-        cargaAcumuladaAh += sensorCorrenteA * (delta / 3600000.0f);
+        float cargaAh = sensorCorrenteA * (delta / 3600000.0f);
+        cargaAcumuladaAh += cargaAh;
+        // Contabilidade de cobre (Faraday): massa dissolvida real, com eficiência ajustável
+        massaCuAcumuladaG += cargaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+        cuCargaDesdeMedidaAh += cargaAh;
     }
 }
 
@@ -1277,6 +1292,8 @@ void acumularHorimetro() {
         msUltimoSalvamentoNVS = millis();
         prefs.putFloat("hr_ativas", horasAtivasIonizacao);
         prefs.putFloat("r_med", resistividadeMediaOhm);
+        prefs.putFloat("cu_massa", massaCuAcumuladaG);       // contabilidade de cobre (NVS)
+        prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
     }
 }
 
@@ -1406,6 +1423,54 @@ void gerenciarAP() {
 // Retorna true se o relógio tem hora plausível (sincronizada por NTP ou restaurada da NVS).
 bool horaValida() {
     return (time(nullptr) > 1700000000); // > ~nov/2023
+}
+
+// ============================================================================
+// DOSAGEM DE COBRE — modelo preditivo + registro de medições do usuário
+// ppm estimado = última medição × (1 - decaimento)^dias + carga real (Ah) ×
+//                 1,185 g/Ah × eficiência ÷ volume (m³). A medição do kit de
+// teste recalibra o modelo (histórico circular persistido na NVS).
+// ============================================================================
+float diasDesdeMedida() {
+    if (ppmUltimaMedida < 0.0f) return 0.0f;
+    if (cuMedidaEpoch > 1700000000UL && horaValida()) {
+        uint32_t agora = (uint32_t)time(nullptr);
+        return (agora > cuMedidaEpoch) ? (float)(agora - cuMedidaEpoch) / 86400.0f : 0.0f;
+    }
+    unsigned long upAgora = millis() / 1000UL;
+    return (float)((upAgora > cuMedidaUptime) ? (upAgora - cuMedidaUptime) : 0) / 86400.0f;
+}
+
+float ppmCobreEstimado() {
+    if (ppmUltimaMedida < 0.0f) return 0.0f;
+    float ppmBase = ppmUltimaMedida * powf(1.0f - cuDecaimentoPctDia / 100.0f, diasDesdeMedida());
+    float massaG = cuCargaDesdeMedidaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+    float ppmAdd = massaG / ((float)volumePiscinaLitros / 1000.0f);
+    return ppmBase + ppmAdd;
+}
+
+// Registra a medição do usuário no histórico e recalibra o modelo
+void registrarMedicaoCobre(float ppmMedido) {
+    RegistroCobre &r = historicoCobre[cuHistInd];
+    r.epoch = horaValida() ? (uint32_t)time(nullptr) : 0;
+    r.uptime_s = (uint32_t)(millis() / 1000);
+    r.ppm_medido = ppmMedido;
+    r.ppm_estimado = ppmCobreEstimado();
+    r.massa_acum_g = massaCuAcumuladaG;
+    r.corrente_a = sensorCorrenteA;
+    cuHistInd = (cuHistInd + 1) % IonizadorConfig::CU_HISTORICO_MAX;
+    if (cuHistTotal < IonizadorConfig::CU_HISTORICO_MAX) cuHistTotal++;
+    ppmUltimaMedida = ppmMedido;
+    cuMedidaEpoch = r.epoch;
+    cuMedidaUptime = r.uptime_s;
+    cuCargaDesdeMedidaAh = 0.0f;
+    // Persistência imediata (medições são raras; o desgaste da NVS é desprezível)
+    prefs.putBytes("cu_hist", historicoCobre, sizeof(historicoCobre));
+    prefs.putFloat("cu_med_ppm", ppmUltimaMedida);
+    prefs.putUInt("cu_med_ep", cuMedidaEpoch);
+    prefs.putUInt("cu_med_up", cuMedidaUptime);
+    prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
+    Serial.printf("[CU] Medição registrada: %.2f ppm (modelo estimava %.2f).\n", ppmMedido, r.ppm_estimado);
 }
 
 void gerenciarHorario() {
@@ -2804,6 +2869,20 @@ void setup() {
     purgaJanelaMin = constrain(purgaJanelaMin, IonizadorConfig::PURGA_JANELA_MIN_MIN, IonizadorConfig::PURGA_JANELA_MAX_MIN);
     purgaModo = prefs.getUChar("purg_modo", IonizadorConfig::PURGA_MODO_PADRAO);
     if (purgaModo > IonizadorConfig::PURGA_MODO_MAX) purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
+
+    // Dosagem de Cobre: modelo + histórico de medições (NVS)
+    massaCuAcumuladaG = prefs.getFloat("cu_massa", 0.0f);
+    cuCargaDesdeMedidaAh = prefs.getFloat("cu_carga", 0.0f);
+    cuEficiencia = prefs.getFloat("cu_ef", IonizadorConfig::CU_EFICIENCIA_PADRAO);
+    cuEficiencia = constrain(cuEficiencia, IonizadorConfig::CU_EFICIENCIA_MIN, IonizadorConfig::CU_EFICIENCIA_MAX);
+    cuDecaimentoPctDia = prefs.getFloat("cu_dec", IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA);
+    cuDecaimentoPctDia = constrain(cuDecaimentoPctDia, IonizadorConfig::CU_DECAY_MIN_PCT, IonizadorConfig::CU_DECAY_MAX_PCT);
+    ppmUltimaMedida = prefs.getFloat("cu_med_ppm", -1.0f);
+    cuMedidaEpoch = prefs.getUInt("cu_med_ep", 0);
+    cuMedidaUptime = prefs.getUInt("cu_med_up", 0);
+    if (prefs.getBytesLength("cu_hist") == sizeof(historicoCobre)) {
+        prefs.getBytes("cu_hist", historicoCobre, sizeof(historicoCobre));
+    }
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
     setenv("TZ", IonizadorConfig::TZ_LOCAL, 1);
