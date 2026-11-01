@@ -1592,6 +1592,135 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // Polling contínuo de dados
     setInterval(atualizarDados, 1000);
     atualizarDados();
+
+    // ========================================================================
+    // ENHANCED MANUAL BUTTON - PRESS STATE ANIMATIONS
+    // ========================================================================
+    function initManualButtonPressEffects() {
+      const btnManualLigar = document.getElementById('btn-manual-ligar');
+      if (!btnManualLigar) return;
+
+      let pressTimeout;
+
+      // Mouse/touch press states
+      btnManualLigar.addEventListener('mousedown', function() {
+        this.classList.add('press-effect');
+        pressTimeout = setTimeout(() => {
+          this.classList.add('touch-ripple');
+        }, 150);
+      });
+
+      btnManualLigar.addEventListener('mouseup', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('mouseleave', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('press-effect', 'touch-ripple');
+      });
+
+      // Touch device press states
+      btnManualLigar.addEventListener('touchstart', function(e) {
+        this.classList.add('press-effect', 'touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('touchend', function(e) {
+        this.classList.remove('touch-ripple');
+        setTimeout(() => {
+          this.classList.remove('press-effect');
+        }, 200);
+      });
+
+      // Enhanced button state management with visual feedback
+      function atualizarEstadoBotaoManual() {
+        if (manualAtivoUI) {
+          btnManualLigar.classList.add('manual-on', 'press-effect');
+          btnManualLigar.textContent = '● MANUAL ATIVO';
+          btnManualLigar.title = 'Modo Manual Ativo - slider ajusta a potência';
+        } else {
+          btnManualLigar.classList.remove('manual-on', 'press-effect');
+          btnManualLigar.textContent = '▶ Ligar Manual';
+          btnManualLigar.title = 'Iniciar controle manual de ionização';
+        }
+      }
+
+      // Update on manual state changes every 500ms
+      setInterval(atualizarEstadoBotaoManual, 500);
+      // Initial call
+      atualizarEstadoBotaoManual();
+    }
+
+    // ========================================================================
+    // STATUS INDICATORS - SYSTEM STATUS BADGES
+    // ========================================================================
+    function initStatusIndicators() {
+      const topbar = document.querySelector('.top');
+      if (!topbar) return;
+
+      // Add status indicators container
+      const statusContainer = document.createElement('div');
+      statusContainer.className = 'system-status';
+      statusContainer.style.cssText = 'display: flex; gap: 8px; align-items: center; margin-left: auto;';
+      topbar.appendChild(statusContainer);
+
+      // Add animation styles if not already present
+      if (!document.getElementById('status-animations')) {
+        const style = document.createElement('style');
+        style.id = 'status-animations';
+        style.textContent = `
+          @keyframes faultPulse {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.02); }
+          }
+          .status-indicator {
+            transition: all 0.2s ease;
+          }
+          .status-indicator:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      function atualizarStatusIndicators() {
+        const container = document.querySelector('.system-status');
+        if (!container) return;
+
+        const badges = [];
+
+        // Manual mode indicator
+        if (manualAtivoUI) {
+          badges.push(`
+            <div class="status-indicator manual-active">
+              <span>⚡</span>
+              <span>MANUAL</span>
+            </div>
+          `);
+        }
+
+        // Fault indicator - checked via estadoSistema
+        if (typeof estadoSistema !== 'undefined' && estadoSistema === 'FAULT') {
+          badges.push(`
+            <div class="status-indicator fault">
+              <span>⚠️</span>
+              <span>FALHA</span>
+            </div>
+          `);
+        }
+
+        container.innerHTML = badges.join('');
+      }
+
+      // Update status indicators every 2 seconds
+      setInterval(atualizarStatusIndicators, 2000);
+      atualizarStatusIndicators();
+    }
+
+    // Initialize enhancements
+    initManualButtonPressEffects();
+    initStatusIndicators();
   </script>
 )rawliteral";
 
