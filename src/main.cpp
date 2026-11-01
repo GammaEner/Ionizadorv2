@@ -80,13 +80,11 @@ uint16_t falhasJanelaI2C = 0;
 unsigned long msInicioJanelaI2C = 0;
 
 // Flags de Sensores Opcionais e Periféricos Independentes (Manual vs Semanal)
-bool fluxostatoHabilitado = true;
-bool fluxoAguaDetectado = true;
 bool sensorTempHabilitado = true;
 bool sensorTempInvalido = false; // leitura de temperatura fora da faixa plausível (sensor aberto/curto)
 
 // Configuração de periféricos COMUM aos modos Manual e Semanal (selecionada na aba Configuração)
-PerifericosConfig configPerifericos = { true, true, false };
+PerifericosConfig configPerifericos = { true, false };
 
 // I2C Heartbeat (INA226) & Recuperação de Barramento
 uint8_t falhasConsecutivasI2C = 0;
@@ -168,10 +166,6 @@ unsigned long msInicioFaseLimpeza = 0;
 bool limpezaPendAgenda = false;       // purga pedida pela agenda semanal
 bool limpezaPendManual = false;       // limpeza pedida manualmente
 int8_t limpezaUltimoDia = -1;         // último dia da semana com purga (PURGA_MODO 1)
-
-// Debounce do Fluxostato
-int ultimoLeituraPinoFluxo = HIGH;
-unsigned long msUltimaMudancaFluxo = 0;
 
 // Controle de Corrente Contínua (LD24AJTA / Buck Driver) e DRV8871
 bool polaridadeDireta = true; // true = IN1 ativo (100%), false = IN2 ativo (100%)
@@ -336,7 +330,6 @@ void inicializarINA226();
 void lerINA226(float &tensao, float &corrente);
 bool verificarTaxaFalhasI2C();
 void atualizarLeiturasSensores();
-void atualizarFluxostato();
 void atualizarRampaCorrente();
 void atualizarTempoIonizacao();
 void aplicarSaidaPotencia(uint8_t nivelPct);
@@ -378,8 +371,7 @@ void inicializarHardware() {
     digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
     pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
 
-    // 3. Entradas de Sensores
-    pinMode(IonizadorConfig::PIN_FLUXOSTATO, INPUT_PULLUP);
+    // 3. Entrada de Sensor (temperatura — OPCIONAL via aba Configuração)
     pinMode(IonizadorConfig::PIN_SENSOR_TEMP, INPUT);
 }
 
@@ -571,20 +563,6 @@ PerifericosConfig obterPerifericosAtivos() {
     return configPerifericos; // mesma configuração para Manual e Semanal
 }
 
-void atualizarFluxostato() {
-    int leituraAtual = digitalRead(IonizadorConfig::PIN_FLUXOSTATO);
-    if (leituraAtual != ultimoLeituraPinoFluxo) {
-        msUltimaMudancaFluxo = millis();
-        ultimoLeituraPinoFluxo = leituraAtual;
-    }
-
-    // Debouncing não-bloqueante de 500ms contra turbulências
-    if ((millis() - msUltimaMudancaFluxo) >= IonizadorConfig::FLUXO_DEBOUNCE_MS) {
-        // Contato fechado para GND = fluxo presente (LOW)
-        fluxoAguaDetectado = (leituraAtual == LOW);
-    }
-}
-
 void atualizarLeiturasSensores() {
     if (millis() - msUltimaLeituraSensores < 100) return; // 10 Hz
     msUltimaLeituraSensores = millis();
@@ -609,7 +587,6 @@ void atualizarLeiturasSensores() {
 
     // Consulta configuração do modo ativo (Manual vs Semanal)
     PerifericosConfig per = obterPerifericosAtivos();
-    fluxostatoHabilitado = per.fluxostato_ativo;
     sensorTempHabilitado = per.sensor_temp_ativo;
 
     // Leitura da Temperatura (Opcional com Fallback Neutro a 25.0 °C)
@@ -708,7 +685,7 @@ void registrarEventoAuditoria(const char* codigo, const char* motivo) {
     reg.corrente_a = sensorCorrenteA;
     reg.temperatura_c = sensorTemperaturaC;
     reg.resistividade_ohm = resistividadeOhm;
-    reg.fluxo_detectado = fluxoAguaDetectado;
+    reg.fluxo_detectado = true; // fluxostato removido: campo mantido por compatibilidade
     reg.modo_operacao = (uint8_t)modoAtivo;
     indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
     if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) totalFalhasRegistradas++;
@@ -827,8 +804,7 @@ void atualizarLimpeza() {
         }
         // Dispara sessões pendentes ao entrar em regime
         bool condicOkey = saidaPotenciaHabilitada && leituraSensorValida &&
-                          estadoSistema == SystemState::RUNNING && correnteTargetPct > 0 &&
-                          !(fluxostatoHabilitado && !fluxoAguaDetectado);
+                          estadoSistema == SystemState::RUNNING && correnteTargetPct > 0;
         if (condicOkey && limpezaPendManual) {
             limpezaPendManual = false;
             iniciarSessaoLimpeza(true, limpezaDuracaoMin);
@@ -839,9 +815,8 @@ void atualizarLimpeza() {
         return;
     }
 
-    // Intertravamento: falha ou perda de fluxo aborta a sessão imediatamente
-    if (estadoSistema == SystemState::FAULT ||
-        (fluxostatoHabilitado && !fluxoAguaDetectado)) {
+    // Intertravamento: falha do sistema aborta a sessão imediatamente
+    if (estadoSistema == SystemState::FAULT) {
         Serial.println("[LIMPEZA INTERTRAVAMENTO] Abortando sessão de limpeza por segurança.");
         encerrarSessaoLimpeza(true);
         if (estadoSistema != SystemState::FAULT && modoLimpezaAtivo) {
@@ -930,7 +905,7 @@ void atualizarTempoIonizacao() {
 // O setpoint deriva do alvo percentual: sp_A = alvo% × I nominal. Durante a
 // sessão de Limpeza de Eletrodos, o setpoint passa a LIMPEZA_INOM_A.
 // Atua somente com potência liberada, leitura INA válida, alvo > 0, sem falha,
-// sem inversão pendente e com fluxo OK.
+// sem inversão pendente.
 // ============================================================================
 static void pidResetar() {
     pidIntegral = 0.0f;
@@ -974,7 +949,6 @@ static bool pidPodeAtuar() {
 #endif
     return saidaPotenciaHabilitada && leituraSensorValida &&
            correnteTargetPct > 0 && !emDeadTimeInversao &&
-           !(fluxostatoHabilitado && !fluxoAguaDetectado) &&
            estadoSistema == SystemState::RUNNING;
 }
 
@@ -1003,11 +977,18 @@ void atualizarRampaCorrente() {
         return;
     }
 
-    // --- Sondagem de sobrecorrente: corrente baixa antes de rampar (detecta curto) ---
+    // --- Sondagem: corrente baixa antes de rampar (detecta curto E célula sem água) ---
     if (estadoSistema == SystemState::PROBING_OVERCURRENT) {
-        bool semFluxo = fluxostatoHabilitado && !fluxoAguaDetectado;
-        correnteAtualPct = semFluxo ? 0 : IonizadorConfig::PROBE_PWM_PERCENT;
+        correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
         aplicarSaidaPotencia(correnteAtualPct);
+        // Detecção elétrica (SUBSTITUI O FLUXOSTATO): com potência liberada e duty
+        // de sondagem aplicado, corrente ≈ 0 após 1 s indica célula fora d'água
+        // ou circuito aberto (fiação/eletrodo).
+        if (saidaPotenciaHabilitada && leituraSensorValida &&
+            (millis() - msInicioProbe > 1000) && sensorCorrenteA < 0.02f) {
+            registrarFalha("E_CELULA_SEMA_AGUA", "Corrente nula na sondagem: célula sem água ou circuito aberto");
+            return;
+        }
         if (leituraSensorValida && sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
             registrarFalha("E_SHORT_CIRCUIT", "Sobrecorrente na sondagem inicial (possivel curto-circuito)");
             return;
@@ -1021,8 +1002,7 @@ void atualizarRampaCorrente() {
 
     // --- Estabilização da tensão/corrente antes da rampa completa ---
     if (estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION) {
-        bool semFluxo = fluxostatoHabilitado && !fluxoAguaDetectado;
-        correnteAtualPct = semFluxo ? 0 : IonizadorConfig::PROBE_PWM_PERCENT;
+        correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
         aplicarSaidaPotencia(correnteAtualPct);
         if (millis() - msInicioProbe >= tempoEstabilizacaoMs) {
             Serial.println("[SEQ] Estabilizacao concluida. Iniciando rampa de ionizacao.");
@@ -1043,11 +1023,7 @@ void atualizarRampaCorrente() {
         return;
     }
 
-    // Intertravamento de Fluxostato: se ativado e sem fluxo de água, força corte imediato
     uint8_t alvoReal = correnteTargetPct;
-    if (fluxostatoHabilitado && !fluxoAguaDetectado) {
-        alvoReal = 0;
-    }
 
     // Inversão anti-desgaste: dispara ao atingir a CARGA ALVO (Ah) por sentido OU
     // o tempo máximo de ionização, o que vier primeiro — sempre com corrente efetiva
@@ -1243,7 +1219,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
     reg.corrente_a = sensorCorrenteA;
     reg.temperatura_c = sensorTemperaturaC;
     reg.resistividade_ohm = resistividadeOhm;
-    reg.fluxo_detectado = fluxoAguaDetectado;
+    reg.fluxo_detectado = true; // fluxostato removido: campo mantido por compatibilidade
     reg.modo_operacao = (uint8_t)modoAtivo;
 
     indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
@@ -1251,9 +1227,9 @@ void registrarFalha(const char* codigo, const char* motivo) {
         totalFalhasRegistradas++;
     }
 
-    Serial.printf("[FALHA DISPARADA] %s: %s (V=%.1f, A=%.2f, T=%.1f, R=%.1f | Fluxo=%s, Modo=%d)\n",
+    Serial.printf("[FALHA DISPARADA] %s: %s (V=%.1f, A=%.2f, T=%.1f, R=%.1f, Modo=%d)\n",
                   codigo, motivo, sensorTensaoV, sensorCorrenteA, sensorTemperaturaC, resistividadeOhm,
-                  reg.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", reg.modo_operacao);
+                  reg.modo_operacao);
 }
 
 void aplicarResetFalha() {
@@ -1678,7 +1654,7 @@ void setupServidorWeb() {
             "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,"
             "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
             "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
-            "\"fluxostato_hab\":%s,\"fluxo_detectado\":%s,\"sensor_temp_hab\":%s,"
+            "\"sensor_temp_hab\":%s,"
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
@@ -1699,8 +1675,6 @@ void setupServidorWeb() {
             saidaPotenciaHabilitada ? "true" : "false",
             horasAtivasIonizacao,
             volumePiscinaLitros,
-            fluxostatoHabilitado ? "true" : "false",
-            fluxoAguaDetectado ? "true" : "false",
             sensorTempHabilitado ? "true" : "false",
             bombaLigada ? "true" : "false",
             polaridadeDireta ? "true" : "false",
@@ -1730,9 +1704,6 @@ void setupServidorWeb() {
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
-            int fl = jsonBooleano(corpo, "fluxostato_ativo");
-            if (fl >= 0) { configPerifericos.fluxostato_ativo = (fl == 1); prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo); }
-
             int tp = jsonBooleano(corpo, "temp_ativa");
             if (tp == 0) {
                 // Bloqueia desativar a proteção térmica com potência aplicada
@@ -1830,17 +1801,14 @@ void setupServidorWeb() {
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
-            int fl = jsonBooleano(corpo, "fluxostato"); if (fl >= 0) configPerifericos.fluxostato_ativo = (fl == 1);
             int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
             int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
 
-            prefs.putBool("per_fluxo", configPerifericos.fluxostato_ativo);
             prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
             prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"fluxostato\":%s,\"temp\":%s,\"bomba\":%s}",
-            configPerifericos.fluxostato_ativo ? "true" : "false",
+            "{\"status\":\"ok\",\"temp\":%s,\"bomba\":%s}",
             configPerifericos.sensor_temp_ativo ? "true" : "false",
             configPerifericos.bomba_aux_ativa ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
@@ -2134,7 +2102,6 @@ void setupServidorWeb() {
         if (strcmp(cenario, "normal") == 0) {
             sensorTensaoV = 12.0f;
             sensorTemperaturaC = 25.0f;
-            fluxoAguaDetectado = true;
             resistividadeMediaOhm = 24.0f;
             resistividadeOhm = 24.0f;
             divergenciaResistividadePct = 0.0f;
@@ -2156,9 +2123,6 @@ void setupServidorWeb() {
             } else {
                 Serial.println("[SIM] Sobretemperatura ignorada: sensor desativado (fallback 25C).");
             }
-        } else if (strcmp(cenario, "sem_fluxo") == 0) {
-            fluxoAguaDetectado = false;
-            Serial.println("[FLUXOSTATO] Simulacao: fluxo de agua interrompido.");
         } else if (strcmp(cenario, "calcificacao") == 0) {
             resistividadeOhm = 42.0f;
             divergenciaResistividadePct = 75.0f;
@@ -2903,9 +2867,7 @@ void setup() {
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
     msQuedaAcumulada = prefs.getULong("net_down_ms", 0); // downtime acumulado entre reboots
 
-    // Restaura configuração independente de periféricos (Manual vs Semanal)
     // Restaura a configuração de periféricos (comum aos dois modos)
-    configPerifericos.fluxostato_ativo  = prefs.getBool("per_fluxo", true);
     configPerifericos.sensor_temp_ativo = prefs.getBool("per_temp", true);
     configPerifericos.bomba_aux_ativa   = prefs.getBool("per_bomba", false);
 
@@ -3072,7 +3034,6 @@ void loop() {
     server.handleClient();
 
     // 2. Leitura dos Sensores Digitais e Analógicos
-    atualizarFluxostato();
     atualizarLeiturasSensores();
 
     // 3. Acúmulo do tempo de ionização e Rampa Suave de Corrente / Inversão da Ponte H
