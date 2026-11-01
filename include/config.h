@@ -255,6 +255,20 @@ namespace IonizadorConfig {
     constexpr uint8_t  LIMPEZA_FASE2_PCT          = 50;
 
     // ========================================================================
+    // 8. DOSAGEM DE COBRE — MODELO FARADAY + DECAIMENTO + HISTÓRICO
+    // massa (g) = carga (Ah) × 1,185 × eficiência faradaica real;
+    // ppm estimado = última medição × (1 - decaimento)^dias + massa adicionada.
+    // O usuário registra a medição do kit de teste e o modelo se autocalibra.
+    // ========================================================================
+    constexpr float    CU_EFICIENCIA_PADRAO     = 0.90f;  // fração real da carga que vira Cu2+ dissolvido
+    constexpr float    CU_EFICIENCIA_MIN        = 0.80f;
+    constexpr float    CU_EFICIENCIA_MAX        = 1.00f;
+    constexpr float    CU_DECAY_PADRAO_PCT_DIA  = 10.0f;  // perda diária (filtração/precipitação/diluição)
+    constexpr float    CU_DECAY_MIN_PCT         = 0.0f;
+    constexpr float    CU_DECAY_MAX_PCT         = 50.0f;
+    constexpr uint8_t  CU_HISTORICO_MAX         = 60;     // registros de medição do usuário (NVS)
+
+    // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
     // Faixa segura: 0.20 a 0.40 ppm (Alvo ideal: 0.30 ppm)
     // Taxa teórica de dissolução do cobre pela Lei de Faraday: ~1.185 g/Ah
@@ -349,4 +363,14 @@ struct PpmCalculoResultado {
     float massa_cu_g;
     float horas_recomendadas;
     bool fase_inicial;
+};
+
+// Registro do histórico de dosagem de cobre (medição do usuário via kit de teste)
+struct RegistroCobre {
+    uint32_t epoch;      // time(nullptr) no registro (0 se relógio inválido)
+    uint32_t uptime_s;   // uptime no registro
+    float ppm_medido;    // ppm lido pelo usuário
+    float ppm_estimado;  // estimativa do modelo no instante
+    float massa_acum_g;  // massa total de Cu dissolvida até o registro
+    float corrente_a;    // corrente no instante
 };
