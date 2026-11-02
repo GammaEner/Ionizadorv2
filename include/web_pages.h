@@ -1736,6 +1736,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // Initialize enhancements
     initManualButtonPressEffects();
     initStatusIndicators();
+    // TEST COMMENT
   </script>
 )rawliteral";
 
