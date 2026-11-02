@@ -197,8 +197,8 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 |------|--------|----------|
 | 18 | DRV8871 IN1 | Pull-down 10k externo |
 | 19 | DRV8871 IN2 | Pull-down 10k externo |
-| 25 | LD24AJTA VI/ADJ (PWM 20kHz) | Pull-down 10k externo |
-| 27 | Buck futuro FB (PWM 50kHz) | Reservado, pull-down 10k |
+| 25 | **LD24AJTA VI/ADJ (PWM 20kHz) — PROTÓTIPO TEMPORÁRIO** | Pull-down 10k externo |
+| 27 | **Buck dedicado futuro FB (PWM 50kHz + filtro RC)** | Modelo a definir, pull-down 10k |
 | 21 | I2C SDA | Pull-up 4k7 externo |
 | 22 | I2C SCL | Pull-up 4k7 externo |
 | 32 | NTC Temp (ADC1_CH4) | Divisor 10k + 100nF, opcional |
