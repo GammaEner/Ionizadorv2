@@ -155,8 +155,7 @@
     <h3>Limpeza de Eletrodos (bancada)</h3>
     <p class="det" style="margin-bottom:8px;">Corrente regulada pelo PID com polaridade 1:2:1 (25% polo atual → 50% invertida → 25% polo atual), terminando na polaridade original. Purga automática no início das janelas semanais.</p>
     <div class="row"><span>Corrente da limpeza (A):</span><div style="width:110px;"><input type="number" id="lim-inom" min="0.8" max="1.5" step="0.05"></div></div>
-    <div class="row"><span>Duração da limpeza (min):</span><div style="width:110px;"><input type="number" id="lim-min" min="1" max="30" step="1"></div></div>
-    <div class="row"><span>Purga semanal (min/janela):</span><div style="width:110px;"><input type="number" id="purg-min" min="0" max="15" step="1"></div></div>
+    <div class="row"><span>Duração da limpeza (min):</span><div style="width:110px;"><input type="number" id="lim-min" min="1" max="30" step="1"></div></div>    <div class="row"><span>Purga semanal (min/janela):</span><div style="width:110px;"><input type="number" id="purg-min" min="0" max="15" step="1"></div></div>
     <div class="row"><span>Quando purgar:</span>
       <div style="width:150px;">
         <select id="purg-modo" style="background:#0a0f1b; border:1px solid #1f2a3f; color:#e2e8f0; border-radius:6px; padding:6px 8px; width:100%; font-size:0.75rem;">
@@ -665,8 +664,12 @@
     renderChk();
     lerEstado();
     setInterval(lerEstado, 2000);
-  
+  </script>
 <script>
+// ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
+// Simula a API REST do firmware para testar a interface offline.
+// REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!
+
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
 // Simula a API REST do firmware para testar a interface offline.
 // REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!
@@ -918,6 +921,10 @@
     if (u === '/api/cobre/historico') return resp(D.cu.hist.map(function(m, i){ return {
       id: i+1, epoch: m.ep, uptime_s: m.up, ppm_medido: m.pm, ppm_estimado: m.pe, massa_acum_g: m.ma, corrente_a: m.ca }; }));
 
+    if (u === '/api/cobre/status') return resp(cobreJson());
+    if (u === '/api/cobre/historico') return resp(D.cu.hist.map(function(m, i){ return {
+      id: i+1, epoch: m.ep, uptime_s: m.up, ppm_medido: m.pm, ppm_estimado: m.pe, massa_acum_g: m.ma, corrente_a: m.ca }; }));
+
       return resp({ status: 'ok', mock: true });
     }
 
@@ -1099,6 +1106,12 @@
       D.cu.medPpm = ppmN; D.cu.carga = 0; D.cu.medEp = Math.floor(Date.now()/1000); D.cu.medUp = D.uptime;
       return resp({ status: 'ok', mensagem: 'Medição registrada', ppm_medido: ppmN, ppm_estimado: r2(ppmN) });
     }
+    if (u === '/api/cobre/registrar') {
+      var ppmN = Math.min(5, Math.max(0, parseFloat(body.ppm_medido) || 0));
+      D.cu.hist.push({ ep: Math.floor(Date.now()/1000), up: D.uptime, pm: ppmN, pe: r2(D.cu.medPpm >= 0 ? D.cu.medPpm : 0), ma: r2(D.cu.massa), ca: r2(D.corrente) });
+      D.cu.medPpm = ppmN; D.cu.carga = 0; D.cu.medEp = Math.floor(Date.now()/1000); D.cu.medUp = D.uptime;
+      return resp({ status: 'ok', mensagem: 'Medição registrada', ppm_medido: ppmN, ppm_estimado: r2(ppmN) });
+    }
 return resp({ status: 'ok', mock: true });
   };
 
@@ -1110,7 +1123,6 @@ return resp({ status: 'ok', mock: true });
   }
   if (document.body) banner(); else document.addEventListener('DOMContentLoaded', banner);
 })();
-</script>
 </script>
 </body>
 </html>
