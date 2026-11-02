@@ -274,7 +274,7 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 
 ---
 
-## 16. Build Profiles
+## 17. Build Profiles
 
 | Define | Valor | Efeito |
 |--------|-------|--------|
