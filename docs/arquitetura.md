@@ -250,7 +250,20 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 
 ---
 
-## 15. Convenções de Código
+## 15. Nota sobre Evolução do Hardware de Potência
+
+> **Estado Atual (v1.1):** O controle de corrente utiliza o módulo **LD24AJTA (prototipagem)** via PWM 20 kHz no GPIO 25 (LEDC Ch 2). Esta é uma solução **temporária** para validação de firmware, algoritmo PID, proteções e interface web.
+>
+> **Próxima Evolução (v2.0 / Circuito Final):** Substituição por **conversor Buck dedicado (modelo a definir)** com:
+> - PWM 50 kHz no GPIO 27 (LEDC Ch 3) + filtro RC injetando offset no pino **FB** do regulador
+> - Maior precisão de corrente, melhor eficiência, menor ripple, integração mecânica customizada
+> - Eliminação de módulo externo (LD24AJTA) — tudo em PCB próprio
+> - Pinagem já reservada no firmware (GPIO 27, `PIN_BUCK_FUTURO_CTRL`, `LEDC_CH_BUCK_FUTURO`, `PWM_BUCK_FUTURO_FREQ_HZ = 50000`)
+> - Transição de firmware: apenas troca de canal LEDC e calibração `PID_INOMINAL_A`; PID, FSM, proteções e web **permanecem inalterados**
+
+---
+
+## 16. Convenções de Código
 
 - **Zero heap fragmentation**: `jsonBufferEstatico[1536]`, `char` buffers fixos, parser JSON tolerante sem `String`
 - **Non-blocking**: `millis()` deltas, sem `delay()` no loop principal
