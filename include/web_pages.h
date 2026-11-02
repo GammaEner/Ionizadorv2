@@ -1736,7 +1736,159 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // Initialize enhancements
     initManualButtonPressEffects();
     initStatusIndicators();
-    // TEST COMMENT
+
+    // ========================================================================
+    // MEDIÇÕES DE COBRE (INTERFACE SIMPLES PARA USUÁRIO COMUM)
+    // ========================================================================
+    let cuHistoricoVisivel = false;
+
+    async function carregarStatusCobre() {
+      try {
+        const res = await fetch('/api/cobre/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+
+        const ppmEst = d.ppm_estimado !== undefined ? Number(d.ppm_estimado) : null;
+        const elEst = document.getElementById('cu-ppm-estimado');
+        const elStatus = document.getElementById('cu-status-texto');
+        if (ppmEst !== null) {
+          elEst.textContent = ppmEst.toFixed(2) + ' ppm';
+          if (ppmEst < 0.20) {
+            elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#f59e0b';
+          } else if (ppmEst > 0.40) {
+            elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#ef4444';
+          } else {
+            elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#10b981';
+          }
+        } else {
+          elEst.textContent = '--.- ppm';
+          elStatus.textContent = 'Volume da piscina não definido';
+          elStatus.style.color = 'var(--muted)';
+        }
+
+        if (d.tem_medicao) {
+          document.getElementById('cu-ultima-medicao').textContent = Number(d.ppm_ultima_medida).toFixed(2) + ' ppm';
+          const dias = Number(d.dias_desde_medida || 0);
+          if (dias < 1) {
+            document.getElementById('cu-dias-medicao').textContent = 'Há menos de 1 dia';
+          } else {
+            document.getElementById('cu-dias-medicao').textContent = 'Há ' + dias.toFixed(1) + ' dias';
+          }
+        } else {
+          document.getElementById('cu-ultima-medicao').textContent = '— ppm';
+          document.getElementById('cu-dias-medicao').textContent = 'Nenhuma medição registrada';
+        }
+
+        const badge = document.getElementById('cu-status-badge');
+        if (badge) {
+          if (d.tem_medicao && ppmEst !== null && ppmEst >= 0.20 && ppmEst <= 0.40) {
+            badge.textContent = 'OK';
+            badge.style.background = '#064e3b';
+            badge.style.color = '#6ee7b7';
+            badge.style.borderColor = '#059669';
+          } else if (!d.tem_medicao) {
+            badge.textContent = 'SEM MEDIÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          } else {
+            badge.textContent = 'ATENÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          }
+        }
+      } catch (e) {
+        console.warn('[COBRE] Falha ao carregar status:', e);
+      }
+    }
+
+    async function registrarMedicaoCobre() {
+      const input = document.getElementById('inp-cu-medicao');
+      const ppm = parseFloat(input.value);
+      if (!(ppm >= 0 && ppm <= 5)) {
+        exibirToast('Informe um valor válido (0 a 5 ppm).', 'aviso');
+        return;
+      }
+
+      const btn = event?.target?.closest('button') || document.querySelector('button[onclick="registrarMedicaoCobre()"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Registrando...';
+      }
+
+      try {
+        const res = await fetch('/api/cobre/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ppm_medido: ppm })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+
+        input.value = '';
+        exibirToast('Medição registrada: ' + ppm.toFixed(2) + ' ppm. Modelo atualizado.', 'sucesso');
+        await carregarStatusCobre();
+      } catch (e) {
+        console.error('[COBRE] Erro ao registrar:', e);
+        exibirToast('Falha ao registrar medição.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '📥 Registrar';
+        }
+      }
+    }
+
+    function toggleHistoricoCobre() {
+      const box = document.getElementById('cu-historico-box');
+      const btn = document.getElementById('btn-cu-historico');
+      cuHistoricoVisivel = !cuHistoricoVisivel;
+      box.style.display = cuHistoricoVisivel ? 'block' : 'none';
+      if (cuHistoricoVisivel) {
+        btn.textContent = '📋 Ocultar Histórico';
+        carregarHistoricoCobre();
+      } else {
+        btn.textContent = '📋 Ver Histórico';
+      }
+    }
+
+    async function carregarHistoricoCobre() {
+      const lista = document.getElementById('cu-historico-lista');
+      lista.textContent = 'Carregando...';
+      try {
+        const res = await fetch('/api/cobre/historico', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const h = await res.json();
+        if (!h || !h.length) {
+          lista.textContent = 'Nenhuma medição registrada.';
+          return;
+        }
+        lista.innerHTML = h.slice(-20).reverse().map(function(m) {
+          const data = m.epoch > 0
+            ? new Date(m.epoch * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : ('boot +' + Math.round(m.uptime_s || 0) + 's');
+          const ppm = Number(m.ppm_medido || 0).toFixed(2);
+          const est = Number(m.ppm_estimado || 0).toFixed(2);
+          const massa = Number(m.massa_acum_g || 0).toFixed(2);
+          return '<div style="margin-bottom:6px; padding:6px 8px; background:#0a0f1b; border-radius:6px; border:1px solid #1a2436;">'
+            + '<div style="font-weight:700; color:#e2e8f0;">' + data + '</div>'
+            + '<div style="font-size:0.6rem; color:#94a3b8; margin-top:2px;">'
+            + 'Medido: <b>' + ppm + '</b> ppm | Modelo: ' + est + ' ppm | Cu acumulado: ' + massa + ' g'
+            + '</div>'
+            + '</div>';
+        }).join('');
+      } catch (e) {
+        console.error('[COBRE] Erro ao carregar histórico:', e);
+        lista.textContent = 'Falha ao carregar histórico.';
+      }
+    }
+
+    carregarStatusCobre();
+    setInterval(carregarStatusCobre, 30000);
   </script>
 )rawliteral";
 
