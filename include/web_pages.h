@@ -471,6 +471,54 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       <p id="vol-aviso" style="font-size:0.68rem; color:#fbbf24; margin-top:6px; display:none;">⚠️ Defina o volume da piscina para habilitar a dosagem.</p>
     </div>
 
+    <!-- MEDIÇÕES DE COBRE (SIMPLES PARA USUÁRIO COMUM) -->
+    <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
+      <div class="section-title" style="color:#67e8f9;">
+        <span>💧 Medições de Cobre</span>
+        <span class="badge" id="cu-status-badge">MONITORAMENTO</span>
+      </div>
+      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
+        Registre medições do kit de teste (fita/fotômetro) para acompanhar o residual de cobre. O sistema estima o PPM atual baseado na carga aplicada e decaimento natural.
+      </p>
+
+      <!-- Status atual: PPM estimado + última medição -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">PPM Estimado Atual</div>
+          <div id="cu-ppm-estimado" style="font-size:1.4rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- ppm</div>
+          <div id="cu-status-texto" style="font-size:0.62rem; color:var(--muted); margin-top:2px;">—</div>
+        </div>
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Última Medição</div>
+          <div id="cu-ultima-medicao" style="font-size:1.4rem; font-weight:900; font-family:monospace; color:#38bdf8;">— ppm</div>
+          <div id="cu-dias-medicao" style="font-size:0.65rem; color:var(--muted); margin-top:2px;">Nenhuma medição registrada</div>
+        </div>
+      </div>
+
+      <!-- Input nova medição -->
+      <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
+        <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit de teste" style="text-align:center; font-size:1rem;">
+        <button class="btn-act" onclick="registrarMedicaoCobre()" style="background:#10b981; color:#020617; font-weight:800; padding:10px 16px;">
+          📥 Registrar
+        </button>
+      </div>
+
+      <!-- Ações: histórico + exportar -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
+        <button class="btn-act" onclick="toggleHistoricoCobre()" id="btn-cu-historico" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border);">
+          📋 Ver Histórico
+        </button>
+        <a href="/api/cobre/exportar.csv" download="historico_cobre.csv" class="btn-act" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; text-align:center; text-decoration:none; display:flex; align-items:center; justify-content:center; gap:6px;">
+          ⬇️ Exportar CSV
+        </a>
+      </div>
+
+      <!-- Histórico expansível -->
+      <div id="cu-historico-box" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #1a2436;">
+        <div style="font-size:0.65rem; color:#94a3b8; line-height:1.5; max-height:200px; overflow-y:auto;" id="cu-historico-lista"></div>
+      </div>
+    </div>
+
     <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
       <div class="section-title" style="color:#67e8f9;">
         <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
