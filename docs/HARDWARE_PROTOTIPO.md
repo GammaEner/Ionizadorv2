@@ -47,7 +47,8 @@
 ┌───────────────────────┐           ┌──────────┐    │
 │  ESP32 DevKit         │           │ INA226   │    │
 │                       │           │ Sensor   │    │
-│  GPIO 25 (PWM 20kHz) ─┼───────────┼──────────┼────┘
+│  GPIO 25 (PWM 20kHz) ─┼───────────┼──────────┼────┘  ← **PROTÓTIPO TEMPORÁRIO (LD24AJTA)**
+│  GPIO 27 (PWM 50kHz) ─┼───────────┤          │       ← **FUTURO: Buck dedicado (FB + filtro RC)**
 │  GPIO 21 (SDA) ───────┼──────────►│ SDA      │
 │  GPIO 22 (SCL) ───────┼──────────►│ SCL      │
 │  GPIO 18 (IN1) ───────┼──────┐    │ Shunt 10m│
