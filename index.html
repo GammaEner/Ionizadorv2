@@ -1876,6 +1876,69 @@
 
     carregarStatusCobre();
     setInterval(carregarStatusCobre, 30000);
+
+    // ========================================================================
+    // MOCK / SIMULAÇÃO PARA PREVIEW STANDALONE (sem ESP32)
+    // ========================================================================
+    (function() {
+      const mockState = {
+        tensao_v: 12.4, corrente_a: 0.85, resistividade_ohm: 14.2, resistividade_media_ohm: 13.8,
+        divergencia_pct: 2.8, alarme_divergencia: false, estado: 'RUNNING', falha_codigo: '',
+        falha_msg: '', potencia_habilitada: true, sensor_temp_hab: true, bomba_ligada: true,
+        polaridade_direta: true, corrente_atual_pct: 85, horas_ativas: 124.5, em_rampa: false,
+        bomba_hab: true, wifi_conectado: true, wifi_ssid: 'MinhaRede', wifi_ip: '192.168.1.42',
+        volume_definido: true, volume_litros: 45000, manual_ativo: false, modo_choque: false,
+        choque_restante_s: 0, ppm_estimado: 0.28, tem_medicao: true, ppm_ultima_medida: 0.30,
+        dias_desde_medida: 3.2, massa_acum_g: 12.4, carga_desde_medida_ah: 10.5,
+        historico_cobre: [
+          { epoch: Date.now()/1000 - 86400*3, uptime_s: 259200, ppm_medido: 0.30, ppm_estimado: 0.29, massa_acum_g: 12.4 },
+          { epoch: Date.now()/1000 - 86400*10, uptime_s: 201600, ppm_medido: 0.22, ppm_estimado: 0.24, massa_acum_g: 10.1 },
+          { epoch: Date.now()/1000 - 86400*17, uptime_s: 134400, ppm_medido: 0.35, ppm_estimado: 0.33, massa_acum_g: 8.7 },
+        ],
+        temperatura_c: 28.5,
+        falhas_auditoria: [
+          { data: new Date(Date.now()-86400000*2).toLocaleString('pt-BR'), codigo: 'E_OVERCURRENT', motivo: 'Sobrecorrente 1.6A', v: 12.1, a: 1.62, t: 32.1, r: 7.5 },
+          { data: new Date(Date.now()-86400000*5).toLocaleString('pt-BR'), codigo: 'E_UNDERVOLTAGE', motivo: 'Subtensão 8.9V', v: 8.9, a: 0.0, t: 24.0, r: 0.0 },
+        ],
+        agenda: Array.from({length: 7}, () => [
+          { hab: true, ini: '08:00', fim: '10:00', pwm: 100 },
+          { hab: true, ini: '14:00', fim: '16:00', pwm: 80 },
+          { hab: false, ini: '20:00', fim: '21:30', pwm: 100 },
+          { hab: false, ini: '22:00', fim: '23:00', pwm: 100 },
+          { hab: false, ini: '00:00', fim: '00:00', pwm: 100 },
+          { hab: false, ini: '00:00', fim: '00:00', pwm: 100 },
+        ]),
+      };
+      function simulateVariation() {
+        mockState.tensao_v += (Math.random() - 0.5) * 0.1;
+        mockState.corrente_a += (Math.random() - 0.5) * 0.02;
+        mockState.resistividade_ohm = mockState.tensao_v / Math.max(0.01, mockState.corrente_a);
+        mockState.horas_ativas += 1/3600;
+      }
+      const originalFetch = window.fetch;
+      window.fetch = async function(url, options) {
+        await new Promise(r => setTimeout(r, 50 + Math.random() * 100));
+        const method = (options?.method || 'GET').toUpperCase();
+        const body = options?.body ? JSON.parse(options.body) : {};
+        if (url.includes('/api/estado')) { simulateVariation(); return new Response(JSON.stringify(mockState), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/auditoria/falhas')) { return new Response(JSON.stringify(mockState.falhas_auditoria), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/cobre/status')) { return new Response(JSON.stringify({ ppm_estimado: mockState.ppm_estimado, tem_medicao: mockState.tem_medicao, ppm_ultima_medida: mockState.ppm_ultima_medida, dias_desde_medida: mockState.dias_desde_medida, massa_acum_g: mockState.massa_acum_g, carga_desde_medida_ah: mockState.carga_desde_medida_ah }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/cobre/registrar') && method === 'POST') { const ppm = body.ppm_medido; mockState.tem_medicao = true; mockState.ppm_ultima_medida = ppm; mockState.dias_desde_medida = 0; mockState.historico_cobre.unshift({ epoch: Date.now()/1000, uptime_s: Math.round(mockState.horas_ativas * 3600), ppm_medido: ppm, ppm_estimado: ppm, massa_acum_g: mockState.massa_acum_g }); return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/cobre/historico')) { return new Response(JSON.stringify(mockState.historico_cobre), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/ppm/calcular') && method === 'POST') { const vol = mockState.volume_litros || 45000; const delta = Math.max(0, body.ppm_alvo - body.ppm_atual); const massa = (delta * vol) / 1000.0; const horas = massa / 1.185; return new Response(JSON.stringify({ massa_cu_g: massa, horas_recomendadas: horas }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/manual/pwm') && method === 'POST') { if (body.acao === 'iniciar' || body.pwm > 0) { mockState.manual_ativo = true; mockState.corrente_atual_pct = body.pwm || 100; mockState.bomba_ligada = true; } else { mockState.manual_ativo = false; mockState.corrente_atual_pct = 0; mockState.bomba_ligada = false; } return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/choque') && method === 'POST') { if (body.ativo) { mockState.modo_choque = true; mockState.choque_restante_s = (body.duracao_min || 10) * 60; mockState.manual_ativo = false; } else { mockState.modo_choque = false; mockState.choque_restante_s = 0; } return new Response(JSON.stringify({ choque_ativo: mockState.modo_choque, tempo_restante_s: mockState.choque_restante_s }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/reset') && method === 'POST') { mockState.estado = 'RUNNING'; mockState.falha_codigo = ''; mockState.falha_msg = ''; return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/perifericos') && method === 'POST') { return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/wifi/')) { return new Response(JSON.stringify({ mensagem: 'Simulado' }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/volume') && method === 'POST') { mockState.volume_definido = true; mockState.volume_litros = body.volume_litros || 45000; return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        if (url.includes('/api/semanal')) { if (method === 'GET') { return new Response(JSON.stringify({ agenda: mockState.agenda }), { ok: true, headers: { 'Content-Type': 'application/json' } }); } else { mockState.agenda = body.agenda; return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); } }
+        if (url.includes('/api/diagnostico/config') && method === 'POST') { return new Response(JSON.stringify({ ok: true }), { ok: true, headers: { 'Content-Type': 'application/json' } }); }
+        return originalFetch.call(this, url, options);
+      };
+      setInterval(() => { simulateVariation(); if (typeof atualizarDados === 'function') atualizarDados(); }, 1000);
+      console.log('[MOCK] Modo preview ativado - APIs simuladas');
+    })();
   </script><div style="text-align:center; margin-top:14px; padding:10px 0 2px; border-top:1px solid #1f2a3f;">
   <a href="/engenharia" style="font-size:0.72rem; color:#f59e0b; font-weight:800;">🛠️ Página de Engenharia / Teste (bancada) →</a>
 </div></body>
