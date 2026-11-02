@@ -8,7 +8,10 @@
 import { readFileSync, writeFileSync } from 'fs';
 
 const H = readFileSync('include/web_pages.h', 'utf8');
-const MOCK = readFileSync('mock/fetch-mock.js', 'utf8').trimEnd();
+// O arquivo do mock tem um cabeçalho de documentação; o corpo útil começa no IIFE
+const MOCK = readFileSync('mock/fetch-mock.js', 'utf8')
+  .slice(readFileSync('mock/fetch-mock.js', 'utf8').indexOf('(function(){'))
+  .trimEnd();
 
 const seg = (name) => {
   const marker = name + '[] PROGMEM = R"rawliteral(';
