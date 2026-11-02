@@ -75,7 +75,13 @@
 
 ## 3. Detalhes Específicos dos Módulos no Protótipo
 
-### 3.1 Módulo LD24AJTA (Driver Buck Corrente Constante)
+### 3.1 Módulo LD24AJTA (Driver Buck Corrente Constante) — **APENAS PROTÓTIPO / TESTES INICIAIS**
+
+> ⚠️ **Este módulo é uma solução temporária para validação de conceito e bancada.**
+> **Futuramente será substituído por um conversor Buck dedicado (modelo a definir),
+> com controle via PWM filtrado (RC) injetando offset no pino FB do regulador,
+> operando a 50 kHz (GPIO 27, LEDC Ch 3), para maior precisão, eficiência e integração mecânica.**
+
 * **VCC / VIN:** Conectado diretamente nos +12V da fonte principal.
 * **GND:** Ponto comum com o terra do ESP32 e da fonte 12V.
 * **VI / ADJ:** Conectado diretamente ao **GPIO 25** do ESP32 (LEDC Ch 2, 20 kHz).
