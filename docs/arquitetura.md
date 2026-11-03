@@ -11,12 +11,12 @@
 |------|---------|
 | **MCU** | ESP32 DevKit 38 pinos (Arduino-ESP32 core 3.x) |
 | **Topologia** | Corrente Contínua pura (PWM 20 kHz no **LD24AJTA — apenas protótipo**; futuro: conversor Buck dedicado, modelo a definir) + Inversão estática 0 Hz na Ponte H DRV8871 |
-| **Sensores** | INA226 (tensão/corrente high-side, shunt 10 mΩ, I2C 400 kHz), NTC 10k opcional (ADC1) |
+| **Sensores** | INA226 (tensão/corrente high-side, shunt 10 mΩ, I2C 400 kHz), NTC 10k opcional (ADC1) — conversão ratiométrica Beta (B=3950 K padrão, **validar em bancada**) |
 | **Atuadores** | **LD24AJTA (corrente — protótipo temporário)**, DRV8871 (polaridade), Relé bomba aux. (active-low), LEDs status/falha |
 | **Conectividade** | Wi-Fi STA + AP fallback, mDNS `ionizador.local`, API HTTP Basic Auth, WebServer embarcado |
 | **Persistência** | Preferences (NVS): Wi-Fi, senha API/AP, agenda, volume, PID, tempos, calibrações, histórico Cu |
 | **Watchdogs** | Task WDT (30 s), Rede refinado (15 min–48 h, cessa >48 h, inativo em AP) |
-| **Segurança** | Zero strapping pins em acionamento, pull-downs 10k externos, dry-run default, latch FAULT |
+| **Segurança** | Zero strapping pins em acionamento, pull-downs 10k externos, dry-run default, latch FAULT, bloqueio por falha LEDC (E_LEDC_INIT), liberação de potência auditável (só Engenharia) |
 
 ---
 
@@ -218,9 +218,10 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 ```
 1. Preferences::begin("ionizador")
 2. Carrega NVS: Wi-Fi, API, AP, agenda, volume, PID, tempos, Cu, limites, horímetro
-3. PinMode seguros: saídas em estado DESLIGADO antes de OUTPUT
-4. LEDC attach: IN1/IN2 (5kHz), BUCK_CTRL (20kHz), BUCK_FUTURO (50kHz) → todos duty 0
-5. I2C begin 400kHz → INA226 config (média 16, 1.1ms) → Manufacturer ID check (0x5449)
+3. PinMode seguros: saídas em estado DESLIGADO antes de OUTPUT (inclui GPIO 18/19/25/27)
+4. LEDC attach: IN1/IN2 (5kHz), BUCK_CTRL (20kHz), BUCK_FUTURO (50kHz) → duty 0;
+   falha de attach em canal de potência → latch E_LEDC_INIT (saída bloqueada)
+5. I2C begin 400kHz → INA226 config (0x4527: média 16, shunt 1,1ms, bus 332µs) → Manufacturer ID check (0x5449)
 6. Wi-Fi: tenta STA (credenciais salvas) → timeout 10s → fallback AP
 7. mDNS `ionizador.local` + WebServer rotas
 8. Task WDT enable (30s)
@@ -241,12 +242,13 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 | `/api/wifi/scan` | GET | Basic | Lista redes (RSSI, criptografia) |
 | `/api/wifi/ap` | POST | Basic | `{senha}` — senha AP |
 | `/api/ppm/calcular` | POST | Basic | `{ppm_atual, ppm_alvo, fase}` → massa/horas |
-| `/api/ppm/registrar` | POST | Basic | `{ppm_medido}` — autocalibra modelo |
-| `/api/config/*` | POST | Basic | PID, tempos, rampa, inversão, limpeza, Cu, limites, volume |
+| `/api/eng/*` | GET/POST | Basic | Página Engenharia: pid, tempos, inversao, limpeza, cobre, diagnostico, relatorio, reset_fabrica, leds, bomba (só com `FIRMWARE_ENGENHARIA=1`) |
+| `/api/teste/potencia_hab` | POST | Basic | `{habilitada}` — libera/bloqueia potência física (só Engenharia); registra evento na auditoria; recusa com FAULT ativo |
 | `/api/auditoria/exportar.csv` | GET | Basic | CSV histórico falhas |
-| `/api/reset-falha` | POST | Basic | Tenta limpar latch FAULT (valida segurança) |
+| `/api/reset` | POST | Basic | Tenta limpar latch FAULT (valida condições elétricas/térmicas) |
 | `/api/auth/senha` | POST | Basic | `{atual, nova}` — troca senha API |
-| `/api/reboot` | POST | Basic | Reinicia ESP |
+
+> Nota: o registro de medição de cobre usa `POST /api/eng/cobre` com `ppm_medido` (não existe `/api/ppm/registrar`).
 
 ---
 

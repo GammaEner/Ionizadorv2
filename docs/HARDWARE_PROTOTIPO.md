@@ -1,6 +1,6 @@
 # Guia de Hardware e Montagem de Bancada: Protótipo Ionizador Smart V1
 
-> **Versão alinhada ao firmware `src/main.cpp` v1.1.0** — Pinagem, topologia, módulos e procedimentos de teste reflentem o código de produção.
+> **Versão alinhada ao firmware `src/main.cpp` v1.1.1 (branch V03.1)** — Pinagem, topologia, módulos e procedimentos de teste reflentem o código de produção.
 
 ---
 
@@ -14,7 +14,7 @@
 | **Ponte H IN2** | **GPIO 19** | Saída LEDC Ch 1 (5 kHz / 0 Hz estático) | Pino **IN2** do módulo DRV8871 | Pull-down 10 kΩ externo ao GND |
 | **I2C SDA (INA226)** | **GPIO 21** | I2C Dados (400 kHz) | Pino **SDA** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
 | **I2C SCL (INA226)** | **GPIO 22** | I2C Clock (400 kHz) | Pino **SCL** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
-| **Sensor Temp (NTC)** | **GPIO 32** | Entrada Analógica ADC1_CH4 | Divisor NTC 10k para 3.3V / resistor 10k GND + 100 nF cerâmico | **Opcional** (desativável via web → fallback 25°C) |
+| **Sensor Temp (NTC)** | **GPIO 32** | Entrada Analógica ADC1_CH4 | Divisor NTC 10k ao +3.3V / resistor fixo 10k ao GND + 100 nF cerâmico | **Opcional** (desativável via web → fallback 25°C). Conversão: modelo Beta ratiométrico (B=3950 K padrão — **validar em bancada**) |
 | **Relé Bomba Auxiliar** | **GPIO 26** | Saída Digital (Active-Low) | Módulo Relé 5V/12V com optoacoplador | Pull-up 10 kΩ ao +3.3V no pino do opto |
 | **LED Status Onboard** | **GPIO 2** | Saída Digital | LED Azul na placa ESP32 | — |
 | **LED Status Operacional** | **GPIO 23** | Saída Digital | LED Verde no painel via resistor 330Ω | Pino **livre de strapping** |
@@ -149,7 +149,7 @@
 3. **Confirme no multímetro**: corrente ≈ 500 mA (resistor 10 Ω @ ~5 V).
 4. **Confirme INA226**: `I ≈ 0.50 A`, `V ≈ 5.0 V`, `R ≈ 10 Ω` (card resistividade).
 5. Teste **inversão manual** (botão na Engenharia): corrente cai a 0, 500 ms pausa, polaridade inverte, rampa sobe — sem centelhas nem picos.
-6. Teste **proteção célula sem água**: desconecte carga → prossiga para sondagem (5% duty) → após 1 s corrente < 20 mA → deve travar `E_CELULA_SEMA_AGUA`.
+6. Teste **proteção célula sem água**: desconecte carga → prossiga para sondagem (5% duty) → após 1 s corrente abaixo de 50% da esperada (mínimo entre 5%×I_nominal e 5%×V/R_média) → deve travar `E_CELULA_SEMA_AGUA`.
 
 ### 5.4 Teste de Proteções
 | Proteção | Como Provocar | Esperado |
@@ -161,6 +161,7 @@
 | `E_OVERTEMP` | Aquecer NTC (se ativo) > 60°C | `OVERTEMP_HOLD` → auto-reset < 50°C |
 | `E_I2C_FAILURE` | Desconectar SDA/SCL INA226 | 5 falhas → 9 pulsos SCL → retry → latch FAULT |
 | `E_SENSOR_FREEZE` | Curto SDA no GND (simula travamento) | 30 s → latch FAULT |
+| `E_LEDC_INIT` | Simular falha de attach LEDC (bancada) | Latch FAULT no boot; saída de potência permanentemente bloqueada |
 
 ### 5.5 Teste de Limpeza 1:2:1
 1. Na aba **Manual**, selecione 5 min, clique **Iniciar Limpeza**.
@@ -188,10 +189,12 @@
 - [ ] Pull-up 10k: GPIO 26 (opto relé) medido 10 kΩ para +3.3V
 - [ ] Shunt INA226: 10 mΩ confirmado (multímetro 4 fios)
 - [ ] NTC 10k + 100nF em GPIO 32 (ou desativado na web)
+- [ ] **Validar conversão de temperatura em bancada** (banho quente vs. termômetro; B=3950 K é padrão não confirmado do componente)
 - [ ] Fonte 12V estável 11.5–13.5 V sob carga
 - [ ] DRV8871 VM conectado **pós-INA226** (lado alto do shunt)
 - [ ] Eletrodos de cobre: fixação mecânica, sem tensão residual
 - [ ] Dry-run: `POWER_STAGE_ENABLED = false` → sensores OK, sem falhas
+- [ ] Liberação de potência (Engenharia) registra evento na auditoria e é recusada com FAULT ativo
 - [ ] Carga dummy: PID mantém corrente alvo ±5%, inversão limpa
 - [ ] Limpeza 1:2:1 executa completa, retorna polo original
 - [ ] Agenda NTP + fallback relógio interno OK
