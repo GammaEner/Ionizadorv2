@@ -212,6 +212,14 @@ namespace IonizadorConfig {
     constexpr uint8_t  PROBE_PWM_PERCENT   = 5;    // nível baixo de sondagem (0-100%)
     constexpr uint32_t PROBE_DURATION_MS   = 3000; // 3s monitorando sobrecorrente/curto
     constexpr uint32_t STABILIZATION_MS    = 2000; // 2s de estabilização antes da rampa
+    // Detecao de celula sem agua: limiar RELATIVO a corrente ESPERADA na sondagem
+    // (minimo entre o modelo calibrado duty x I nominal e o modelo resistivo
+    // duty x V/R media), em vez de um valor absoluto fixo que disparava falso
+    // positivo com celulas de alta resistencia. Se o limiar resultante cair
+    // abaixo de PROBE_FALHA_LIMIAR_MIN_A, a deteccao e suspensa (fail-safe:
+    // nunca dispara falso positivo; curto-circuito continua detectado).
+    constexpr float PROBE_FALHA_FRACAO_ESPERADA = 0.5f; // dispara se I < 50% da esperada
+    constexpr float PROBE_FALHA_LIMIAR_MIN_A    = 0.002f; // so detecta se o limiar for >= 2 mA
 
     // Inversão Periódica de Polaridade do DRV8871 (0 Hz estático durante o ciclo)
     constexpr uint32_t INVERSAO_INTERVALO_PADRAO_S     = 3600; // Tempo MÁXIMO entre inversões (s)

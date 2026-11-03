@@ -1024,13 +1024,31 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::PROBING_OVERCURRENT) {
         correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
         aplicarSaidaPotencia(correnteAtualPct);
-        // Detecção elétrica (SUBSTITUI O FLUXOSTATO): com potência liberada e duty
-        // de sondagem aplicado, corrente ≈ 0 após 1 s indica célula fora d'água
-        // ou circuito aberto (fiação/eletrodo).
+        // Deteccao eletrica (SUBSTITUI O FLUXOSTATO): com potencia liberada e duty
+        // de sondagem aplicado, compara a corrente medida com a ESPERADA - o menor
+        // dos dois modelos disponiveis: (1) cadeia calibrada duty x pidINominalA
+        // e (2) modelo resistivo duty x V/resistividadeMedia. Dispara
+        // E_CELULA_SEMA_AGUA se a medida cair abaixo de 50% da esperada (celula
+        // fora d'agua / circuito aberto). O limiar relativo nao dispara falso
+        // positivo com celulas de alta resistencia; sem modelo confiavel
+        // (limiar < 2 mA) a deteccao e simplesmente suspensa (fail-safe).
         if (saidaPotenciaHabilitada && leituraSensorValida &&
-            (millis() - msInicioProbe > 1000) && sensorCorrenteA < 0.02f) {
-            registrarFalha("E_CELULA_SEMA_AGUA", "Corrente nula na sondagem: célula sem água ou circuito aberto");
-            return;
+            (millis() - msInicioProbe > 1000)) {
+            float esperadaDutyA = ((float)IonizadorConfig::PROBE_PWM_PERCENT / 100.0f) * pidINominalA;
+            float esperadaResistivaA = 0.0f;
+            if (resistividadeMediaOhm > 0.5f && sensorTensaoV > 1.0f) {
+                esperadaResistivaA = ((float)IonizadorConfig::PROBE_PWM_PERCENT / 100.0f) *
+                                     (sensorTensaoV / resistividadeMediaOhm);
+            }
+            float esperadaProbeA = (esperadaResistivaA > 0.0f) ?
+                                   ((esperadaDutyA < esperadaResistivaA) ? esperadaDutyA : esperadaResistivaA) :
+                                   esperadaDutyA;
+            float limiarProbeA = IonizadorConfig::PROBE_FALHA_FRACAO_ESPERADA * esperadaProbeA;
+            if (limiarProbeA >= IonizadorConfig::PROBE_FALHA_LIMIAR_MIN_A &&
+                sensorCorrenteA < limiarProbeA) {
+                registrarFalha("E_CELULA_SEMA_AGUA", "Corrente muito abaixo da esperada na sondagem: celula sem agua ou circuito aberto");
+                return;
+            }
         }
         if (leituraSensorValida && sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
             registrarFalha("E_SHORT_CIRCUIT", "Sobrecorrente na sondagem inicial (possivel curto-circuito)");
