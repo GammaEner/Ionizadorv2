@@ -2147,10 +2147,20 @@ void setupServidorWeb() {
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             int hab = jsonBooleano(server.arg("plain").c_str(), "habilitada");
-            if (hab == 1) saidaPotenciaHabilitada = true;
-            else if (hab == 0) {
+            if (hab == 1) {
+                // Liberacao recusada com falha ativa: o latch FAULT so sai por
+                // /api/reset com condicoes de seguranca confirmadas.
+                if (estadoSistema == SystemState::FAULT) {
+                    server.send(409, "application/json",
+                                "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: resolva a causa e use /api/reset antes de liberar a potencia\"}");
+                    return;
+                }
+                saidaPotenciaHabilitada = true;
+                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica LIBERADA via rota de engenharia");
+            } else if (hab == 0) {
                 saidaPotenciaHabilitada = false;
                 aplicarSaidaPotencia(0);
+                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica BLOQUEADA via rota de engenharia");
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
