@@ -93,6 +93,19 @@ namespace IonizadorConfig {
     // (reserva para NTC do terminal, lado seco — fase futura).
     // ========================================================================
     constexpr uint8_t PIN_SENSOR_TEMP          = 32; // ADC1_CH4 (NTC 10k / LM35 / Sensor de Temperatura)
+    // Conversao do sensor de temperatura: divisor com NTC 10k ao +3.3V e resistor
+    // fixo 10k ao GND (conforme HARDWARE_PROTOTIPO.md). Conversao ratiometrica
+    // (modelo Beta): a razao de tensao do ADC cancela a referencia de 3.3V.
+    // BETA=3950K e o valor tipico de NTC 10k - NAO CONFIRMADO com o componente
+    // montado. VALIDAR EM BANCADA (banho quente comparado a termometro) antes de
+    // confiar na protecao termica (corte 60 C / rearme 50 C).
+    constexpr float NTC_BETA_K     = 3950.0f;  // constante Beta do termistor [K]
+    constexpr float NTC_R25_OHM    = 10000.0f; // resistencia nominal do NTC a 25 C [ohm]
+    constexpr float NTC_R_FIXO_OHM = 10000.0f; // resistor fixo do divisor (ao GND) [ohm]
+    constexpr float NTC_T0_K       = 298.15f;  // 25 C em Kelvin
+    // Faixa plausivel da temperatura CALCULADA (fora -> leitura invalida)
+    constexpr float TEMP_CALC_MIN_C = -10.0f;
+    constexpr float TEMP_CALC_MAX_C = 110.0f;
 
     // Canais Analógicos Backup Opcionais (ADC1 dedicada)
     constexpr uint8_t PIN_SENSOR_TENSAO_BACKUP   = 34; // ADC1_CH6 (Divisor resistivo de backup)
