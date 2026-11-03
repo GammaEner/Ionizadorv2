@@ -475,7 +475,8 @@ void inicializarINA226() {
     Wire.begin(IonizadorConfig::PIN_I2C_SDA, IonizadorConfig::PIN_I2C_SCL);
     Wire.setClock(400000); // Fast Mode 400 kHz
 
-    // Configura o INA226: Média de 16 amostras, conversão 1.1ms em Shunt e Bus
+    // Configura o INA226 (0x4527): média de 16 amostras, conversão 1,1 ms no
+    // shunt e 332 µs no bus - tempo total de conversão ~23 ms (adequado a 10 Hz)
     Wire.beginTransmission(IonizadorConfig::INA226_I2C_ADDR);
     Wire.write(0x00); // Configuration Register
     Wire.write(0x45); // MSB
@@ -3128,7 +3129,8 @@ void setup() {
     Serial.println("Buck Futuro: GPIO 27 reservado (LEDC Ch 3 / 50 kHz)");
     Serial.println("Ponte H: DRV8871 (IN1=18, IN2=19) - Inversão 0 Hz");
     Serial.println("Sensor I2C: INA226 (SDA=21, SCL=22) c/ Pull-ups 4k7");
-    Serial.println("Fluxostato: GPIO 33 (Debounce 500ms + Filtro RC)");
+    Serial.println("Intertravamento celula: sondagem eletrica (corrente ~0 a 5% de duty)");
+    Serial.println("Sensor Temp: NTC 10k GPIO 32 (Beta 3950K - VALIDAR EM BANCADA)");
     Serial.println("LED Status: GPIO 23 (Pino limpo sem strapping)");
     Serial.println("Relé Bomba: GPIO 26 (Optoisolado Active-Low)");
     Serial.println("Strapping Pins: GPIO 2, 0, 12, 15 mantidos livres");

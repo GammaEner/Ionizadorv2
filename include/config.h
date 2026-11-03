@@ -35,7 +35,7 @@ namespace IonizadorConfig {
     // VERSÃO DO FIRMWARE (exibida na página de Engenharia e no relatório
     // de comissionamento; incremente a cada build liberada)
     // ========================================================================
-    constexpr const char* FIRMWARE_VERSION = "1.1.0";
+    constexpr const char* FIRMWARE_VERSION = "1.1.1"; // branch V03.1
 
     // ========================================================================
     // LIMITES DE AJUSTE EM BANCADA DOS PARÂMETROS DE TEMPO (NVS)
@@ -364,16 +364,6 @@ struct RegistroFalhaAuditoria {
     float resistividade_ohm;
     bool fluxo_detectado;      // true="Com Fluxo", false="Sem Fluxo"
     uint8_t modo_operacao;     // 0=Manual, 1=Semanal, 2=Choque
-};
-
-// Estrutura de calibração de falhas na NVS
-struct ParametrosFalha {
-    float tensao_min_v;
-    float tensao_max_v;
-    float corrente_max_a;
-    float temp_max_c;
-    float temp_reset_c;
-    uint32_t dead_time_ms;
 };
 
 // Resultado do cálculo de dosagem de cobre (PPM)
