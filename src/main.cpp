@@ -212,38 +212,6 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 22. Parâmetros de bancada: tempos e rampa — leitura (GET) e gravação NVS (POST)
-    server.on("/api/eng/tempos", HTTP_GET, []() {
-        if (!autenticado()) return;
-        bool alterado = (tempoPreFluxoS != IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S ||
-                         tempoPospurgaS != IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S ||
-                         duracaoSondagemMs != IonizadorConfig::PROBE_DURATION_MS ||
-                         tempoEstabilizacaoMs != IonizadorConfig::STABILIZATION_MS ||
-                         deadTimeInversaoMs != IonizadorConfig::DRV8871_DEAD_TIME_MS ||
-                         rampaIncSubidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
-                         rampaIncDescidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
-                         rampaPassoMs != IonizadorConfig::RAMP_STEP_MS);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
-            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u,"
-            "\"padrao_fabrica\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
-            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u},"
-            "\"alterado_do_padrao\":%s}",
-            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
-            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
-            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs,
-            (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S,
-            (unsigned)IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S,
-            (unsigned)IonizadorConfig::PROBE_DURATION_MS,
-            (unsigned)IonizadorConfig::STABILIZATION_MS,
-            (unsigned)IonizadorConfig::DRV8871_DEAD_TIME_MS,
-            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
-            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
-            (unsigned)IonizadorConfig::RAMP_STEP_MS,
-            alterado ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     server.on("/api/eng/tempos", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
