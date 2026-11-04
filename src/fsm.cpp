@@ -210,7 +210,7 @@ void atualizarRampaCorrente() {
     // corrente no setpoint derivado do alvo (sp = alvo% × I nominal).
     // Em Engenharia pode ser suspenso p/ teste A/B em malha aberta.
     if (pidPodeAtuar()) {
-        correnteAtualPct = pidPasso();
+        correnteAtualPct = pidPasso(sensorCorrenteA);
     } else {
         pidResetar();
     }
