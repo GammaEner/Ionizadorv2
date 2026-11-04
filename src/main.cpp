@@ -212,77 +212,7 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-    server.on("/api/eng/pid", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
-            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
-                pidKp = IonizadorConfig::PID_KP_PADRAO;
-                pidKi = IonizadorConfig::PID_KI_PADRAO;
-                pidKd = IonizadorConfig::PID_KD_PADRAO;
-                pidINominalA = IonizadorConfig::PID_INOMINAL_PADRAO_A;
-                prefs.remove("pid_kp"); prefs.remove("pid_ki"); prefs.remove("pid_kd"); prefs.remove("pid_inom");
-                Serial.println("[ENG] Ganhos do PID restaurados para os padroes de fabrica.");
-            } else {
-                float f = jsonDecimal(corpo, "kp", -1.0f);
-                if (f >= 0.0f) {
-                    pidKp = constrain(f, 0.0f, IonizadorConfig::PID_KP_MAX);
-                    prefs.putFloat("pid_kp", pidKp);
-                }
-                f = jsonDecimal(corpo, "ki", -1.0f);
-                if (f >= 0.0f) {
-                    pidKi = constrain(f, 0.0f, IonizadorConfig::PID_KI_MAX);
-                    prefs.putFloat("pid_ki", pidKi);
-                }
-                f = jsonDecimal(corpo, "kd", -1.0f);
-                if (f >= 0.0f) {
-                    pidKd = constrain(f, 0.0f, IonizadorConfig::PID_KD_MAX);
-                    prefs.putFloat("pid_kd", pidKd);
-                }
-                f = jsonDecimal(corpo, "inom_a", -1.0f);
-                if (f >= 0.0f) {
-                    // Corrente nominal a 100% de duty (calibração da célula na bancada)
-                    pidINominalA = constrain(f, IonizadorConfig::PID_INOMINAL_MIN_A, IonizadorConfig::PID_INOMINAL_MAX_A);
-                    prefs.putFloat("pid_inom", pidINominalA);
-                }
-                // Compatibilidade: setpoint em A agora deriva do alvo % da FSM
-                f = jsonDecimal(corpo, "setpoint_a", -1.0f);
-                if (f >= 0.0f && pidINominalA > 0.05f) {
-                    long pctSp = (long)(((float)f / pidINominalA) * 100.0f + 0.5f);
-                    correnteTargetPct = (uint8_t)constrain(pctSp, 0, 100);
-                    Serial.printf("[ENG] Setpoint %.2fA -> alvo %d%% (I nom %.2fA)\n",
-                                  f, (int)correnteTargetPct, pidINominalA);
-                }
-            }
-            // Teste A/B de bancada: "malha_aberta_teste" suspende o PID (rampa pura).
-            // "ativo" mantido por compatibilidade: 1 = malha fechada, 0 = malha aberta.
-            int aberta = jsonBooleano(corpo, "malha_aberta_teste");
-            if (aberta < 0) {
-                int at = jsonBooleano(corpo, "ativo");
-                if (at >= 0) aberta = (at == 1) ? 0 : 1;
-            }
-            if (aberta == 1) {
-                pidMalhaAbertaTeste = true;
-                pidResetar();
-                prefs.putBool("pid_aberta", true);
-            } else if (aberta == 0) {
-                pidMalhaAbertaTeste = false;
-                pidResetar();
-                prefs.putBool("pid_aberta", false);
-            }
-            Serial.printf("[ENG] PID: malha_fechada=%s sp=%.2fA inom=%.2fA Kp=%.1f Ki=%.1f Kd=%.1f\n",
-                          (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(),
-                          pidINominalA, pidKp, pidKi, pidKd);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f}",
-            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
-            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 27. Limpeza de Eletrodos (bancada): parâmetros NVS + status da sessão 1:2:1
+        // 27. Limpeza de Eletrodos (bancada): parâmetros NVS + status da sessão 1:2:1
     server.on("/api/eng/limpeza", HTTP_GET, []() {
         if (!autenticado()) return;
         uint32_t restanteS = 0;
