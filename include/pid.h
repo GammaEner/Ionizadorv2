@@ -12,6 +12,9 @@ void pidResetar();
 // Um passo do controlador (chamado a cada rampaPassoMs). Retorna duty 0-100%.
 uint8_t pidPasso();
 
+// Setpoint efetivo em ampères: alvo% × I nominal, ou LIMPEZA_INOM_A durante a limpeza.
+float pidSetpointEfetivoA();
+
 // Verdadeiro quando o PID pode atuar (potência liberada, leitura válida,
 // alvo > 0, sem dead-time, em RUNNING e, na Engenharia, sem teste de malha aberta).
 bool pidPodeAtuar();
