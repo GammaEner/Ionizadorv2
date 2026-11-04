@@ -68,7 +68,6 @@ void registrarRotasConfig() {
     });
 
     // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
-#if FIRMWARE_ENGENHARIA
         // ---- Configuração de Rede Wi-Fi (STA) e Ponto de Acesso ----
     server.on("/api/wifi/scan", HTTP_GET, []() {
         if (!autenticado()) return;
