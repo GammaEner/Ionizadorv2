@@ -23,6 +23,7 @@
 // ============================================================================
 
 void registrarRotasEng() {
+#if FIRMWARE_ENGENHARIA
     // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
     server.on("/api/eng/inversao", HTTP_GET, []() {
         if (!autenticado()) return;
@@ -61,7 +62,6 @@ void registrarRotasEng() {
             (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
         server.send(200, "application/json", jsonBufferEstatico);
     });
-#endif
 
 server.on("/api/teste/potencia_hab", HTTP_POST, []() {
         if (!autenticado()) return;
@@ -87,7 +87,6 @@ server.on("/api/teste/potencia_hab", HTTP_POST, []() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
-#endif
 
 server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!autenticado()) return;
@@ -135,9 +134,7 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario);
         server.send(200, "application/json", jsonBufferEstatico);
     });
-#endif
 
-#if FIRMWARE_ENGENHARIA
     // 20. Acionamento DIRETO da Bomba Auxiliar (bypass da sequência automática;
     //     permitido apenas com o sistema em repouso para não brigar com a FSM)
     server.on("/api/eng/bomba", HTTP_POST, []() {
@@ -785,6 +782,6 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         }
         server.sendContent("");
     });
-#endif
 
+#endif
 }
