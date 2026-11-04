@@ -168,43 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-server.on("/api/cobre/exportar.csv", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.sendHeader("Content-Disposition", "attachment; filename=\"historico_cobre.csv\"");
-        server.send(200, "text/csv; charset=utf-8", "");
-        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
-        char linhaCuU[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
-        char dbufU[24] = "epoch_invalido";
-        for (uint8_t i = 0; i < cuHistTotal; i++) {
-            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
-            RegistroCobre &m = historicoCobre[idx];
-            if (m.epoch > 0) {
-                time_t t = (time_t)m.epoch;
-                struct tm *lt = localtime(&t);
-                if (lt) strftime(dbufU, sizeof(dbufU), "%Y-%m-%d %H:%M:%S", lt);
-            } else {
-                snprintf(dbufU, sizeof(dbufU), "boot+%us", (unsigned)m.uptime_s);
-            }
-            snprintf(linhaCuU, sizeof(linhaCuU), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
-                     i + 1, dbufU, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
-                     m.massa_acum_g, m.corrente_a);
-            server.sendContent(linhaCuU);
-        }
-        server.sendContent("");
-    });
-
-    // 10. Reset Manual do Barramento I2C (rota de bancada)
-#if FIRMWARE_ENGENHARIA
-    server.on("/api/i2c/reset", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        recoverI2CBus();
-        falhasConsecutivasI2C = 0;
-        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
-    });
-#endif
-
     // 11. Ajuste de Corrente Manual com Rampa
     server.on("/api/manual/pwm", HTTP_POST, []() {
         if (!autenticado()) return;
