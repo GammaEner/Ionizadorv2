@@ -655,8 +655,6 @@
     let manualAtivoUI = false; // estado do controle manual informado pelo ESP32
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
-    let fasePpmAtual = 'inicial';
-
     // Rastreamento resiliente de conexão e heartbeat com o ESP32
     let ultimaAtualizacaoSucesso = Date.now();
     let atualizacaoEmAndamento = false;
@@ -1076,98 +1074,8 @@
       } catch (e) {}
     }
 
-    // =========================================================================
-    // BLOCO 3A: MEDIÇÃO E CALCULADORA DE DOSAGEM DE COBRE (PPM)
-    // =========================================================================
-    function selecionarFasePPM(fase) {
-      fasePpmAtual = fase;
-      document.getElementById('tab-fase-ini').classList.toggle('active', fase === 'inicial');
-      document.getElementById('tab-fase-man').classList.toggle('active', fase === 'manutencao');
-
-      const orientacao = document.getElementById('ppm-orientacao-box');
-      const badge = document.getElementById('ppm-status-badge');
-      const inpAlvo = document.getElementById('inp-ppm-alvo');
-
-      if (fase === 'inicial') {
-        badge.textContent = "DOSAGEM ELEVADA";
-        badge.style.background = "#0e3a53";
-        inpAlvo.value = "0.40"; // Teto da faixa segura (0.20 a 0.40 ppm)
-        orientacao.innerHTML = "<strong>Fase Inicial (Tratamento Rápido)</strong>: Realize testes com fita/fotômetro <strong>a cada 2 a 3 dias</strong> até que o residual atinja entre 0.30 e 0.40 PPM.";
-      } else {
-        badge.textContent = "ESTABILIDADE";
-        badge.style.background = "#064e3b";
-        inpAlvo.value = "0.30"; // Alvo ótimo de fábrica
-        orientacao.innerHTML = "<strong>Fase de Manutenção</strong>: Medições <strong>espaçadas a cada 7 a 15 dias</strong> para garantir residual estável de 0.20 a 0.40 PPM sem risco de manchas.";
-      }
-      calcularDosagemPPM();
-    }
-
-    async function calcularDosagemPPM() {
-      const medido = parseFloat(document.getElementById('inp-ppm-atual').value) || 0;
-      const alvo = parseFloat(document.getElementById('inp-ppm-alvo').value) || 0.30;
-      const fase = fasePpmAtual;
-
-      if (alvo < 0.20 || alvo > 0.40) {
-        exibirToast("Alvo PPM deve estar entre 0.20 e 0.40 (faixa segura de cobre)", "aviso");
-      }
-
-      const btn = document.getElementById('btn-calc-ppm');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '⏳ Calculando via ESP32...';
-      }
-
-      try {
-        const res = await fetch('/api/ppm/calcular', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ppm_atual: medido, ppm_alvo: alvo, fase: fase})
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = await res.json();
-
-        const massaG = Number(d.massa_cu_g || 0);
-        const horasH = Number(d.horas_recomendadas || 0);
-
-        document.getElementById('ppm-resultado-massa').textContent = `${massaG.toFixed(2)} g`;
-        document.getElementById('ppm-resultado-horas').textContent = `${horasH.toFixed(1)} h`;
-
-        if (horasH <= 0.05) {
-          document.getElementById('ppm-recomendacao-txt').textContent = 
-            `PPM medido (${medido.toFixed(2)}) já atingiu o alvo (${alvo.toFixed(2)}). Nenhuma dosagem necessária no momento.`;
-          exibirToast("Nível de cobre já adequado. Nenhuma dosagem necessária.", "sucesso");
-        } else {
-          document.getElementById('ppm-recomendacao-txt').textContent = 
-            `Necessário dosar ${massaG.toFixed(2)}g de cobre puro (${horasH.toFixed(1)}h a 1.0A). Indicado aplicar via Modo Choque ou janelas semanais.`;
-          exibirToast(`Cálculo concluído: ${horasH.toFixed(1)}h necessárias (${massaG.toFixed(2)}g Cu)`, "sucesso");
-        }
-      } catch (e) {
-        console.warn("[PPM] Fallback local de cálculo:", e);
-        const vol = lerMilhar('inp-piscina-vol');
-        const delta = Math.max(0, alvo - medido);
-        const massa = (delta * vol) / 1000.0;
-        const horas = massa / 1.185; // Lei de Faraday a 1.0A
-
-        document.getElementById('ppm-resultado-massa').textContent = `${massa.toFixed(2)} g`;
-        document.getElementById('ppm-resultado-horas').textContent = `${horas.toFixed(1)} h`;
-        document.getElementById('ppm-recomendacao-txt').textContent = 
-          `Cálculo local: ${massa.toFixed(2)}g de Cu (~${horas.toFixed(1)}h a 1.0A para ${vol.toLocaleString('pt-BR')} L).`;
-        exibirToast(`Cálculo local estimado: ${horas.toFixed(1)}h de ionização`, "info");
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '📊 Calcular Dosagem & Horas';
-        }
-      }
-    }
-
-    function aplicarTempoCalculado() {
-      const texto = document.getElementById('ppm-resultado-horas').textContent;
-      const horas = Math.max(1, Math.min(6, Math.round(parseFloat(texto) || 2)));
-      document.getElementById('sel-choque-horas').value = horas;
-      trocarAba('manual');
-      exibirToast(`Tempo de ${horas}h configurado para o Modo Choque!`, "sucesso");
-    }
+    // BLOCO 3A: DOSAGEM DE COBRE — a antiga calculadora foi removida; o card de
+    // medições exibe diretamente as horas estimadas para atingir o alvo (0,30 ppm).
 
     // Formata o campo com separador de milhar (ex.: 40.000)
     function formatarMilhar(el) {
@@ -1275,17 +1183,21 @@
             </label>
           </div>
           <div class="win-fields">
-            <div>
-              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span>
-              <input type="time" value="${j.ini}" 
-                oninput="atualizarHorarioJanela(${idx}, 'ini', this.value)" 
-                onchange="atualizarHorarioJanela(${idx}, 'ini', this.value)">
+            <div class="win-time">
+              <span class="win-time-lbl">Início</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'ini','h',this.value)">${opcoesHora(j.ini)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'ini','m',this.value)">${opcoesMinuto(j.ini)}</select>
+              </div>
             </div>
-            <div>
-              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span>
-              <input type="time" value="${j.fim}" 
-                oninput="atualizarHorarioJanela(${idx}, 'fim', this.value)" 
-                onchange="atualizarHorarioJanela(${idx}, 'fim', this.value)">
+            <div class="win-time">
+              <span class="win-time-lbl">Fim</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'fim','h',this.value)">${opcoesHora(j.fim)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'fim','m',this.value)">${opcoesMinuto(j.fim)}</select>
+              </div>
             </div>
           </div>
           <div class="win-slider-box">
@@ -1316,6 +1228,28 @@
 
     function atualizarHorarioJanela(idx, campo, valor) {
       agenda[diaAtivo][idx][campo] = valor;
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+    }
+
+    // Constrói as opções de hora (00-23) e minuto (00-55, passo 5) para os selects das janelas
+    function opcoesHora(hhmm) {
+      const h = (hhmm || '00:00').split(':')[0];
+      let s = '';
+      for (let i = 0; i < 24; i++) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === h ? ' selected' : ''}>${v}h</option>`; }
+      return s;
+    }
+    function opcoesMinuto(hhmm) {
+      const m = (hhmm || '00:00').split(':')[1] || '00';
+      let s = '';
+      for (let i = 0; i < 60; i += 5) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === m ? ' selected' : ''}>${v}</option>`; }
+      return s;
+    }
+    function atualizarHoraJanela(idx, campo, parte, valor) {
+      const cur = (agenda[diaAtivo][idx][campo] || '00:00').split(':');
+      const h = (parte === 'h') ? valor : cur[0];
+      const m = (parte === 'm') ? valor : (cur[1] || '00');
+      agenda[diaAtivo][idx][campo] = h + ':' + m;
       agendaModificada = true;
       verificarEExibirAlertaConflito();
     }
