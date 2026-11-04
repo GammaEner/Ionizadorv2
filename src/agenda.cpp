@@ -9,6 +9,7 @@
 #include "pid.h"
 #include "tempo_ntp.h"
 #include "util_json.h"
+#include "comandos.h"
 
 // ============================================================================
 // Agenda semanal — movida de src/main.cpp na Fase A4 (mecânica).
@@ -141,15 +142,15 @@ void atualizarAgendaSemanal() {
         if (!agendaJaIniciou && consumida) {
             agendaRodando = false; // janela suprimida: aguarda a próxima
         } else if (!agendaJaIniciou && estadoSistema == SystemState::OFF) {
-            iniciarJanelaAgenda(dia, achou);
+            // Nível 1: este agendador roda na task de rede, então NÃO inicia a
+            // ionização aqui — pede ao controle, que revalida ao aplicar.
+            comandosEnfileirar(Cmd::AGENDA_INICIAR, (uint8_t)dia, (uint8_t)achou);
         } else if (!agendaJaIniciou) {
             agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
         }
     } else {
         if (agendaRodando) {
-            correnteTargetPct = 0;
-            if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
-            Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
+            comandosEnfileirar(Cmd::AGENDA_ENCERROU);
         }
         agendaRodando = false;
         agendaDiaAtivo = -1;
