@@ -27,6 +27,14 @@ enum class ModoOperacao {
     CHOQUE
 };
 
+// Modo de operação escolhido pelo usuário (persistido na NVS). É separado de
+// ModoOperacao, que é apenas o rótulo da ORIGEM da run atual (auditoria/limpeza).
+enum class ModoUsuario {
+    ACOMPANHA_BOMBA, // default: segue a energização (timer externo em paralelo)
+    AGENDADO,        // opera apenas nas janelas semanais habilitadas
+    MANUAL           // opera somente por comando manual explícito
+};
+
 enum class SystemState {
     BOOT_WAIT,
     OFF,
@@ -53,6 +61,7 @@ bool apLigado = false;  // estado do Ponto de Acesso
 
 SystemState estadoSistema = SystemState::BOOT_WAIT;
 ModoOperacao modoAtivo = ModoOperacao::MANUAL;
+ModoUsuario modoUsuario = ModoUsuario::ACOMPANHA_BOMBA; // default de fábrica
 
 // Sanidade dos canais LEDC de potencia (IN1/IN2/Buck): false se algum falhou no
 // attach no boot - bloqueia a aplicacao de potencia (nunca operar com canal morto)
@@ -170,6 +179,15 @@ unsigned long msInicioFaseLimpeza = 0;
 bool limpezaPendAgenda = false;       // purga pedida pela agenda semanal
 bool limpezaPendManual = false;       // limpeza pedida manualmente
 int8_t limpezaUltimoDia = -1;         // último dia da semana com purga (PURGA_MODO 1)
+
+// --- Modo "Acompanha a Bomba" e limpeza periódica (persistidos na NVS) ---
+uint8_t modoAcompanhaCorrentePct = IonizadorConfig::MODO_ACOMPANHA_CORRENTE_PCT_PADRAO;
+float limpezaIntervaloHoras = IonizadorConfig::LIMPEZA_INTERVALO_HORAS_PADRAO;
+float horasDesdeLimpeza = 0.0f;   // horas de ionização acumuladas desde a última limpeza
+
+// --- Histerese da agenda: janela "consumida" por override manual ---
+int8_t agendaJanelaConsumidaDia = -1;
+int8_t agendaJanelaConsumidaSlot = -1;
 
 // Controle de Corrente Contínua (LD24AJTA / Buck Driver) e DRV8871
 bool polaridadeDireta = true; // true = IN1 ativo (100%), false = IN2 ativo (100%)
@@ -346,6 +364,10 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva);
 bool horaValida();
 void gerenciarHorario();
 void atualizarAgendaSemanal();
+const char* nomeModoUsuario(ModoUsuario m);
+bool agendaJanelaAberta(int &diaOut, int &slotOut);
+void aplicarModoUsuario(bool noBoot);
+void verificarLimpezaPeriodica();
 bool parsearAgendaJSON(const char* corpo);
 void acumularHorimetro();
 void gerenciarConectividadeRede();
@@ -807,6 +829,8 @@ void encerrarSessaoLimpeza(bool abortada) {
     pidResetar();
     registrarEventoAuditoria("LIMPEZA_ELETRODOS",
         abortada ? "Limpeza interrompida (intertravamento)" : "Limpeza concluída (1:2:1, polaridade restaurada)");
+    horasDesdeLimpeza = 0.0f; // reinicia o intervalo da limpeza periódica
+    prefs.putFloat("lim_h_acum", 0.0f);
 }
 
 // Inicia a Limpeza de Eletrodos (substitui o antigo "Modo Choque").
@@ -856,7 +880,11 @@ void cancelarLimpeza(bool encerrarSessao) {
     // NUNCA sobrescrever um estado de FAULT: o latch de falha só pode ser
     // liberado por aplicarResetFalha() com confirmação real de segurança.
     if (estadoSistema != SystemState::FAULT) {
-        correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+        if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+            correnteTargetPct = modoAcompanhaCorrentePct;
+        } else {
+            correnteTargetPct = (modoAtivo == ModoOperacao::MANUAL) ? potenciaManualPct : 0;
+        }
         if (correnteTargetPct == 0) estadoSistema = SystemState::RAMP_DOWN;
     }
     Serial.println("[LIMPEZA] Limpeza finalizada/cancelada. Retornando ao estado anterior.");
@@ -971,6 +999,8 @@ void atualizarTempoIonizacao() {
         // Contabilidade de cobre (Faraday): massa dissolvida real, com eficiência ajustável
         massaCuAcumuladaG += cargaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
         cuCargaDesdeMedidaAh += cargaAh;
+        // Intervalo da limpeza periódica (modo Acompanha a Bomba): horas ionizadas
+        horasDesdeLimpeza += delta / 3600000.0f;
     }
 }
 
@@ -1368,6 +1398,7 @@ void acumularHorimetro() {
         prefs.putFloat("r_med", resistividadeMediaOhm);
         prefs.putFloat("cu_massa", massaCuAcumuladaG);       // contabilidade de cobre (NVS)
         prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
+        prefs.putFloat("lim_h_acum", horasDesdeLimpeza);     // intervalo da limpeza periódica
     }
 }
 
@@ -1564,12 +1595,161 @@ void gerenciarHorario() {
     }
 }
 
+// ============================================================================
+// MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
+// ============================================================================
+const char* nomeModoUsuario(ModoUsuario m) {
+    switch (m) {
+        case ModoUsuario::ACOMPANHA_BOMBA: return "ACOMPANHA_BOMBA";
+        case ModoUsuario::AGENDADO:        return "AGENDADO";
+        case ModoUsuario::MANUAL:          return "MANUAL";
+    }
+    return "MANUAL";
+}
+
+// Detecta se há uma janela habilitada aberta agora; preenche dia/slot.
+bool agendaJanelaAberta(int &diaOut, int &slotOut) {
+    if (!horaValida()) return false;
+    struct tm t;
+    if (!getLocalTime(&t, 5)) return false;
+    int minutos = t.tm_hour * 60 + t.tm_min;
+    int dia = t.tm_wday;
+    for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
+        JanelaOperacao &j = agendaSemanal[dia][i];
+        if (!j.habilitada) continue;
+        int ini = j.hora_inicio * 60 + j.minuto_inicio;
+        int fim = j.hora_fim * 60 + j.minuto_fim;
+        if (fim <= ini) continue;
+        if (minutos >= ini && minutos < fim) { diaOut = dia; slotOut = i; return true; }
+    }
+    return false;
+}
+
+// Histerese: se o override manual terminar a menos de AGENDA_HISTERESE_S do início
+// da próxima janela, marca-a como "consumida" (suprimida por uma ocorrência).
+void registrarHistereseManual() {
+    if (modoUsuario != ModoUsuario::AGENDADO) return;
+    if (!horaValida()) return;
+    struct tm t;
+    if (!getLocalTime(&t, 5)) return;
+    uint32_t nowWeekSec = (uint32_t)t.tm_wday * 86400UL + (uint32_t)t.tm_hour * 3600UL +
+                          (uint32_t)t.tm_min * 60UL + (uint32_t)t.tm_sec;
+    uint32_t limiar = IonizadorConfig::AGENDA_HISTERESE_S;
+    int melhorDia = -1, melhorSlot = -1;
+    uint32_t melhorDiff = 0xFFFFFFFFUL;
+    for (int d = 0; d < 7; d++) {
+        for (int s = 0; s < IonizadorConfig::MAX_JANELAS_POR_DIA; s++) {
+            JanelaOperacao &j = agendaSemanal[d][s];
+            if (!j.habilitada) continue;
+            int ini = j.hora_inicio * 60 + j.minuto_inicio;
+            int fim = j.hora_fim * 60 + j.minuto_fim;
+            if (fim <= ini) continue;
+            uint32_t win = (uint32_t)d * 86400UL + (uint32_t)ini * 60UL;
+            uint32_t diff = (win >= nowWeekSec) ? (win - nowWeekSec)
+                                                : (604800UL - (nowWeekSec - win));
+            if (diff <= limiar && diff < melhorDiff) { melhorDiff = diff; melhorDia = d; melhorSlot = s; }
+        }
+    }
+    if (melhorDia >= 0) {
+        agendaJanelaConsumidaDia = (int8_t)melhorDia;
+        agendaJanelaConsumidaSlot = (int8_t)melhorSlot;
+        Serial.printf("[AGENDA] Histerese manual: proxima janela (dia %d, slot %d, em %us) suprimida.\n",
+                      melhorDia, melhorSlot, (unsigned)melhorDiff);
+    }
+}
+
+// Marca a janela atualmente aberta como "consumida" pelo override manual.
+void registrarJanelaConsumidaAgora() {
+    if (modoUsuario != ModoUsuario::AGENDADO) return;
+    int d, s;
+    if (agendaJanelaAberta(d, s)) {
+        agendaJanelaConsumidaDia = (int8_t)d;
+        agendaJanelaConsumidaSlot = (int8_t)s;
+        Serial.printf("[AGENDA] Override manual assume a janela (dia %d, slot %d).\n", d, s);
+    }
+}
+
+// Inicia a ionização de uma janela da agenda (usado pela agenda e pela troca de modo).
+void iniciarJanelaAgenda(int dia, int slot) {
+    JanelaOperacao &j = agendaSemanal[dia][slot];
+    agendaDiaAtivo = (int8_t)dia;
+    agendaJanelaAtiva = (int8_t)slot;
+    correnteTargetPct = j.potencia_pwm;
+    agendaRodando = true;
+    modoManualAtivo = false;
+    modoAtivo = ModoOperacao::SEMANAL;
+    solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
+    if (purgaJanelaMin > 0 &&
+        (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
+        limpezaPendAgenda = true;
+        limpezaUltimoDia = (int8_t)dia;
+        Serial.printf("[AGENDA] Purga de eletrodos agendada: %u min no inicio da janela.\n",
+                      (unsigned)purgaJanelaMin);
+    }
+    Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% corrente).\n",
+                  dia, slot, j.potencia_pwm);
+}
+
+// Aplica o modo de operação escolhido pelo usuário.
+// noBoot=true: chamada no encerramento do BOOT_WAIT (Acompanha a Bomba aguarda os 5 min).
+void aplicarModoUsuario(bool noBoot) {
+    if (estadoSistema == SystemState::FAULT || modoLimpezaAtivo) return;
+
+    if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+        if (noBoot && estadoSistema == SystemState::BOOT_WAIT) return;
+        modoAtivo = ModoOperacao::MANUAL; // rótulo de origem (acionamento local automático)
+        modoManualAtivo = false;          // não bloqueia a limpeza de eletrodos
+        correnteTargetPct = modoAcompanhaCorrentePct;
+        solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
+        Serial.println("[MODO] Acompanha a Bomba: ionizacao automatica ativa.");
+        return;
+    }
+
+    // Agendado: se houver janela aberta agora, assume-a imediatamente.
+    if (modoUsuario == ModoUsuario::AGENDADO) {
+        int d, s;
+        if (agendaJanelaAberta(d, s)) { iniciarJanelaAgenda(d, s); return; }
+    }
+
+    // Sem comando automático: encerra a run em curso e aguarda (Manual/Agendado ocioso).
+    if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) {
+        correnteTargetPct = 0;
+        modoManualAtivo = false;
+        estadoSistema = SystemState::RAMP_DOWN;
+    }
+    Serial.printf("[MODO] %s: aguardando %s.\n", nomeModoUsuario(modoUsuario),
+                  (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "comando manual");
+}
+
+// Limpeza periódica do modo "Acompanha a Bomba": dispara a sessão 1:2:1 (curta,
+// termina na polaridade original) a cada N horas de ionização acumulada.
+void verificarLimpezaPeriodica() {
+    if (modoUsuario != ModoUsuario::ACOMPANHA_BOMBA) return;
+    if (limpezaIntervaloHoras <= 0.0f) return;
+    if (limpezaSessaoAtiva || modoLimpezaAtivo) return;
+    if (estadoSistema != SystemState::RUNNING) return;
+    if (!saidaPotenciaHabilitada || !leituraSensorValida) return;
+    if (horasDesdeLimpeza >= limpezaIntervaloHoras) {
+        Serial.printf("[LIMPEZA] Periodica: %.1f h de ionizacao acumulada (limiar %.1f h).\n",
+                      horasDesdeLimpeza, limpezaIntervaloHoras);
+        iniciarLimpeza(ModoOperacao::MANUAL);
+    }
+}
+
 // Agendador: verifica a cada segundo se há uma janela habilitada em curso.
 void atualizarAgendaSemanal() {
     if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
     msUltimaChecagemAgenda = millis();
 
-    // Não interfere durante falha, espera térmica, choque ou boot autônomo
+    // A agenda só comanda no modo AGENDADO (escolha do usuário, persistida na NVS).
+    if (modoUsuario != ModoUsuario::AGENDADO) {
+        agendaRodando = false;
+        agendaDiaAtivo = -1;
+        agendaJanelaAtiva = -1;
+        return;
+    }
+
+    // Não interfere durante falha, espera térmica, limpeza ou boot autônomo
     if (estadoSistema == SystemState::FAULT || estadoSistema == SystemState::OVERTEMP_HOLD ||
         estadoSistema == SystemState::BOOT_WAIT || modoLimpezaAtivo) {
         return;
@@ -1593,28 +1773,15 @@ void atualizarAgendaSemanal() {
     }
 
     if (achou >= 0) {
-        // Prioridade: o comando MANUAL prevalece enquanto ativo. A agenda só assume
-        // a janela quando o sistema está em repouso (OFF) — inclusive RETOMANDO após
-        // um acionamento manual ter sido encerrado dentro da janela.
+        // Prioridade: o comando MANUAL prevalece enquanto ativo (override da janela
+        // atual). Ao cessar, a agenda NÃO retoma esta janela: ela fica "consumida" e
+        // a programação retoma na PRÓXIMA janela (com histerese de AGENDA_HISTERESE_S).
         bool agendaJaIniciou = agendaRodando && agendaDiaAtivo == dia && agendaJanelaAtiva == achou;
-        if (!agendaJaIniciou && estadoSistema == SystemState::OFF) {
-            agendaDiaAtivo = dia;
-            agendaJanelaAtiva = achou;
-            JanelaOperacao &j = agendaSemanal[dia][achou];
-            correnteTargetPct = j.potencia_pwm;
-            agendaRodando = true;
-            modoManualAtivo = false;
-            modoAtivo = ModoOperacao::SEMANAL;
-            solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-            // Purga de eletrodos: agenda a limpeza no início da janela (PURGA_MODO)
-            if (purgaJanelaMin > 0 &&
-                (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
-                limpezaPendAgenda = true;
-                limpezaUltimoDia = (int8_t)dia;
-                Serial.printf("[AGENDA] Purga de eletrodos agendada: %u min no início da janela.\n",
-                              (unsigned)purgaJanelaMin);
-            }
-            Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% PWM).\n", dia, achou, j.potencia_pwm);
+        bool consumida = (agendaJanelaConsumidaDia == dia && agendaJanelaConsumidaSlot == achou);
+        if (!agendaJaIniciou && consumida) {
+            agendaRodando = false; // janela suprimida: aguarda a próxima
+        } else if (!agendaJaIniciou && estadoSistema == SystemState::OFF) {
+            iniciarJanelaAgenda(dia, achou);
         } else if (!agendaJaIniciou) {
             agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
         }
@@ -1627,6 +1794,9 @@ void atualizarAgendaSemanal() {
         agendaRodando = false;
         agendaDiaAtivo = -1;
         agendaJanelaAtiva = -1;
+        // Nenhuma janela aberta: libera a marca de "consumida" (uma vez por ocorrência)
+        agendaJanelaConsumidaDia = -1;
+        agendaJanelaConsumidaSlot = -1;
     }
 }
 
@@ -1757,6 +1927,7 @@ void setupServidorWeb() {
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
+            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
             "\"volume_definido\":%s}",
             stNome,
             sensorTensaoV,
@@ -1786,6 +1957,10 @@ void setupServidorWeb() {
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
             WiFi.SSID().c_str(),
             WiFi.localIP().toString().c_str(),
+            (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
+            apLigado ? "true" : "false",
+            nomeModoUsuario(modoUsuario),
+            (unsigned)modoAcompanhaCorrentePct,
             volumeDefinido ? "true" : "false"
         );
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
@@ -1971,15 +2146,19 @@ void setupServidorWeb() {
                 if (novoPwm >= 0 && novoPwm <= 100) {
                     // Guarda a preferência manual do usuário (fonte de verdade)
                     potenciaManualPct = novoPwm;
-                    // Comando manual assume o controle: a agenda deixa de comandar a run atual
+                    // Comando manual assume o controle: a agenda deixa de comandar a
+                    // run atual e marca a janela aberta como "consumida" (retomada só
+                    // na próxima janela).
                     modoAtivo = ModoOperacao::MANUAL;
                     agendaRodando = false;
                     correnteTargetPct = novoPwm;
                     if (novoPwm > 0) {
                         modoManualAtivo = true;
+                        registrarJanelaConsumidaAgora();
                         solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
                     } else {
                         modoManualAtivo = false;
+                        registrarHistereseManual();
                         estadoSistema = SystemState::RAMP_DOWN;
                     }
                 }
@@ -1987,6 +2166,32 @@ void setupServidorWeb() {
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
                  correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 11b. Seleção do Modo de Operação do Usuário (Acompanha a Bomba / Agendado / Manual)
+    server.on("/api/modo", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            char m[24];
+            if (jsonTexto(corpoStr.c_str(), "modo", m, sizeof(m))) {
+                if (strcmp(m, "ACOMPANHA_BOMBA") == 0) modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
+                else if (strcmp(m, "AGENDADO") == 0) modoUsuario = ModoUsuario::AGENDADO;
+                else if (strcmp(m, "MANUAL") == 0) modoUsuario = ModoUsuario::MANUAL;
+                prefs.putUChar("modo_user", (uint8_t)modoUsuario);
+                aplicarModoUsuario(false);
+                Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"modo\":\"%s\"}",
+                 nomeModoUsuario(modoUsuario));
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -3039,6 +3244,17 @@ void setup() {
     purgaModo = prefs.getUChar("purg_modo", IonizadorConfig::PURGA_MODO_PADRAO);
     if (purgaModo > IonizadorConfig::PURGA_MODO_MAX) purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
 
+    // Modo de operação do usuário + parâmetros do modo "Acompanha a Bomba"
+    modoUsuario = (ModoUsuario)prefs.getUChar("modo_user", (uint8_t)ModoUsuario::ACOMPANHA_BOMBA);
+    if ((uint8_t)modoUsuario > (uint8_t)ModoUsuario::MANUAL)
+        modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
+    modoAcompanhaCorrentePct = prefs.getUChar("modo_ac_pct", IonizadorConfig::MODO_ACOMPANHA_CORRENTE_PCT_PADRAO);
+    if (modoAcompanhaCorrentePct > 100) modoAcompanhaCorrentePct = 100;
+    limpezaIntervaloHoras = prefs.getFloat("lim_int_h", IonizadorConfig::LIMPEZA_INTERVALO_HORAS_PADRAO);
+    limpezaIntervaloHoras = constrain(limpezaIntervaloHoras,
+        IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
+    horasDesdeLimpeza = prefs.getFloat("lim_h_acum", 0.0f);
+
     // Dosagem de Cobre: modelo + histórico de medições (NVS)
     massaCuAcumuladaG = prefs.getFloat("cu_massa", 0.0f);
     cuCargaDesdeMedidaAh = prefs.getFloat("cu_carga", 0.0f);
@@ -3157,6 +3373,9 @@ void loop() {
     // 5. Gerencia a sessão de Limpeza de Eletrodos (1:2:1) e disparos pendentes
     atualizarLimpeza();
 
+    // 5b. Limpeza periódica do modo "Acompanha a Bomba" (a cada N horas ionizadas)
+    verificarLimpezaPeriodica();
+
     // 6. Acúmulo do Horímetro de Operação Efetiva
     acumularHorimetro();
 
@@ -3177,7 +3396,13 @@ void loop() {
     if (estadoSistema == SystemState::BOOT_WAIT) {
         if (millis() - msInicioBoot >= IonizadorConfig::BOOT_DELAY_AUTONOMO_MS) {
             estadoSistema = SystemState::OFF;
-            Serial.println("[BOOT] 5 minutos concluídos. Sistema em Standby.");
+            // Modo default "Acompanha a Bomba": inicia a ionização ao fim do boot.
+            // Nos demais modos, fica em Standby e aguarda (agenda/comando manual).
+            if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+                aplicarModoUsuario(true);
+            } else {
+                Serial.println("[BOOT] 5 minutos concluídos. Sistema em Standby.");
+            }
         }
     }
 
