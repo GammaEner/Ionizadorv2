@@ -159,33 +159,7 @@ void atualizarStrobeLeds();
 // [Fase A4] Strobe de bancada movido para src/eng.cpp
 
 
-                server.sendContent(bufJanela);
-            }
-            server.sendContent("]");
-        }
-        server.sendContent("]}");
-    });
 
-    server.on("/api/semanal", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (!server.hasArg("plain")) {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo da requisicao vazio\"}");
-            return;
-        }
-
-        String corpoStr = server.arg("plain");
-        const char* corpo = corpoStr.c_str();
-        if (parsearAgendaJSON(corpo)) {
-            prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
-            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
-        } else {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"JSON da agenda invalido\"}");
-        }
-    });
-
-    // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
-#if FIRMWARE_ENGENHARIA
     server.on("/api/eng/cobre", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
