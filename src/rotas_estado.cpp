@@ -19,6 +19,7 @@
 #include "web_pages.h"
 
 #include <WiFi.h>
+#include "protecoes.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
