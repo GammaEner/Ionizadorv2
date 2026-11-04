@@ -168,54 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 11. Ajuste de Corrente Manual com Rampa
-    server.on("/api/manual/pwm", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        // Não permite sair do estado de FAULT por este caminho: exige /api/reset
-        if (estadoSistema == SystemState::FAULT) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
-            return;
-        }
-        // Limpeza em curso: manual indisponível (modos mutuamente exclusivos)
-        if (modoLimpezaAtivo) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Limpeza de eletrodos em andamento: aguarde o término para usar o manual\"}");
-            return;
-        }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            long pwmLido = jsonInteiro(corpo, "pwm", -1);
-            if (pwmLido >= 0) {
-                int novoPwm = (int)pwmLido;
-                if (novoPwm >= 0 && novoPwm <= 100) {
-                    // Guarda a preferência manual do usuário (fonte de verdade)
-                    potenciaManualPct = novoPwm;
-                    // Comando manual assume o controle: a agenda deixa de comandar a
-                    // run atual e marca a janela aberta como "consumida" (retomada só
-                    // na próxima janela).
-                    modoAtivo = ModoOperacao::MANUAL;
-                    agendaRodando = false;
-                    correnteTargetPct = novoPwm;
-                    if (novoPwm > 0) {
-                        modoManualAtivo = true;
-                        registrarJanelaConsumidaAgora();
-                        solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
-                    } else {
-                        modoManualAtivo = false;
-                        registrarHistereseManual();
-                        estadoSistema = SystemState::RAMP_DOWN;
-                    }
-                }
-            }
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
-                 correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     // 11b. Seleção do Modo de Operação do Usuário (Acompanha a Bomba / Agendado / Manual)
     server.on("/api/modo", HTTP_POST, []() {
         if (!autenticado()) return;
