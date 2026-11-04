@@ -22,12 +22,18 @@ uint8_t filaB[FILA_TAM];
 uint8_t filaIni = 0;
 uint8_t filaFim = 0;
 uint16_t filaDescartes = 0;
+uint32_t aplicados = 0;              // comandos efetivamente aplicados
+TaskHandle_t taskControle = nullptr; // quem drena a fila (evita auto-espera)
+constexpr uint32_t COMANDO_TIMEOUT_MS = 100;
 
 // Aplica um comando. Cada case reproduz EXATAMENTE a mutação que o handler
 // fazia antes (Fase A/B), incluindo a ordem dos efeitos.
 void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
     switch (tipo) {
         case Cmd::AJUSTE_MANUAL: {
+            // Autoridade revalidada no ponto de aplicação: com falha ativa ou limpeza
+            // em curso o manual não assume (o handler já devolve 409 com a mensagem).
+            if (estadoSistema == SystemState::FAULT || modoLimpezaAtivo) break;
             // Guarda a preferência manual do usuário (fonte de verdade)
             potenciaManualPct = a;
             // Comando manual assume o controle: a agenda deixa de comandar a
@@ -79,6 +85,9 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             break;
 
         case Cmd::BOMBA:
+            // Acionamento direto só em repouso (mesma regra da rota, agora com força
+            // de lei no ponto de aplicação).
+            if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) break;
             if (a) ligarBombaAux();
             else desligarBombaAux();
             break;
@@ -88,6 +97,11 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             break;
 
         case Cmd::PERIFERICO_TEMP:
+            // Não é seguro operar sem proteção térmica já com potência aplicada.
+            if (!a && (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
+                Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
+                break;
+            }
             configPerifericos.sensor_temp_ativo = (a != 0);
             break;
 
@@ -97,6 +111,8 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 
         case Cmd::POTENCIA_HABILITAR:
             if (a) {
+                // O latch FAULT só sai por reset com confirmação de segurança.
+                if (estadoSistema == SystemState::FAULT) break;
                 saidaPotenciaHabilitada = true;
                 registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica LIBERADA via rota de engenharia");
             } else {
@@ -145,9 +161,22 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
             break;
 
+        case Cmd::CORTE_SEGURO:
+            // Corte imediato (reset de fábrica): executa no CONTROLE para que nada
+            // reative a saída no intervalo até o restart.
+            correnteTargetPct = 0;
+            correnteAtualPct = 0;
+            aplicarSaidaPotencia(0);
+            desligarBombaAux();
+#if FIRMWARE_ENGENHARIA
+            engStrobeAtivo = false;
+#endif
+            break;
+
         default:
             break;
     }
+    aplicados++; // sinaliza a quem espera que o comando foi aplicado
 }
 }  // namespace
 
@@ -178,12 +207,34 @@ bool comandosProcessar() {
     return aplicou;
 }
 
+void comandosRegistrarTaskControle() {
+    taskControle = xTaskGetCurrentTaskHandle();
+}
+
+bool comandosExecutarEAguardar(Cmd tipo, uint8_t a, uint8_t b, uint32_t timeoutMs) {
+    const uint32_t base = aplicados;
+    if (!comandosEnfileirar(tipo, a, b)) return false;
+
+    // Se quem chamou JÁ é a task de controle, aplicar na hora é obrigatório:
+    // esperar por si mesma travaria.
+    if (taskControle == xTaskGetCurrentTaskHandle()) {
+        comandosProcessar();
+        return aplicados != base;
+    }
+
+    const uint32_t limite = millis() + timeoutMs;
+    while (aplicados == base) {
+        if ((int32_t)(millis() - limite) >= 0) return false; // timeout: controle ocupado
+        delay(1);
+    }
+    return true;
+}
+
 void comandosExecutar(Cmd tipo, uint8_t a, uint8_t b) {
-    // Fase 1 (1 task): aplicar imediatamente mantém o efeito síncrono que os
+    // Nível 1: quem muta o estado do controle é a task de CONTROLE. A task de rede
+    // apenas pede e espera (bounded) — o que preserva o efeito síncrono que os
     // handlers já esperavam (vários respondem lendo o estado logo depois).
-    // Fase 2 (2 tasks): esta linha deixa de drenar; a task de controle drena.
-    comandosEnfileirar(tipo, a, b);
-    comandosProcessar();
+    comandosExecutarEAguardar(tipo, a, b, COMANDO_TIMEOUT_MS);
 }
 
 uint16_t comandosDescartados() {
