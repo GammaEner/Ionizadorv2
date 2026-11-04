@@ -212,54 +212,6 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 25. Reset de Fábrica pela WEB — exige {"confirmar":"SIM"} no corpo.
-    //     Mesmo efeito do botão físico: apaga a NVS inteira e reinicia.
-    server.on("/api/eng/reset_fabrica", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        char confirmacao[8] = "";
-        if (server.hasArg("plain")) {
-            jsonTexto(server.arg("plain").c_str(), "confirmar", confirmacao, sizeof(confirmacao));
-        }
-        if (strcmp(confirmacao, "SIM") != 0) {
-            server.send(400, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Confirmacao obrigatoria: envie {\\\"confirmar\\\":\\\"SIM\\\"}\"}");
-            return;
-        }
-        Serial.println("[RESET] RESET DE FABRICA via web: apagando NVS...");
-        // Corte seguro de saídas antes de reiniciar (mesmo padrão do watchdog)
-        correnteTargetPct = 0;
-        correnteAtualPct = 0;
-        aplicarSaidaPotencia(0);
-        desligarBombaAux();
-        engStrobeAtivo = false;
-        delay(50);
-        prefs.clear();
-        delay(400);
-        ESP.restart();
-    });
-
-    // 26. Controlador PID de corrente (loop de controle NORMAL da aplicação):
-    //     leitura de ganhos/estado (GET) e ajuste/persistência NVS (POST).
-    //     O setpoint em A deriva do alvo % da FSM (sp = alvo% × I nominal).
-    //     Em Engenharia, "malha_aberta_teste" suspende o PID p/ teste A/B.
-    server.on("/api/eng/pid", HTTP_GET, []() {
-        if (!autenticado()) return;
-        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,"
-            "\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f,"
-            "\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
-            "\"corrente_real_a\":%.3f,\"corrente_estimada_a\":%.3f}",
-            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
-            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd,
-            (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
-            sensorCorrenteA, correnteEstimadaA);
-        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
-            Serial.println("[HTTP] AVISO: resposta /api/eng/pid TRUNCADA (buffer JSON insuficiente).");
-        }
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     server.on("/api/eng/pid", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
