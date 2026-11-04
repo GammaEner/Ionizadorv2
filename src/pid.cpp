@@ -25,14 +25,14 @@ float pidSetpointEfetivoA() {
 }
 
 // Um passo do PID (chamado a cada rampaPassoMs). Retorna o duty 0-100%.
-uint8_t pidPasso() {
+uint8_t pidPasso(float medidaA) {
     unsigned long agora = millis();
     if (msUltimoPid == 0) msUltimoPid = agora;
     float dt = (agora - msUltimoPid) / 1000.0f;
     if (dt <= 0.0001f) dt = 0.05f;
     msUltimoPid = agora;
 
-    float erro = pidSetpointEfetivoA() - sensorCorrenteA;
+    float erro = pidSetpointEfetivoA() - medidaA;
     float dErro = (erro - pidErroAnterior) / dt;
     pidErroAnterior = erro;
 
