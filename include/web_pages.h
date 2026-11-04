@@ -45,6 +45,31 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .conn-ok { background: #064e3b !important; color: #a7f3d0 !important; border: 1px solid #059669 !important; }
     .conn-warn { background: #451a03 !important; color: #fde68a !important; border: 1px solid #d97706 !important; }
     .conn-err { background: #450a0a !important; color: #fca5a5 !important; border: 1px solid #dc2626 !important; }
+
+    /* TOPBAR: SUBTÍTULO (DIA/HORA + MODO) */
+    .top-sub { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--muted); font-weight: 600; }
+    .top-sub #top-modo-nome { color: var(--cyan); }
+    .top-dot { color: #334155; }
+
+    /* ÍCONE DE SINAL WI-FI (ESTILO CELULAR, 4 BARRAS) */
+    .wifi-signal { display: flex; align-items: flex-end; gap: 2px; height: 18px; padding: 2px 4px; opacity: 0.4; transition: opacity 0.2s; }
+    .wifi-signal .bar { width: 4px; border-radius: 1px; background: #334155; }
+    .wifi-signal .bar.b1 { height: 5px; }
+    .wifi-signal .bar.b2 { height: 8px; }
+    .wifi-signal .bar.b3 { height: 12px; }
+    .wifi-signal .bar.b4 { height: 16px; }
+    .wifi-signal .bar.on { background: var(--green); box-shadow: 0 0 4px rgba(16,185,129,0.6); }
+    .wifi-signal.stale .bar.on { background: var(--red); box-shadow: none; }
+
+    /* SELETOR DE MODO DE OPERAÇÃO (LINHA DESTACADA) */
+    .modo-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .modo-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+      color: var(--muted); cursor: pointer; transition: 0.15s; }
+    .modo-btn .modo-ico { font-size: 1.15rem; line-height: 1; }
+    .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
+    .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
+    .modo-btn:active { transform: scale(0.97); }
     
     /* NAVEGAÇÃO DE ABAS */
     .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
@@ -247,17 +272,35 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <!-- CONTAINER DE TOASTS VISUAIS -->
   <div id="toast-box"></div>
 
-  <!-- CABEÇALHO COM ESTADO DO SISTEMA E INDICADOR FIXO DE CONEXÃO -->
+  <!-- CABEÇALHO: TÍTULO + DIA/HORA + MODO · ESTADO DO SISTEMA · SINAL WI-FI -->
   <div class="top">
     <div>
       <div class="title">Ionizador <span>Smart V1</span></div>
-      <div style="font-size:0.65rem; color:var(--muted);" id="device-id">ESP32 &bull; DRV8871 + INA226</div>
+      <div class="top-sub">
+        <span id="top-dia-hora">--/-- --:--</span>
+        <span class="top-dot">•</span>
+        <span id="top-modo-nome">Acompanha a Bomba</span>
+      </div>
     </div>
     <div class="badge-col">
       <span class="badge" id="st-badge">INICIANDO</span>
-      <span class="badge conn-ok" id="conn-badge">● Conectado</span>
-      <span class="badge" id="pol-badge">POL: DIRETA</span>
+      <div class="wifi-signal" id="wifi-signal" title="Wi-Fi">
+        <span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span><span class="bar b4"></span>
+      </div>
     </div>
+  </div>
+
+  <!-- SELETOR DE MODO DE OPERAÇÃO (MANUAL · AGENDADO · ACOMPANHA A BOMBA) -->
+  <div class="modo-bar" id="modo-bar">
+    <button class="modo-btn" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
+      <span class="modo-ico">🌀</span><span class="modo-txt">Acompanha a Bomba</span>
+    </button>
+    <button class="modo-btn" id="modo-btn-agendado" onclick="selecionarModo('AGENDADO')">
+      <span class="modo-ico">📅</span><span class="modo-txt">Agendado</span>
+    </button>
+    <button class="modo-btn" id="modo-btn-manual" onclick="selecionarModo('MANUAL')">
+      <span class="modo-ico">✋</span><span class="modo-txt">Manual</span>
+    </button>
   </div>
 
   <!-- ALERTA DE DIVERGÊNCIA DE RESISTIVIDADE (>50%) -->
@@ -495,6 +538,20 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         </div>
       </div>
 
+      <!-- Guia de medição (estático) -->
+      <p style="color:#94a3b8; font-size:0.65rem; margin-bottom:10px; line-height:1.4;">
+        <strong style="color:#bae6fd;">Guia de medição:</strong> fase inicial — teste a cada 2 a 3 dias até o residual ficar em 0,30–0,40 ppm; manutenção — a cada 7 a 15 dias (0,20–0,40 ppm).
+      </p>
+
+      <!-- Horas estimadas para atingir o alvo (modelo Faraday, 100% de corrente) -->
+      <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.68rem; color:#bae6fd;">Horas p/ atingir o alvo (0,30 ppm)</span>
+          <span id="cu-horas-alvo" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">-- h</span>
+        </div>
+        <div style="font-size:0.6rem; color:#7dd3fc; margin-top:3px; line-height:1.35;">Estimativa pelo modelo de Faraday, assumindo 100% de corrente nominal. Faixa segura: 0,20–0,40 ppm.</div>
+      </div>
+
       <!-- Input nova medição -->
       <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
         <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit de teste" style="text-align:center; font-size:1rem;">
@@ -516,62 +573,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       <!-- Histórico expansível -->
       <div id="cu-historico-box" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #1a2436;">
         <div style="font-size:0.65rem; color:#94a3b8; line-height:1.5; max-height:200px; overflow-y:auto;" id="cu-historico-lista"></div>
-      </div>
-    </div>
-
-    <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
-      <div class="section-title" style="color:#67e8f9;">
-        <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
-        <span class="badge" id="ppm-status-badge">DOSAGEM</span>
-      </div>
-      <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
-        Insira o resultado medido na fita teste ou fotômetro. O algoritmo calcula a massa de cobre necessária e o tempo recomendado de ionização a 1.0A (1.185 g/Ah pela Lei de Faraday).
-      </p>
-
-      <!-- SELETOR DE FASE: INICIAL VS MANUTENÇÃO -->
-      <div class="ppm-tabs">
-        <div class="ppm-tab active" id="tab-fase-ini" onclick="selecionarFasePPM('inicial')">
-          🚀 Fase Inicial (Frequente)
-        </div>
-        <div class="ppm-tab" id="tab-fase-man" onclick="selecionarFasePPM('manutencao')">
-          🛡️ Fase Manutenção (Espaçada)
-        </div>
-      </div>
-
-      <div id="ppm-orientacao-box" style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:8px; font-size:0.68rem; color:#bae6fd; margin-bottom:10px; line-height:1.4;">
-        <!-- Preenchido via JS conforme a fase selecionada -->
-      </div>
-
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-        <div>
-          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Medido (Atual):</span>
-          <input type="number" id="inp-ppm-atual" step="0.05" min="0" max="2.0" value="0.05">
-        </div>
-        <div>
-          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Alvo (0.20 a 0.40):</span>
-          <input type="number" id="inp-ppm-alvo" step="0.05" min="0.20" max="0.40" value="0.30">
-        </div>
-      </div>
-
-      <button class="btn-act btn-start" id="btn-calc-ppm" onclick="calcularDosagemPPM()" style="margin-bottom:10px; background:var(--cyan); color:#020617; font-weight:800;">
-        📊 Calcular Dosagem &amp; Horas
-      </button>
-
-      <!-- RESULTADO DO CÁLCULO DE TEMPO E MASSA -->
-      <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; text-align:center;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px;">
-          <div>
-            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Massa de Cobre</div>
-            <div id="ppm-resultado-massa" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- g</div>
-          </div>
-          <div>
-            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Horas Recomendadas</div>
-            <div id="ppm-resultado-horas" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- h</div>
-          </div>
-        </div>
-        <div id="ppm-recomendacao-txt" style="font-size:0.68rem; color:#e0f2fe; margin-top:4px; line-height:1.35;">
-          Clique em "Calcular Dosagem" para consultar o algoritmo do ESP32.
-        </div>
       </div>
     </div>
 
@@ -716,23 +717,75 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // =========================================================================
-    // INDICADOR DE CONEXÃO FIXO COM CONTADOR DE TEMPO E WATCHDOG VISUAL
+    // INDICADOR DE CONEXÃO (HEARTBEAT) + SINAL WI-FI (ÍCONE ESTILO CELULAR)
     // =========================================================================
     function atualizarIndicadorConexao() {
-      const badge = document.getElementById('conn-badge');
-      if (!badge) return;
-      const agora = Date.now();
-      const segPassados = Math.floor((agora - ultimaAtualizacaoSucesso) / 1000);
+      const icon = document.getElementById('wifi-signal');
+      if (!icon) return;
+      const segPassados = Math.floor((Date.now() - ultimaAtualizacaoSucesso) / 1000);
+      icon.classList.toggle('stale', segPassados >= 5);
+    }
 
-      if (segPassados < 3) {
-        badge.className = "badge conn-ok";
-        badge.textContent = "● Conectado";
-      } else if (segPassados < 5) {
-        badge.className = "badge conn-warn";
-        badge.textContent = `● Reconectando... há ${segPassados}s`;
-      } else {
-        badge.className = "badge conn-err";
-        badge.textContent = `● Desconectado — última atualização há ${segPassados}s`;
+    // Atualiza as barras do ícone de Wi-Fi conforme o RSSI (limiares de mercado)
+    function atualizarWifiIcon(rssiDbm, conectado) {
+      const icon = document.getElementById('wifi-signal');
+      if (!icon) return;
+      let n = 0;
+      if (conectado) {
+        if (rssiDbm >= -50) n = 4;
+        else if (rssiDbm >= -60) n = 3;
+        else if (rssiDbm >= -70) n = 2;
+        else if (rssiDbm >= -80) n = 1;
+        else n = 0;
+      }
+      ['b1','b2','b3','b4'].forEach((c, i) => {
+        const b = icon.querySelector('.' + c);
+        if (b) b.classList.toggle('on', i < n);
+      });
+      icon.title = conectado ? ('Wi-Fi conectado \u00b7 ' + rssiDbm + ' dBm') : 'Sem Wi-Fi (AP ativo)';
+    }
+
+    // Relógio local do topo (dia da semana + hora)
+    function atualizarDiaHora() {
+      const el = document.getElementById('top-dia-hora');
+      if (!el) return;
+      const d = new Date();
+      const dias = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+      el.textContent = dias[d.getDay()] + ' ' +
+        String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    }
+
+    // =========================================================================
+    // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
+    // =========================================================================
+    const MODO_NOMES = { ACOMPANHA_BOMBA: 'Acompanha a Bomba', AGENDADO: 'Agendado', MANUAL: 'Manual' };
+    let modoUsuarioUI = 'ACOMPANHA_BOMBA';
+
+    function atualizarModoUI(modo) {
+      if (!modo || !MODO_NOMES[modo]) return;
+      modoUsuarioUI = modo;
+      const map = { ACOMPANHA_BOMBA: 'modo-btn-acompanha', AGENDADO: 'modo-btn-agendado', MANUAL: 'modo-btn-manual' };
+      Object.keys(map).forEach(k => { const el = document.getElementById(map[k]); if (el) el.classList.remove('active'); });
+      const ativo = document.getElementById(map[modo]);
+      if (ativo) ativo.classList.add('active');
+      const nomeEl = document.getElementById('top-modo-nome');
+      if (nomeEl) nomeEl.textContent = MODO_NOMES[modo];
+    }
+
+    async function selecionarModo(modo) {
+      if (modo === modoUsuarioUI) return;
+      try {
+        const res = await fetch('/api/modo', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ modo: modo })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
+        atualizarModoUI(d.modo || modo);
+        exibirToast('Modo: ' + MODO_NOMES[modo], 'sucesso');
+        setTimeout(atualizarDados, 400);
+      } catch (e) {
+        exibirToast('Sem comunicação com o ESP32.', 'erro');
       }
     }
 
@@ -1459,8 +1512,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
         // Atualização dos elementos
         document.getElementById('st-badge').textContent = d.estado || 'OFF';
-        const polBadge = document.getElementById('pol-badge');
-        if (polBadge) polBadge.textContent = polDireta ? 'POL: DIRETA' : 'POL: REVERSA';
+        if (d.modo) atualizarModoUI(d.modo);
+        atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
+                          d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
+        atualizarDiaHora();
         document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
         document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
@@ -1598,12 +1653,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // Inicialização da interface
-    selecionarFasePPM('inicial');
+    // Calculadora de dosagem PPM removida: o card de medições exibe diretamente
+    // as horas estimadas para atingir o alvo (0,30 ppm). Atualização em carregarStatusCobre().
     renderizarJanelas();
     carregarAgendaServidor();
 
     // Timer de 1s para o badge de conexão com contador regressivo/progressivo
     setInterval(atualizarIndicadorConexao, 1000);
+    setInterval(atualizarDiaHora, 10000);
+    atualizarDiaHora();
     // Polling contínuo de dados
     setInterval(atualizarDados, 1000);
     atualizarDados();
@@ -1767,6 +1825,21 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
           elEst.textContent = '--.- ppm';
           elStatus.textContent = 'Volume da piscina não definido';
           elStatus.style.color = 'var(--muted)';
+        }
+
+        // Horas estimadas para atingir o alvo (0,30 ppm) — modelo Faraday a 100% de corrente
+        const elHoras = document.getElementById('cu-horas-alvo');
+        if (elHoras) {
+          const vol = lerMilhar('inp-piscina-vol');
+          if (ppmEst === null || !(vol > 0)) {
+            elHoras.textContent = '-- h';
+          } else if (ppmEst >= 0.30) {
+            elHoras.textContent = '0,0 h';
+          } else {
+            const massa = ((0.30 - ppmEst) * vol) / 1000.0; // g de Cu (1 ppm = 1 mg/L)
+            const horas = massa / 1.185;                    // Lei de Faraday a 1,0 A
+            elHoras.textContent = horas.toFixed(1).replace('.', ',') + ' h';
+          }
         }
 
         if (d.tem_medicao) {
