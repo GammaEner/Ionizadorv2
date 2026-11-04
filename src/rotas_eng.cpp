@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include "protecoes.h"
+#include <WiFi.h>
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
