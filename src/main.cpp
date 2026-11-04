@@ -12,6 +12,9 @@
 #include <esp_arduino_version.h>
 #include "config.h"
 #include "web_pages.h"
+#include "estado.h"
+#include "util_json.h"
+#include "web_base.h"
 
 // ============================================================================
 // IONIZADOR SMART V1 — FIRMWARE DE PRODUÇÃO ESP32
@@ -19,35 +22,11 @@
 // Topologia: Corrente Contínua Pura (sem PWM na água) + Reversão 0 Hz na Ponte H
 // Segurança Elétrica: Zero strapping pins em periféricos de acionamento
 // Conectividade: Watchdog Inteligente (15m a 48h pós-STA, inativo em AP, cessa >48h)
+//
+// Este arquivo contém apenas a composição da aplicação (setup/loop) e as
+// máquinas de estado de alto nível ainda não extraídas para src/.
+// Estado global: estado.h | Servidor/segurança: web_base.h | JSON: util_json.h
 // ============================================================================
-
-enum class ModoOperacao {
-    MANUAL,
-    SEMANAL,
-    CHOQUE
-};
-
-// Modo de operação escolhido pelo usuário (persistido na NVS). É separado de
-// ModoOperacao, que é apenas o rótulo da ORIGEM da run atual (auditoria/limpeza).
-enum class ModoUsuario {
-    ACOMPANHA_BOMBA, // default: segue a energização (timer externo em paralelo)
-    AGENDADO,        // opera apenas nas janelas semanais habilitadas
-    MANUAL           // opera somente por comando manual explícito
-};
-
-enum class SystemState {
-    BOOT_WAIT,
-    OFF,
-    WAIT_PUMP_PRE,
-    RUNNING,
-    RAMP_UP,
-    RAMP_DOWN,
-    WAIT_PUMP_POST,
-    OVERTEMP_HOLD,
-    PROBING_OVERCURRENT,
-    WAIT_VOLTAGE_STABILIZATION,
-    FAULT
-};
 
 // ============================================================================
 // VARIÁVEIS GLOBAIS DE ESTADO E PERIFÉRICOS
@@ -267,81 +246,9 @@ JanelaOperacao agendaSemanal[7][IonizadorConfig::MAX_JANELAS_POR_DIA];
 char jsonBufferEstatico[IonizadorConfig::BUFFER_JSON_ESTATICO_BYTES];
 
 // ============================================================================
-// PARSING JSON TOLERANTE (buffers fixos — sem uso de String, evita fragmentação)
+// SEGURANÇA DA API (autenticado/origemConfiavel) e PARSING JSON TOLERANTE
+// foram movidos para src/web_base.cpp e src/util_json.cpp (Fase A1).
 // ============================================================================
-
-// Localiza o valor de uma chave (após ':'), pulando espaços. Retorna nullptr se ausente.
-static const char* jsonLocalizar(const char* corpo, const char* chave) {
-    if (!corpo || !chave) return nullptr;
-    char alvo[48];
-    snprintf(alvo, sizeof(alvo), "\"%s\"", chave);
-    const char* p = strstr(corpo, alvo);
-    if (!p) return nullptr;
-    p += strlen(alvo);
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
-    if (*p != ':') return nullptr;
-    p++;
-    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
-    return p;
-}
-
-static long jsonInteiro(const char* corpo, const char* chave, long padrao) {
-    const char* v = jsonLocalizar(corpo, chave);
-    if (!v) return padrao;
-    char* fim = nullptr;
-    long r = strtol(v, &fim, 10);
-    return (fim == v) ? padrao : r;
-}
-
-static float jsonDecimal(const char* corpo, const char* chave, float padrao) {
-    const char* v = jsonLocalizar(corpo, chave);
-    if (!v) return padrao;
-    char* fim = nullptr;
-    float r = strtof(v, &fim);
-    return (fim == v) ? padrao : r;
-}
-
-// Booleano: -1 = ausente, 0 = falso, 1 = verdadeiro (aceita true/false e 1/0).
-static int jsonBooleano(const char* corpo, const char* chave) {
-    const char* v = jsonLocalizar(corpo, chave);
-    if (!v) return -1;
-    if (strncmp(v, "true", 4) == 0) return 1;
-    if (strncmp(v, "false", 5) == 0) return 0;
-    if (*v == '1') return 1;
-    if (*v == '0') return 0;
-    return -1;
-}
-
-// Copia o valor de texto (entre aspas) para 'out'. Retorna true se encontrou.
-static bool jsonTexto(const char* corpo, const char* chave, char* out, size_t outSize) {
-    const char* v = jsonLocalizar(corpo, chave);
-    if (!v || *v != '"') return false;
-    v++;
-    size_t i = 0;
-    while (*v && *v != '"' && i < outSize - 1) out[i++] = *v++;
-    out[i] = '\0';
-    return true;
-}
-
-// ============================================================================
-// SEGURANÇA DA API: autenticação básica (S1) + verificação de origem anti-CSRF (S4)
-// ============================================================================
-
-// Exige autenticação HTTP Basic. Se falhar, envia o desafio 401 e retorna false.
-static bool autenticado() {
-    if (server.authenticate(IonizadorConfig::API_USER, apiSenha.c_str())) return true;
-    server.requestAuthentication();
-    return false;
-}
-
-// Bloqueia requisições cross-site. Se houver cabeçalho Origin, ele deve casar com o host.
-// Navegadores enviam Origin em requisições POST (inclusive cross-site/CSRF); clientes
-// diretos não enviam e ficam cobertos pela autenticação.
-static bool origemConfiavel() {
-    String origem = server.header("Origin");
-    if (origem.length() == 0) return true;
-    return origem.indexOf(server.hostHeader()) >= 0;
-}
 
 // ============================================================================
 // PROTÓTIPOS DE FUNÇÕES
