@@ -81,13 +81,24 @@ void desligarBombaAux() {
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
 }
 
+// Invariante de segurança em um único lugar: toda condição que impeça fisicamente
+// a aplicação de potência está aqui. O estágio de potência a reavalia por conta
+// própria (defesa em profundidade), de modo que um chamador com bug NUNCA consiga
+// aplicar corrente com sensor inválido, em FAULT ou durante o dead-time.
+bool saidaPotenciaBloqueada() {
+    return !saidaPotenciaHabilitada ||
+           estadoSistema == SystemState::FAULT ||
+           estadoSistema == SystemState::OVERTEMP_HOLD ||
+           !leituraSensorValida ||
+           emDeadTimeInversao ||
+           !ledcPotenciaOk;
+}
+
 void aplicarSaidaPotencia(uint8_t nivelPct) {
 #if FIRMWARE_ENGENHARIA
     // Corrente estimada pelo modelo da célula (I = duty% × V/R_media) para o
     // card de Engenharia. Zero sempre que a saída estiver fisicamente bloqueada.
-    if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
-        estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida || emDeadTimeInversao ||
-        !ledcPotenciaOk) {
+    if (nivelPct == 0 || saidaPotenciaBloqueada()) {
         correnteEstimadaA = 0.0f;
     } else if (resistividadeMediaOhm > 0.5f && sensorTensaoV > 1.0f) {
         correnteEstimadaA = ((float)nivelPct / 100.0f) * (sensorTensaoV / resistividadeMediaOhm);
@@ -96,12 +107,8 @@ void aplicarSaidaPotencia(uint8_t nivelPct) {
     }
 #endif
 
-    // Bloqueio se: potência desabilitada, nível zero, FAULT, leitura de sensor
-    // inválida/obsoleta, inversão de polaridade pendente (dead-time) ou canal
-    // LEDC de potência não inicializado (E_LEDC_INIT).
-    if (!saidaPotenciaHabilitada || nivelPct == 0 || estadoSistema == SystemState::FAULT ||
-        estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida || emDeadTimeInversao ||
-        !ledcPotenciaOk) {
+    // Nível zero ou qualquer condição de bloqueio (ver saidaPotenciaBloqueada).
+    if (nivelPct == 0 || saidaPotenciaBloqueada()) {
         // Bloqueio seguro: Corrente zero no LD24AJTA e ponte H desligada (Hi-Z)
         ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
         ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 0);
