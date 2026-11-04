@@ -168,54 +168,7 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 11b. Seleção do Modo de Operação do Usuário (Acompanha a Bomba / Agendado / Manual)
-    server.on("/api/modo", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (estadoSistema == SystemState::FAULT) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
-            return;
-        }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            char m[24];
-            if (jsonTexto(corpoStr.c_str(), "modo", m, sizeof(m))) {
-                if (strcmp(m, "ACOMPANHA_BOMBA") == 0) modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
-                else if (strcmp(m, "AGENDADO") == 0) modoUsuario = ModoUsuario::AGENDADO;
-                else if (strcmp(m, "MANUAL") == 0) modoUsuario = ModoUsuario::MANUAL;
-                prefs.putUChar("modo_user", (uint8_t)modoUsuario);
-                aplicarModoUsuario(false);
-                Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
-            }
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"modo\":\"%s\"}",
-                 nomeModoUsuario(modoUsuario));
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 12. Inversão de Polaridade e intervalo automático (rota de ENGENHARIA)
-#if FIRMWARE_ENGENHARIA
-    server.on("/api/manual/polaridade", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        emDeadTimeInversao = true;
-        msInicioDeadTime = millis();
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
-    server.on("/api/eng/inversao", HTTP_GET, []() {
-        if (!autenticado()) return;
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f,\"carga_atual_mah\":%.0f,\"tempo_ion_s\":%u,\"polaridade_direta\":%s}",
-            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f, cargaAcumuladaAh * 1000.0f,
-            (unsigned)(msIonizacaoAcumulada / 1000UL), polaridadeDireta ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    server.on("/api/eng/inversao", HTTP_POST, []() {
+server.on("/api/eng/inversao", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
