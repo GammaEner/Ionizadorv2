@@ -272,6 +272,20 @@ namespace IonizadorConfig {
     constexpr uint8_t  PURGA_JANELA_MAX_MIN       = 15;
     constexpr uint8_t  PURGA_MODO_PADRAO          = 1;     // 0=off 1=primeira janela do dia 2=todas as janelas
     constexpr uint8_t  PURGA_MODO_MAX             = 2;
+
+    // ========================================================================
+    // 7b. MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
+    // Corrente do modo "Acompanha a Bomba" (ajustável na página de Engenharia) e
+    // intervalo da limpeza periódica disparada por horas de ionização acumulada.
+    // ========================================================================
+    constexpr uint8_t  MODO_ACOMPANHA_CORRENTE_PCT_PADRAO = 100; // % do alvo nominal
+    constexpr float    LIMPEZA_INTERVALO_HORAS_PADRAO     = 10.0f; // limpeza a cada N horas ionizadas
+    constexpr float    LIMPEZA_INTERVALO_HORAS_MIN        = 0.0f;  // 0 = limpeza periódica desativada
+    constexpr float    LIMPEZA_INTERVALO_HORAS_MAX        = 100.0f;
+
+    // Histerese da agenda: se o override manual terminar a menos deste tempo do
+    // início da próxima janela, essa janela é suprimida (evita reinício imediato).
+    constexpr uint32_t AGENDA_HISTERESE_S = 30; // 30 segundos
     constexpr uint8_t  LIMPEZA_FASE1_PCT          = 25;    // sanduíche 1:2:1 (fixo de fábrica)
     constexpr uint8_t  LIMPEZA_FASE2_PCT          = 50;
 
