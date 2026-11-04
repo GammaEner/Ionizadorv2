@@ -1923,6 +1923,7 @@
     resist: 24.0, resistMed: 24.0, div: 0, alarmeDiv: false,
     falha: null, volume: 40000, corrente: 0, correnteEst: 0,
     uptime: 754, heap: 182340,
+    modo: 'ACOMPANHA_BOMBA', modoAcPct: 100,
     wifi: { con: true, ssid: 'MinhaRede_5G', ip: '192.168.0.42', rssi: -52, ap: false },
     strobe: false,
     i2c: { mfg: '0x5449', mfgOk: true, valida: true, amostras: 126, falhas: 2, consec: 0, idade: 84 },
@@ -1982,6 +1983,8 @@
       modo_choque: D.choque, choque_restante_s: restChoque,
       bomba_hab: D.bombaHab, manual_ativo: D.manual,
       wifi_conectado: D.wifi.con, wifi_ssid: D.wifi.ssid, wifi_ip: D.wifi.ip,
+      rssi_dbm: D.wifi.con ? D.wifi.rssi : 0, ap_ativo: D.wifi.ap,
+      modo: D.modo, modo_acompanha_pct: D.modoAcPct,
       volume_definido: true
     };
   }
@@ -2203,6 +2206,7 @@
       return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/eng/leds') { D.strobe = (body.ativo !== false); return resp({ status: 'ok', strobe_ativo: D.strobe }); }
+    if (u === '/api/modo') { D.modo = body.modo || D.modo; return resp({ modo: D.modo }); }
     if (u === '/api/eng/tempos') {
       if (body.padrao_fabrica === true) { D.tempos = { pre:30, pos:30, probe:3000, estab:2000, dead:500, rup:1, rdn:1, rms:50 }; }
       else {
