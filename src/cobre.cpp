@@ -3,6 +3,7 @@
 
 #include <time.h>
 #include <sys/time.h>
+#include "tempo_ntp.h"
 
 // ============================================================================
 // Dosagem de cobre — movida de src/main.cpp na Fase A4 (mecânica).
