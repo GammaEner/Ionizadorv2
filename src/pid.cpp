@@ -19,7 +19,7 @@ void pidResetar() {
 }
 
 // Setpoint efetivo do PID em ampères (derivado do alvo percentual da FSM)
-static float pidSetpointEfetivoA() {
+float pidSetpointEfetivoA() {
     if (limpezaSessaoAtiva) return limpezaInomA; // sessão de limpeza: corrente elevada
     return ((float)correnteTargetPct / 100.0f) * pidINominalA;
 }
