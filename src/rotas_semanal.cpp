@@ -65,5 +65,4 @@ void registrarRotasSemanal() {
     });
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
-#if FIRMWARE_ENGENHARIA
     }
