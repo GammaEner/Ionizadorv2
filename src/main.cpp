@@ -168,49 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
-    server.on("/api/perifericos", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
-            int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
-
-            prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
-            prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"temp\":%s,\"bomba\":%s}",
-            configPerifericos.sensor_temp_ativo ? "true" : "false",
-            configPerifericos.bomba_aux_ativa ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 9. Calculadora & Estimativa Manual de PPM de Cobre (Fases Inicial e Manutenção)
-    server.on("/api/ppm/calcular", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        float ppmAtual = 0.0f;
-        float ppmAlvo = IonizadorConfig::PPM_DEFAULT_TARGET;
-        bool faseIni = true;
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            ppmAtual = jsonDecimal(corpo, "ppm_atual", 0.0f);
-            ppmAlvo  = jsonDecimal(corpo, "ppm_alvo", IonizadorConfig::PPM_DEFAULT_TARGET);
-            char fase[16];
-            if (jsonTexto(corpo, "fase", fase, sizeof(fase)) && strcmp(fase, "manutencao") == 0) faseIni = false;
-            if (jsonBooleano(corpo, "fase_inicial") == 0) faseIni = false;
-        }
-        PpmCalculoResultado r = calcularDosagemPpm(ppmAtual, ppmAlvo, faseIni);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"ppm_atual\":%.2f,\"ppm_alvo\":%.2f,\"massa_cu_g\":%.2f,\"horas_recomendadas\":%.1f,\"fase_inicial\":%s}",
-            r.ppm_atual, r.ppm_alvo, r.massa_cu_g, r.horas_recomendadas, r.fase_inicial ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     // 9b. Cobre — rotas do USUÁRIO (status, registro, histórico e exportação CSV)
     server.on("/api/cobre/status", HTTP_GET, []() {
         if (!autenticado()) return;
