@@ -212,71 +212,7 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-    server.on("/api/eng/limpeza", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
-            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
-                limpezaInomA = IonizadorConfig::LIMPEZA_INOM_PADRAO_A;
-                limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
-                purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
-                purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
-                limpezaIntervaloHoras = IonizadorConfig::LIMPEZA_INTERVALO_HORAS_PADRAO;
-                prefs.remove("lim_inom"); prefs.remove("lim_min");
-                prefs.remove("purg_min"); prefs.remove("purg_modo");
-                prefs.remove("lim_int_h");
-                Serial.println("[ENG] Parâmetros de limpeza restaurados para os padrões de fábrica.");
-            } else {
-                float f = jsonDecimal(corpo, "inom_a", -1.0f);
-                if (f >= 0.0f) {
-                    limpezaInomA = constrain(f, IonizadorConfig::LIMPEZA_INOM_MIN_A, IonizadorConfig::LIMPEZA_INOM_MAX_A);
-                    prefs.putFloat("lim_inom", limpezaInomA);
-                }
-                long v = jsonInteiro(corpo, "duracao_min", -1);
-                if (v >= 0) {
-                    limpezaDuracaoMin = (uint8_t)constrain((unsigned long)v,
-                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
-                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
-                    prefs.putUChar("lim_min", limpezaDuracaoMin);
-                }
-                v = jsonInteiro(corpo, "purga_janela_min", -1);
-                if (v >= 0) {
-                    purgaJanelaMin = (uint8_t)constrain((unsigned long)v,
-                        (unsigned long)IonizadorConfig::PURGA_JANELA_MIN_MIN,
-                        (unsigned long)IonizadorConfig::PURGA_JANELA_MAX_MIN);
-                    prefs.putUChar("purg_min", purgaJanelaMin);
-                }
-                v = jsonInteiro(corpo, "purga_modo", -1);
-                if (v >= 0) {
-                    purgaModo = (uint8_t)constrain(v, 0L, (long)IonizadorConfig::PURGA_MODO_MAX);
-                    prefs.putUChar("purg_modo", purgaModo);
-                }
-                float fh = jsonDecimal(corpo, "intervalo_h", -1.0f);
-                if (fh >= 0.0f) {
-                    limpezaIntervaloHoras = constrain(fh,
-                        IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
-                    prefs.putFloat("lim_int_h", limpezaIntervaloHoras);
-                }
-            }
-            if (jsonBooleano(corpo, "iniciar") == 1) {
-                iniciarLimpeza(ModoOperacao::MANUAL); // recusa internamente se já em andamento
-            }
-            if (jsonBooleano(corpo, "cancelar") == 1) {
-                cancelarLimpeza(true);
-            }
-            Serial.printf("[ENG] Limpeza: inom=%.2fA dur=%umin purga=%umin modo=%u\n",
-                          limpezaInomA, (unsigned)limpezaDuracaoMin,
-                          (unsigned)purgaJanelaMin, (unsigned)purgaModo);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,\"intervalo_h\":%.1f}",
-            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
-            limpezaIntervaloHoras);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
+        // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
     server.on("/api/eng/modo", HTTP_GET, []() {
         if (!autenticado()) return;
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
