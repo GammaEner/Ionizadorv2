@@ -452,12 +452,10 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             return;
         }
         Serial.println("[RESET] RESET DE FABRICA via web: apagando NVS...");
-        // Corte seguro de saídas antes de reiniciar (mesmo padrão do watchdog)
-        correnteTargetPct = 0;
-        correnteAtualPct = 0;
-        aplicarSaidaPotencia(0);
-        desligarBombaAux();
-        engStrobeAtivo = false;
+        // Corte seguro de saídas: passa por comando porque quem escreve no estágio
+        // de potência é a task de CONTROLE (Nível 1) — e aqui esperamos o corte
+        // acontecer antes de apagar a NVS e reiniciar.
+        comandosExecutarEAguardar(Cmd::CORTE_SEGURO, 0, 0, 500);
         delay(50);
         prefs.clear();
         delay(400);
