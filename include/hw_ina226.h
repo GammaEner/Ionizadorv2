@@ -12,9 +12,18 @@ void inicializarINA226();
 // Recupera barramento travado (9 pulsos de clock em SCL + condição de STOP).
 void recoverI2CBus();
 
-// Lê tensão/corrente. Em falha mantém os últimos valores válidos e pode latchear
-// E_I2C_FAILURE (via registrarFalha) quando a falha persiste após a recuperação.
-void lerINA226(float &tensao, float &corrente);
+// Resultado de uma leitura do INA226. O driver NÃO decide política de falha:
+// quem chama interpreta o resultado (política vive em sensores/protecoes).
+enum class LeituraINA : uint8_t {
+    OK,               // leitura válida
+    RECUPERADA,       // falhou e voltou após a recuperação de clock (9 pulsos)
+    FALHA,            // falhou, mas abaixo dos limiares de bloqueio (sem ação)
+    FALHA_PERSISTENTE // falhou e persistiu: o chamador deve latchear E_I2C_FAILURE
+};
+
+// Lê tensão/corrente. Em falha mantém os últimos valores válidos (nunca publica
+// dados falsos) e devolve o estado da leitura para o chamador decidir.
+LeituraINA lerINA226(float &tensao, float &corrente);
 
 // Avalia a janela deslizante de amostras I2C. Retorna true se a taxa de falhas
 // ultrapassar o limiar (barramento instável, mesmo com sucessos esporádicos).
