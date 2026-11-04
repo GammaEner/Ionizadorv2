@@ -4,6 +4,7 @@
 
 #include <time.h>
 #include <sys/time.h>
+#include <WiFi.h>
 
 // ============================================================================
 // Tempo/NTP — movido de src/main.cpp na Fase A4 (mecânica).
