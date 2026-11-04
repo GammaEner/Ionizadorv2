@@ -168,49 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 6. Controle da LIMPEZA DE ELETRODOS (substitui o antigo Modo Choque):
-    //    corrente regulada pelo PID em LIMPEZA_INOM_A, polaridade 1:2:1.
-    //    Compatibilidade: "duracao_horas"/"duracao_h" legados são tratados como
-    //    MINUTOS (1-30) — clientes antigos continuam funcionando.
-    server.on("/api/choque", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            bool ativar = (jsonBooleano(corpo, "ativo") == 1);
-            if (ativar) {
-                long durMin = jsonInteiro(corpo, "duracao_min", -1);
-                if (durMin < 0) {
-                    durMin = jsonInteiro(corpo, "duracao_horas",
-                           jsonInteiro(corpo, "duracao_h", IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN));
-                }
-                durMin = constrain(durMin, (long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
-                                   (long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
-                limpezaDuracaoMin = (uint8_t)durMin;
-                prefs.putUChar("lim_min", limpezaDuracaoMin);
-                char origemStr[16];
-                ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
-                                    ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
-                iniciarLimpeza(orig);
-            } else {
-                cancelarLimpeza(true);
-            }
-        }
-        bool limpezaEmCurso = (modoLimpezaAtivo || limpezaSessaoAtiva);
-        uint32_t restanteS = 0;
-        if (modoLimpezaAtivo) {
-            unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
-            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 60UL;
-            restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"choque_ativo\":%s,\"limpeza_ativa\":%s,\"duracao_min\":%u,\"tempo_restante_s\":%u}",
-            limpezaEmCurso ? "true" : "false", limpezaEmCurso ? "true" : "false",
-            (unsigned)limpezaDuracaoMin, (unsigned)restanteS);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
     server.on("/api/perifericos", HTTP_POST, []() {
         if (!autenticado()) return;
