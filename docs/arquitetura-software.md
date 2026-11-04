@@ -1,0 +1,155 @@
+# Arquitetura de Software — Mapa de Módulos
+
+> Mapa do código após a divisão do monolito (`src/main.cpp`, 3.527 linhas → 311 linhas).
+> Complementa `docs/arquitetura.md`, que descreve o **comportamento** (FSM, proteções,
+> limpeza 1:2:1); este documento descreve a **estrutura do código**.
+> Branch: `v03_2`.
+
+---
+
+## 1. Regra geral
+
+`src/main.cpp` contém **apenas a composição da aplicação**: `setup()` (ordem de
+inicialização + carga da NVS) e `loop()` (tabela de cadências). Nenhuma lógica de
+domínio mora nele.
+
+Três contratos sustentam a divisão:
+
+| Contrato | Onde | Regra |
+|---|---|---|
+| **Estado compartilhado** | `include/estado.h` + `src/estado.cpp` | Todo o estado mutável é declarado em `estado.h` (`extern`) e definido **uma única vez** em `estado.cpp`. Módulos nunca declaram estado próprio de nível global. |
+| **Tipos e limiares** | `include/config.h` | `IonizadorConfig::*` (limiares, tempos, pinos) e as structs (`JanelaOperacao`, `RegistroFalhaAuditoria`, `RegistroCobre`, `PerifericosConfig`, `PpmCalculoResultado`). |
+| **Independência de driver** | `include/hw_*.h` | Nenhum driver lê a FSM para decidir se aplica saída: quem chama informa. Ver Fase B (§5). |
+
+---
+
+## 2. Módulos
+
+### Hardware (`hw_*`)
+
+| Arquivo | Responsabilidade | Observações |
+|---|---|---|
+| `hw_gpio.cpp` | Estado elétrico seguro no boot: relé desligado, LEDs apagados, ADC do NTC com 12 bits/11 dB explícitos | `analogReadResolution` afeta o SoC inteiro — chamar só aqui |
+| `hw_potencia.cpp` | LEDC (IN1/IN2/Buck/BuckFuturo), aplicação de potência, relé da bomba | **Dono único** dos canais LEDC. Invariante: flip de polaridade só com duty 0 (dead-time) |
+| `hw_ina226.cpp` | I2C + INA226: init, leitura V/I, heartbeat de falhas, janela deslizante e recuperação por 9 pulsos de clock | **Dono único do barramento `Wire`** |
+| `hw_ntc.cpp` | Conversão ratiométrica do NTC 10k (modelo Beta) | Função pura — testável no host |
+| `sensores.cpp` | Orquestra as leituras a 10 Hz, EMA de resistividade, detecção de leitura congelada | Único lugar que grava `sensorTensaoV/CorrenteA/TemperaturaC` |
+
+### Controle
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `fsm.cpp` | Sequenciamento da bomba (pré-fluxo/purga), sondagem de célula seca, estabilização, rampa, dead-time de inversão anti-desgaste e acionamento do PID: `solicitarInicioIonizacao`, `atualizarTempoIonizacao`, `atualizarRampaCorrente` |
+| `pid.cpp` | Malha fechada de corrente (`pidPasso`, `pidPodeAtuar`, `pidResetar`), anti-windup em ±100/Ki |
+| `protecoes.cpp` | Verificação a 100 ms de sobrecorrente/sobre-subtensão/térmica, latch de FAULT com corte imediato, reset seguro, histórico circular de auditoria |
+| `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica |
+| `modos.cpp` | Acompanha a Bomba / Agendado / Manual (`nomeModoUsuario`, `aplicarModoUsuario`) |
+
+### Serviços
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `agenda.cpp` | 7 dias × 6 janelas, avaliação a 1 s, histerese de "janela consumida" por override manual, parser JSON tolerante |
+| `tempo_ntp.cpp` | NTP + relógio interno com fallback offline, persistência do epoch a cada 10 min |
+| `rede.cpp` | Watchdog inteligente (15 min–48 h, cessa acima de 48 h, inativo em AP puro) e gestão do AP |
+| `persistencia.cpp` | Reset de fábrica pelo botão no boot (único `prefs.clear()`) |
+| `horimetro.cpp` | Horas de ionização efetiva + flush da NVS a cada 10 min |
+| `cobre.cpp` | Modelo Faraday (1,185 g/Ah), decaimento diário, histórico de medições |
+| `eng.cpp` | Strobe de LEDs de bancada (`#if FIRMWARE_ENGENHARIA`) |
+
+### Web (`web_base` + `rotas_*`)
+
+| Arquivo | Rotas |
+|---|---|
+| `web_base.cpp` | Instância do `WebServer`, HTTP Basic (`autenticado`), anti-CSRF (`origemConfiavel`), `jsonBufferEstatico[1536]` e a **composição** `setupServidorWeb()` |
+| `rotas_estado.cpp` | `/`, `/engenharia`, `/api/estado`, `/api/diagnostico/config`, `/api/reset` |
+| `rotas_manual.cpp` | `/api/volume`, `/api/choque`, `/api/perifericos`, `/api/manual/pwm`, `/api/modo`, `/api/manual/polaridade`¹, `/api/manual/bomba` |
+| `rotas_semanal.cpp` | `/api/semanal` (GET/POST) |
+| `rotas_config.cpp` | `/api/ppm/calcular`, `/api/auth/senha`, `/api/wifi/scan`, `/api/wifi/config`, `/api/wifi/ap` |
+| `rotas_cobre.cpp` | `/api/cobre/{status,registrar,historico,exportar.csv}` |
+| `rotas_auditoria.cpp` | `/api/i2c/reset`¹, `/api/auditoria/falhas`, `/api/auditoria/exportar.csv` |
+| `rotas_eng.cpp` | Todo `/api/eng/*` e `/api/teste/*`¹ (corpo inteiro sob `#if FIRMWARE_ENGENHARIA`) |
+
+¹ rotas de bancada, guardadas por `#if FIRMWARE_ENGENHARIA` (mesma cobertura do
+arquivo original; reconstruída e validada após a divisão).
+
+`include/web_pages.h` (páginas em PROGMEM) é incluído **apenas** por `rotas_estado.cpp` —
+incluí-lo em todos os módulos multiplicaria o tempo de build sem necessidade.
+`scripts/regen-previews.mjs` continua válido: o conteúdo das páginas não mudou.
+
+---
+
+## 3. Cadências do `loop()`
+
+O loop é cooperativo e não-bloqueante; cada etapa se auto-limita por `millis()`. Ordem
+atual (mantida igual à do monolito original):
+
+| Etapa | Módulo | Cadência | Observação |
+|---|---|---|---|
+| `server.handleClient()` | web_base | a cada iteração | **sem rate-limit** — é o ponto que pode bloquear o loop (ver §5) |
+| `atualizarLeiturasSensores()` | sensores | 100 ms | INA226 com média de 16 (~23 ms de conversão) |
+| `atualizarTempoIonizacao()` | fsm | a cada iteração | integra Ah, cobre e horas de limpeza |
+| `atualizarRampaCorrente()` (+ PID) | fsm / pid | `rampaPassoMs` = 50 ms | mesma cadência da rampa e do dead-time |
+| `verificarProtecoes()` | protecoes | 100 ms | sobrecorrente/sobretensão/térmica |
+| `atualizarLimpeza()` / `verificarLimpezaPeriodica()` | limpeza | a cada iteração | |
+| `acumularHorimetro()` | horimetro | 1 s (+ NVS a cada 600 s) | |
+| `gerenciarConectividadeRede()` / `gerenciarAP()` | rede | a cada iteração | LED de status pisca por `millis()` |
+| `gerenciarHorario()` / `atualizarAgendaSemanal()` | tempo_ntp / agenda | 1 s (`AGENDA_CHECK_MS`) | |
+| `atualizarStrobeLeds()` | eng | a cada iteração | só em bancada |
+| `esp_task_wdt_reset()` | — | 30 s (`WATCHDOG_HW_TIMEOUT_S`) | alimentado no fim do loop |
+
+Ponto aberto conhecido: o PID roda a 20 Hz consumindo amostra que só é renovada a
+10 Hz (duas atuações por amostra). Não foi alterado — ver Fase D.
+
+---
+
+## 4. Histórico da divisão
+
+| Fase | Conteúdo | Estado |
+|---|---|---|
+| A1 | `estado`, `util_json`, `web_base` | concluída |
+| A2 | `hw_gpio`, `hw_potencia`, `hw_ina226`, `hw_ntc` | concluída |
+| A3 | `sensores`, `pid`, `protecoes`, `fsm` | concluída |
+| A4 | `limpeza`, `cobre`, `horimetro`, `rede`, `tempo_ntp`, `agenda`, `modos`, `persistencia`, `eng` | concluída |
+| A5 | `rotas_*` (47 rotas em 7 arquivos) + composição em `web_base` | concluída |
+| A6 | `main.cpp` reduzido a `setup()` + `loop()` | concluída |
+| B | Remover efeitos colaterais dos drivers (ver §5) | pendente |
+| C | Dono único da NVS (68 pontos de escrita) em `persistencia` | pendente |
+| D | Snapshot POD do estado para separar controle e rede (Nível 1) | pendente |
+
+**Método**: as fases A1–A6 foram movimentações mecânicas — o texto das funções foi
+recortado do arquivo original por âncora e escrito nos módulos sem alteração de lógica
+(byte-exato). Os guards `#if FIRMWARE_ENGENHARIA` foram reconstruídos a partir da
+posição original das diretivas e os 28 arquivos verificados quanto a balanceamento de
+`#if`/`#endif`.
+
+---
+
+## 5. Próximas fases (pendentes)
+
+**Fase B — tirar efeitos colaterais de dentro dos drivers.** Hoje:
+`lerINA226()` chama `registrarFalha()`; `atualizarLimpeza()` mexe em `estadoSistema` e
+chama `encerrarSessaoLimpeza()`; `aplicarSaidaPotencia()` consulta 6 globais da FSM para
+decidir se bloqueia. Sem isso, os módulos não podem ser movidos entre tasks.
+
+**Fase C — dono único da NVS.** Existem 68 pontos de `prefs.*` espalhados (a maioria em
+`rotas_*.cpp`). Escrita em NVS é operação de flash (dezenas de ms, trava o cache dos dois
+cores) e não é reentrante entre tasks. Centralizar em `persistencia` com flag sujo + flush
+periódico é pré-requisito para mover a web para outra task.
+
+**Fase D — snapshot.** `estado.h` já centraliza o estado, então **não** vale agregar tudo
+num struct (mudaria toda referência do projeto sem ganho). O que falta é uma função que
+produza uma cópia POD do estado para publicação entre tasks (sensores + setpoints), que é
+o que o Nível 1 (2 tasks: controle no core 1, rede no core 0) exige.
+
+---
+
+## 6. Regras para código novo
+
+1. **Nunca** declarar estado global em módulo: use `estado.h`.
+2. `Wire` e LEDC têm **dono único** (`hw_ina226`, `hw_potencia`); outro módulo pede, não escreve.
+3. NVS só por `persistencia` (após a Fase C); nunca em ISR.
+4. Nada de `delay()` em módulo de controle — use `millis()`/`vTaskDelayUntil`.
+5. Rotas novas entram no `rotas_*.cpp` do domínio + `registrarRotas*()` correspondente;
+   rota de bancada fica sob `#if FIRMWARE_ENGENHARIA`.
+6. `web_pages.h` só em quem serve HTML.
