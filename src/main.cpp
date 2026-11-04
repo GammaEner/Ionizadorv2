@@ -212,35 +212,6 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 27. Limpeza de Eletrodos (bancada): parâmetros NVS + status da sessão 1:2:1
-    server.on("/api/eng/limpeza", HTTP_GET, []() {
-        if (!autenticado()) return;
-        uint32_t restanteS = 0;
-        if (limpezaSessaoAtiva && limpezaSessaoTotalMs > 0) {
-            unsigned long decorridoTotal = (limpezaFase >= 2 ? (unsigned long)limpezaFase1Ms : 0) +
-                                           (limpezaFase >= 3 ? (unsigned long)limpezaFase2Ms : 0) +
-                                           (millis() - msInicioFaseLimpeza);
-            restanteS = (limpezaSessaoTotalMs > decorridoTotal)
-                        ? (uint32_t)((limpezaSessaoTotalMs - decorridoTotal) / 1000UL) : 0;
-        }
-        bool polaridadeOk = (!limpezaSessaoAtiva) || (polaridadeDireta == limpezaPolaridadeInicial);
-        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,"
-            "\"intervalo_h\":%.1f,\"horas_acum\":%.1f,"
-            "\"sessao_ativa\":%s,\"fase\":%u,\"polaridade_ok\":%s,\"restante_s\":%u,"
-            "\"modo_unico\":%s,\"purg_pendente\":%s}",
-            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
-            limpezaIntervaloHoras, horasDesdeLimpeza,
-            limpezaSessaoAtiva ? "true" : "false", (unsigned)limpezaFase,
-            polaridadeOk ? "true" : "false", (unsigned)restanteS,
-            modoLimpezaAtivo ? "true" : "false",
-            (limpezaPendAgenda || limpezaPendManual) ? "true" : "false");
-        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
-            Serial.println("[HTTP] AVISO: resposta /api/eng/limpeza TRUNCADA (buffer JSON insuficiente).");
-        }
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     server.on("/api/eng/limpeza", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
