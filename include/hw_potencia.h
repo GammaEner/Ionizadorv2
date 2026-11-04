@@ -11,7 +11,13 @@
 // latcheia E_LEDC_INIT e bloqueia permanentemente a aplicação de potência.
 void inicializarLEDC();
 
-// Aplica o nível de corrente (0-100%) respeitando todos os bloqueios de segurança.
+// Verdadeiro quando NENHUMA potência pode ser aplicada, qualquer que seja o nível:
+// potência desabilitada, FAULT, espera térmica, leitura de sensor inválida,
+// dead-time de inversão em curso ou canal LEDC não inicializado (E_LEDC_INIT).
+bool saidaPotenciaBloqueada();
+
+// Aplica o nível de corrente (0-100%). Reavalia saidaPotenciaBloqueada() e corta
+// tudo em caso de bloqueio (defesa em profundidade — não confia só no chamador).
 void aplicarSaidaPotencia(uint8_t nivelPct);
 
 // Relé da bomba auxiliar (GPIO 26, optoisolado, active-low).
