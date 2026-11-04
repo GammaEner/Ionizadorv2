@@ -161,31 +161,7 @@ void atualizarStrobeLeds();
 
 
 
-            cuEficiencia, cuDecaimentoPctDia, ppmCobreEstimado());
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 29. Histórico de medições de cobre (streaming chunked)
-    server.on("/api/eng/cobre/historico", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "application/json", "");
-        server.sendContent("[");
-        char bufCu[176];
-        for (uint8_t i = 0; i < cuHistTotal; i++) {
-            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
-            RegistroCobre &m = historicoCobre[idx];
-            snprintf(bufCu, sizeof(bufCu),
-                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"corrente_a\":%.2f}",
-                (i > 0) ? "," : "", i + 1, (unsigned)m.epoch, (unsigned)m.uptime_s,
-                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, m.corrente_a);
-            server.sendContent(bufCu);
-        }
-        server.sendContent("]");
-        server.sendContent("");
-    });
-
-}
+// [Fase A5] (restante do setupServidorWeb removido; ver src/rotas_*.cpp)
 
 // ============================================================================
 // SETUP & LOOP PRINCIPAL (ZERO DELAY)
