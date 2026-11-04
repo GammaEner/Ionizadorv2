@@ -70,6 +70,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
     .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
     .modo-btn:active { transform: scale(0.97); }
+
+    /* DICA ACIMA DO SELETOR DE MODO */
+    .modo-hint { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 6px; }
+
+    /* SELETOR DE HORA/MINUTO DAS JANELAS (substitui o input nativo type=time) */
+    .win-time-lbl { font-size: 0.6rem; color: var(--muted); display: block; margin-bottom: 3px; }
+    .win-time-sel { display: flex; align-items: center; gap: 4px; }
+    .win-time-sel select { flex: 1; text-align: center; padding: 7px 4px; font-size: 0.82rem; font-weight: 700; }
+    .win-colon { color: var(--cyan); font-weight: 800; }
     
     /* NAVEGAÇÃO DE ABAS */
     .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
@@ -291,6 +300,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   </div>
 
   <!-- SELETOR DE MODO DE OPERAÇÃO (MANUAL · AGENDADO · ACOMPANHA A BOMBA) -->
+  <div class="modo-hint">Selecione o modo de funcionamento</div>
   <div class="modo-bar" id="modo-bar">
     <button class="modo-btn" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
       <span class="modo-ico">🌀</span><span class="modo-txt">Acompanha a Bomba</span>
@@ -314,7 +324,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <strong id="banner-falha-cod">FALHA ATIVA</strong>: <span id="banner-falha-msg">Sistema bloqueado por segurança.</span>
   </div>
   <div class="banner choque" id="banner-choque">
-    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO (corrente regulada)</strong>: Desincrustação 1:2:1 ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
+    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO</strong> — Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
 
   <!-- CARDS RÁPIDOS SUPERIORES -->
@@ -759,6 +769,17 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
     // =========================================================================
     const MODO_NOMES = { ACOMPANHA_BOMBA: 'Acompanha a Bomba', AGENDADO: 'Agendado', MANUAL: 'Manual' };
+    const MODO_DESC = {
+      ACOMPANHA_BOMBA: 'O ionizador segue a energização (junto com a bomba, por timer externo).',
+      AGENDADO: 'Opera apenas nas janelas semanais programadas.',
+      MANUAL: 'Liga somente por comando manual.'
+    };
+    const ESTADO_LABEL = {
+      BOOT: 'INICIANDO', OFF: 'EM ESPERA', PRE_BOMBA: 'PREPARANDO',
+      SONDAGEM: 'VERIFICANDO', ESTABILIZANDO: 'AJUSTANDO',
+      RAMPA_SUBIDA: 'IONIZANDO', RUNNING: 'IONIZANDO', RAMPA_DESCIDA: 'DESLIGANDO',
+      POS_BOMBA: 'FINALIZANDO', AGUARDA_TEMP: 'ESPERA TÉRMICA', FAULT: 'FALHA'
+    };
     let modoUsuarioUI = 'ACOMPANHA_BOMBA';
 
     function atualizarModoUI(modo) {
@@ -774,6 +795,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
     async function selecionarModo(modo) {
       if (modo === modoUsuarioUI) return;
+      if (!confirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) return;
       try {
         const res = await fetch('/api/modo', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -1511,7 +1533,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const horasAtivas = d.horas_ativas || 0;
 
         // Atualização dos elementos
-        document.getElementById('st-badge').textContent = d.estado || 'OFF';
+        document.getElementById('st-badge').textContent = ESTADO_LABEL[d.estado] || d.estado || 'EM ESPERA';
         if (d.modo) atualizarModoUI(d.modo);
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
