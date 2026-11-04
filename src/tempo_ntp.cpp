@@ -2,6 +2,9 @@
 #include "estado.h"
 #include "cobre.h"
 
+#include <time.h>
+#include <sys/time.h>
+
 // ============================================================================
 // Tempo/NTP — movido de src/main.cpp na Fase A4 (mecânica).
 // ============================================================================
