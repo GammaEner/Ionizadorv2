@@ -130,6 +130,21 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 #endif
             break;
 
+        case Cmd::AGENDA_INICIAR:
+            // O agendador roda na task de rede (Nível 1) e por isso não inicia a
+            // ionização diretamente: pede, e a pré-condição é revalidada aqui — a
+            // autoridade sobre a partida é da task de controle.
+            if (estadoSistema == SystemState::OFF) {
+                iniciarJanelaAgenda((int)a, (int)b);
+            }
+            break;
+
+        case Cmd::AGENDA_ENCERROU:
+            correnteTargetPct = 0;
+            if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
+            Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
+            break;
+
         default:
             break;
     }
