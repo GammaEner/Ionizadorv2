@@ -144,9 +144,10 @@ void registrarRotasEstado() {
                     Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
                 } else {
                     comandosExecutar(Cmd::PERIFERICO_TEMP, 0);
-                    prefs.putBool("per_temp", false);
+                    // Grava o estado REAL resultante (o comando pode ter recusado)
+                    prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
                 }
-            } else if (tp == 1) { comandosExecutar(Cmd::PERIFERICO_TEMP, 1); prefs.putBool("per_temp", true); }
+            } else if (tp == 1) { comandosExecutar(Cmd::PERIFERICO_TEMP, 1); prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo); }
 
             if (jsonBooleano(corpo, "reset_rmedia") == 1) {
                 resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
