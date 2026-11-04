@@ -2895,9 +2895,11 @@ void setupServidorWeb() {
         bool polaridadeOk = (!limpezaSessaoAtiva) || (polaridadeDireta == limpezaPolaridadeInicial);
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,"
+            "\"intervalo_h\":%.1f,\"horas_acum\":%.1f,"
             "\"sessao_ativa\":%s,\"fase\":%u,\"polaridade_ok\":%s,\"restante_s\":%u,"
             "\"modo_unico\":%s,\"purg_pendente\":%s}",
             limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
+            limpezaIntervaloHoras, horasDesdeLimpeza,
             limpezaSessaoAtiva ? "true" : "false", (unsigned)limpezaFase,
             polaridadeOk ? "true" : "false", (unsigned)restanteS,
             modoLimpezaAtivo ? "true" : "false",
@@ -2918,8 +2920,10 @@ void setupServidorWeb() {
                 limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
                 purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
                 purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
+                limpezaIntervaloHoras = IonizadorConfig::LIMPEZA_INTERVALO_HORAS_PADRAO;
                 prefs.remove("lim_inom"); prefs.remove("lim_min");
                 prefs.remove("purg_min"); prefs.remove("purg_modo");
+                prefs.remove("lim_int_h");
                 Serial.println("[ENG] Parâmetros de limpeza restaurados para os padrões de fábrica.");
             } else {
                 float f = jsonDecimal(corpo, "inom_a", -1.0f);
@@ -2946,6 +2950,12 @@ void setupServidorWeb() {
                     purgaModo = (uint8_t)constrain(v, 0L, (long)IonizadorConfig::PURGA_MODO_MAX);
                     prefs.putUChar("purg_modo", purgaModo);
                 }
+                float fh = jsonDecimal(corpo, "intervalo_h", -1.0f);
+                if (fh >= 0.0f) {
+                    limpezaIntervaloHoras = constrain(fh,
+                        IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
+                    prefs.putFloat("lim_int_h", limpezaIntervaloHoras);
+                }
             }
             if (jsonBooleano(corpo, "iniciar") == 1) {
                 iniciarLimpeza(ModoOperacao::MANUAL); // recusa internamente se já em andamento
@@ -2958,8 +2968,40 @@ void setupServidorWeb() {
                           (unsigned)purgaJanelaMin, (unsigned)purgaModo);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u}",
-            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo);
+            "{\"status\":\"ok\",\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,\"intervalo_h\":%.1f}",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
+            limpezaIntervaloHoras);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
+    server.on("/api/eng/modo", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"modo\":\"%s\",\"acompanha_corrente_pct\":%u}",
+            nomeModoUsuario(modoUsuario), (unsigned)modoAcompanhaCorrentePct);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/modo", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            long v = jsonInteiro(corpo, "acompanha_corrente_pct", -1);
+            if (v >= 0) {
+                modoAcompanhaCorrentePct = (uint8_t)constrain(v, 0L, 100L);
+                prefs.putUChar("modo_ac_pct", modoAcompanhaCorrentePct);
+                // Se o modo ativo é Acompanha a Bomba, aplica o novo alvo em regime
+                if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA &&
+                    (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
+                    correnteTargetPct = modoAcompanhaCorrentePct;
+                }
+            }
+            Serial.printf("[ENG] Modo Acompanha a Bomba: corrente=%u%%\n", (unsigned)modoAcompanhaCorrentePct);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"acompanha_corrente_pct\":%u}", (unsigned)modoAcompanhaCorrentePct);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
