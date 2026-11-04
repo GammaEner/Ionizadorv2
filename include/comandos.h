@@ -35,20 +35,29 @@ enum class Cmd : uint8_t {
     STROBE_LEDS,          // a = 0/1: strobe dos LEDs de bancada
     AGENDA_INICIAR,       // a = dia (0-6), b = slot: inicia a janela (só a partir do repouso)
     AGENDA_ENCERROU,      // janela terminou: alvo 0 + rampa de descida
+    CORTE_SEGURO,         // corte imediato (reset de fábrica/reboot)
     TOTAL
 };
 
+// Registra a task CHAMADORA como a task de controle (dona da fila). Chamado no
+// setup(), que roda no loopTask do Arduino — o mesmo que passa a ser o controle.
+void comandosRegistrarTaskControle();
+
 // Enfileira um comando. Retorna false se a fila estiver cheia (comando perdido —
-// consultável em comandosDescartados()).
+// consultável em comandosDescartados()). NÃO aplica: use comandosExecutar().
 bool comandosEnfileirar(Cmd tipo, uint8_t a = 0, uint8_t b = 0);
+
+// Enfileira e espera (bounded) que a task de controle aplique o comando.
+// Se quem chama já É a task de controle, aplica na hora. Retorna false no timeout.
+bool comandosExecutarEAguardar(Cmd tipo, uint8_t a = 0, uint8_t b = 0, uint32_t timeoutMs = 100);
 
 // Drena a fila aplicando cada comando na ordem de chegada.
 // Fase 1 (1 task): chamada por comandosExecutar(). No Nível 1 passa a ser
 // chamada exclusivamente pela task de controle.
 bool comandosProcessar();
 
-// Executa um comando agora: enfileira e drena. É o que os handlers usam hoje, o
-// que preserva exatamente o comportamento síncrono da mutação direta anterior.
+// Executa um comando: enfileira e aguarda o controle aplicar (Nível 1). O efeito
+// segue síncrono para o handler, mas quem muta o estado é a task de controle.
 void comandosExecutar(Cmd tipo, uint8_t a = 0, uint8_t b = 0);
 
 // Quantos comandos foram descartados por fila cheia (diagnóstico).
