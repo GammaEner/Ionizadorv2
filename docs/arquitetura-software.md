@@ -115,7 +115,7 @@ Ponto aberto conhecido: o PID roda a 20 Hz consumindo amostra que só é renovad
 | A6 | `main.cpp` reduzido a `setup()` + `loop()` | concluída |
 | B | Drivers sem política embutida + invariante de potência nomeada (ver §5) | concluída |
 | C | Dono único da NVS (68 pontos de escrita) em `persistencia` | pendente |
-| D | Snapshot POD do estado para separar controle e rede (Nível 1) | pendente |
+| D | Nível 1: 2 tasks (controle no core 1, rede no core 0) | concluída |
 
 **Método**: as fases A1–A6 foram movimentações mecânicas — o texto das funções foi
 recortado do arquivo original por âncora e escrito nos módulos sem alteração de lógica
@@ -184,7 +184,50 @@ o que o Nível 1 (2 tasks: controle no core 1, rede no core 0) exige.
 
 ---
 
-## 6. Regras para código novo
+## 6. Nível 1 — Separação em duas tasks
+
+| Task | Core | Prioridade | Conteúdo |
+|---|---|---|---|
+| **Controle** (`loopTask`) | 1 | 1 | fila de comandos, sensores, FSM/PID, proteções, dead-time, limpeza, horímetro, WDT |
+| **Rede** (`taskRede`) | 0 | 2 | `handleClient()`, Wi-Fi/watchdog de rede, AP, NTP, agenda, flush da NVS, WDT |
+
+O motivo: antes, um POST lento (página grande, celular com sinal ruim) ou uma
+escrita de flash rodavam no mesmo laço das proteções. Agora o controle tem o core 1
+só para si; a rede vive no core 0, junto do Wi-Fi/lwIP.
+
+**Contrato entre as tasks**
+
+- **Pedidos**: a rede nunca muta estado de controle — usa `comandos.h`.
+  `comandosExecutar()` enfileira e **espera** (bounded, 100 ms) a task de controle
+  aplicar, então o efeito segue síncrono para o handler, mas quem muta é o controle.
+  `comandosEnfileirar()` (usado pelo agendador, que roda na rede) não espera.
+- **Leituras**: telemetria é lida direto das variáveis — palavra única, leitura
+  atômica, defasagem ≤ 1 amostra (100 ms). **Não há snapshot POD**: decisão
+  consciente. Todas as decisões de segurança vivem no controle; o snapshot compraria
+  apenas consistência de exibição ao custo de reescrever ~30 pontos de leitura nas
+  rotas.
+- **Autoridade**: as pré-condições de segurança são revalidadas **dentro do
+  comando**, no controle — não desativar o sensor de temperatura com potência ativa,
+  acionamento direto da bomba só em repouso, liberar potência só sem FAULT, manual só
+  sem limpeza/falha. As checagens nas rotas passaram a ser só mensagem amigável.
+- **NVS**: só a task de rede grava. O controle marca sujo (`nvsMarcarSujo()`); a
+  rede grava (`nvsFlushSeSujo()`).
+- **WDT (30 s)**: as duas tasks se inscrevem e alimentam.
+
+### Corridas conhecidas (estreitas, não-safety)
+
+1. **`agendaSemanal`**: o POST `/api/semanal` escreve o array enquanto o controle
+   pode lê-lo em `Cmd::AGENDA_INICIAR`. Consequência: alvo de corrente de uma janela
+   errado — e apenas se o usuário salvar a agenda no exato instante do início de uma
+   janela. **Correção planejada**: parsear em buffer de *staging* e copiar para o
+   array vivo sob `portMUX` curto (nunca segurar o lock durante o parse, que leva ms).
+2. **`historicoFalhas`**: o controle grava um registro enquanto a web lê
+   (`/api/auditoria/falhas`). Consequência: uma linha malformada na exibição. Mesma
+   correção: publicar o índice ao final da gravação e ler por cópia.
+
+---
+
+## 7. Regras para código novo
 
 1. **Nunca** declarar estado global em módulo: use `estado.h`.
 2. `Wire` e LEDC têm **dono único** (`hw_ina226`, `hw_potencia`); outro módulo pede, não escreve.
