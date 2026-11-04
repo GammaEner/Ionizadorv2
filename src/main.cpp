@@ -263,60 +263,6 @@ void setupServidorWeb() {
         server.sendContent("");
     });
 
-server.on("/api/wifi/config", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\"}"); return; }
-        String cs = server.arg("plain");
-        const char* c = cs.c_str();
-        if (jsonBooleano(c, "esquecer") == 1) {
-            prefs.remove("sta_ssid");
-            prefs.remove("sta_pass");
-            WiFi.disconnect(true, true);
-            WiFi.mode(WIFI_AP_STA);
-            WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
-            apLigado = true;
-            Serial.println("[WIFI] Credenciais STA esquecidas; AP reativado.");
-            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Rede esquecida\"}");
-            return;
-        }
-        char ssid[33] = "", senha[65] = "";
-        jsonTexto(c, "ssid", ssid, sizeof(ssid));
-        jsonTexto(c, "senha", senha, sizeof(senha));
-        if (strlen(ssid) > 0) {
-            prefs.putString("sta_ssid", ssid);
-            prefs.putString("sta_pass", senha);
-            WiFi.begin(ssid, senha);
-            Serial.printf("[WIFI] Conectando ao STA '%s'...\n", ssid);
-            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Conectando ao Wi-Fi...\"}");
-        } else {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"SSID vazio\"}");
-        }
-    });
-
-    server.on("/api/wifi/ap", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\"}"); return; }
-        String cs = server.arg("plain");
-        char nova[65] = "";
-        jsonTexto(cs.c_str(), "senha", nova, sizeof(nova));
-        size_t n = strlen(nova);
-        if (n == 0 || n >= 8) {
-            // WPA2 aceita no máximo 63 caracteres: strlcpy copia até 63 + NUL
-            // (mesma semântica do snprintf anterior, sem warning de truncamento)
-            strlcpy(apSenha, nova, sizeof(apSenha));
-            prefs.putString("ap_pass", apSenha);
-            if (apLigado) WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
-            Serial.println("[WIFI] Senha do AP atualizada.");
-            server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Senha do AP atualizada\"}");
-        } else {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"WPA2 exige >=8 caracteres (ou vazio p/ aberto)\"}");
-        }
-    });
-
-    server.begin();
-    Serial.println("[HTTP] Servidor Web iniciado na porta 80.");
 }
 
 // ============================================================================
