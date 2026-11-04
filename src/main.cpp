@@ -160,33 +160,7 @@ void atualizarStrobeLeds();
 
 
 
-    server.on("/api/eng/cobre", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
-            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
-                cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;
-                cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA;
-                prefs.remove("cu_ef"); prefs.remove("cu_dec");
-                Serial.println("[ENG] Parâmetros de cobre restaurados para os padrões de fábrica.");
-            } else {
-                float f = jsonDecimal(corpo, "eficiencia", -1.0f);
-                if (f >= 0.0f) {
-                    cuEficiencia = constrain(f, IonizadorConfig::CU_EFICIENCIA_MIN, IonizadorConfig::CU_EFICIENCIA_MAX);
-                    prefs.putFloat("cu_ef", cuEficiencia);
-                }
-                f = jsonDecimal(corpo, "decaimento_pct", -1.0f);
-                if (f >= 0.0f) {
-                    cuDecaimentoPctDia = constrain(f, IonizadorConfig::CU_DECAY_MIN_PCT, IonizadorConfig::CU_DECAY_MAX_PCT);
-                    prefs.putFloat("cu_dec", cuDecaimentoPctDia);
-                }
-            }
-            float ppm = jsonDecimal(corpo, "ppm_medido", -1.0f);
-            if (ppm >= 0.0f && ppm <= 5.0f) registrarMedicaoCobre(ppm);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"ppm_estimado\":%.3f}",
+
             cuEficiencia, cuDecaimentoPctDia, ppmCobreEstimado());
         server.send(200, "application/json", jsonBufferEstatico);
     });
