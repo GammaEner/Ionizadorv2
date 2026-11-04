@@ -8,6 +8,11 @@
 
 #include <Arduino.h>
 #include <Preferences.h>
+// Bibliotecas C usadas pelos módulos (snprintf, strstr, strtol): declaradas aqui
+// para que nenhum módulo dependa de includes implícitos do core.
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
 #include "config.h"
 
 // Modo de operação escolhido pelo usuário (persistido na NVS).
