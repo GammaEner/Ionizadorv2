@@ -212,49 +212,7 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 20. Acionamento DIRETO da Bomba Auxiliar (bypass da sequência automática;
-    //     permitido apenas com o sistema em repouso para não brigar com a FSM)
-    server.on("/api/eng/bomba", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Sequencia automatica em curso: aguarde ou desligue antes do acionamento direto\"}");
-            return;
-        }
-        if (server.hasArg("plain")) {
-            int ligar = jsonBooleano(server.arg("plain").c_str(), "ligar");
-            if (ligar == 1) ligarBombaAux();
-            else if (ligar == 0) desligarBombaAux();
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-                 "{\"status\":\"ok\",\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 21. Strobe dos LEDs de Status (GPIO 23) e Falha (GPIO 4) — teste visual
-    server.on("/api/eng/leds", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            int ativar = jsonBooleano(server.arg("plain").c_str(), "ativo");
-            if (ativar == 1) {
-                engStrobeAtivo = true;
-                engStrobeFase = true;
-                msUltimoStrobe = millis();
-            } else if (ativar == 0) {
-                engStrobeAtivo = false;
-                // Restaura estado base; os gerenciadores do loop corrigem em seguida
-                digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
-                digitalWrite(IonizadorConfig::PIN_LED_FALHA, (estadoSistema == SystemState::FAULT) ? HIGH : LOW);
-            }
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-                 "{\"status\":\"ok\",\"strobe_ativo\":%s}", engStrobeAtivo ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 22. Parâmetros de bancada: tempos e rampa — leitura (GET) e gravação NVS (POST)
+        // 22. Parâmetros de bancada: tempos e rampa — leitura (GET) e gravação NVS (POST)
     server.on("/api/eng/tempos", HTTP_GET, []() {
         if (!autenticado()) return;
         bool alterado = (tempoPreFluxoS != IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S ||
