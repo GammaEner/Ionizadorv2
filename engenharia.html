@@ -713,6 +713,7 @@
     inv: { intervalo: 3600, cargaAlvoMah: 1000, cargaAtual: 230, tempoIon: 840 },
     pid: { kp: 40, ki: 10, kd: 0, inom: 1.2, integ: 0, malhaAberta: false },
     lim: { inom: 1.5, durMin: 10, purgaMin: 5, purgaModo: 1, sesAtiva: false, fase: 0, t0: 0, totalMs: 0 },
+    modo: 'ACOMPANHA_BOMBA', modoAcPct: 100,
     cu: { ef: 0.9, dec: 10, massa: 0, carga: 0, medPpm: -1, medEp: 0, medUp: 0, hist: [] },
     sim: { tensao: null, corrente: null, temp: null },
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, modo: 'Manual' } ],
@@ -986,6 +987,10 @@
       return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/eng/leds') { D.strobe = (body.ativo !== false); return resp({ status: 'ok', strobe_ativo: D.strobe }); }
+    if (u === '/api/eng/modo') {
+      if (body.acompanha_corrente_pct >= 0) D.modoAcPct = Math.max(0, Math.min(100, parseInt(body.acompanha_corrente_pct)||0));
+      return resp({ modo: D.modo || 'ACOMPANHA_BOMBA', acompanha_corrente_pct: (D.modoAcPct == null ? 100 : D.modoAcPct) });
+    }
     if (u === '/api/eng/tempos') {
       if (body.padrao_fabrica === true) { D.tempos = { pre:30, pos:30, probe:3000, estab:2000, dead:500, rup:1, rdn:1, rms:50 }; }
       else {
