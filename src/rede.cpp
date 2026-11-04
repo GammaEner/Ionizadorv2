@@ -1,6 +1,8 @@
 #include "rede.h"
 #include "estado.h"
 
+#include <WiFi.h>
+
 // ============================================================================
 // Conectividade e AP — movidos de src/main.cpp na Fase A4 (mecânica).
 // ============================================================================
