@@ -33,6 +33,8 @@ enum class Cmd : uint8_t {
     LIMPEZA_INICIAR,      // a = (uint8_t)ModoOperacao origem, b = duração min (0 = manter)
     LIMPEZA_CANCELAR,     // encerra a limpeza única
     STROBE_LEDS,          // a = 0/1: strobe dos LEDs de bancada
+    AGENDA_INICIAR,       // a = dia (0-6), b = slot: inicia a janela (só a partir do repouso)
+    AGENDA_ENCERROU,      // janela terminou: alvo 0 + rampa de descida
     TOTAL
 };
 
