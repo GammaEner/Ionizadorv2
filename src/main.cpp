@@ -168,60 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 4. API de Diagnóstico e Configuração de Sensores
-    server.on("/api/diagnostico/config", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            int tp = jsonBooleano(corpo, "temp_ativa");
-            if (tp == 0) {
-                // Bloqueia desativar a proteção térmica com potência aplicada
-                if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
-                    Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
-                } else {
-                    configPerifericos.sensor_temp_ativo = false;
-                    prefs.putBool("per_temp", false);
-                }
-            } else if (tp == 1) { configPerifericos.sensor_temp_ativo = true; prefs.putBool("per_temp", true); }
-
-            if (jsonBooleano(corpo, "reset_rmedia") == 1) {
-                resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
-            }
-
-            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
-            if (novoVol > 0) {
-                volumePiscinaLitros = (uint32_t)novoVol;
-                volumeDefinido = true;
-                prefs.putUInt("vol_piscina", volumePiscinaLitros);
-                prefs.putBool("vol_set", true);
-            }
-        }
-        server.send(200, "application/json", "{\"status\":\"ok\"}");
-    });
-
-    // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
-    server.on("/api/volume", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
-            if (novoVol >= 1000 && novoVol <= 1000000) {
-                volumePiscinaLitros = (uint32_t)novoVol;
-                volumeDefinido = true;
-                prefs.putUInt("vol_piscina", volumePiscinaLitros);
-                prefs.putBool("vol_set", true);
-                Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", (unsigned)volumePiscinaLitros);
-            }
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"volume_litros\":%u}", (unsigned)volumePiscinaLitros);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     // 6. Controle da LIMPEZA DE ELETRODOS (substitui o antigo Modo Choque):
     //    corrente regulada pelo PID em LIMPEZA_INOM_A, polaridade 1:2:1.
     //    Compatibilidade: "duracao_horas"/"duracao_h" legados são tratados como
