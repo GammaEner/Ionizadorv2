@@ -212,56 +212,7 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-    server.on("/api/teste/cenario", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        char cenario[24] = "";
-        if (server.hasArg("plain")) {
-            jsonTexto(server.arg("plain").c_str(), "cenario", cenario, sizeof(cenario));
-        }
-
-        if (strcmp(cenario, "normal") == 0) {
-            sensorTensaoV = 12.0f;
-            sensorTemperaturaC = 25.0f;
-            resistividadeMediaOhm = 24.0f;
-            resistividadeOhm = 24.0f;
-            divergenciaResistividadePct = 0.0f;
-            alarmeResistividadeDivergente = false;
-            Serial.println("[SIM] Sensores normalizados: 12.0V, 25C, Fluxo OK.");
-        } else if (strcmp(cenario, "subtensao") == 0) {
-            sensorTensaoV = 9.2f;
-            registrarFalha("E_UNDERVOLTAGE", "Subtensao de barramento (<10.5V)");
-        } else if (strcmp(cenario, "sobretensao") == 0) {
-            sensorTensaoV = 14.5f;
-            registrarFalha("E_OVERVOLTAGE", "Sobretensao de barramento (>13.8V)");
-        } else if (strcmp(cenario, "sobrecorrente") == 0) {
-            sensorCorrenteA = 2.85f;
-            registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
-        } else if (strcmp(cenario, "sobretemperatura") == 0) {
-            sensorTemperaturaC = 68.0f;
-            if (sensorTempHabilitado) {
-                registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60C)");
-            } else {
-                Serial.println("[SIM] Sobretemperatura ignorada: sensor desativado (fallback 25C).");
-            }
-        } else if (strcmp(cenario, "calcificacao") == 0) {
-            resistividadeOhm = 42.0f;
-            divergenciaResistividadePct = 75.0f;
-            alarmeResistividadeDivergente = true;
-            Serial.println("[RESISTIVIDADE] Incrustacao injetada: R=42 Ohm (+75% divergencia).");
-        } else {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Cenario desconhecido\"}");
-            return;
-        }
-
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-#endif
-
-#if FIRMWARE_ENGENHARIA
-    // 20. Acionamento DIRETO da Bomba Auxiliar (bypass da sequência automática;
+        // 20. Acionamento DIRETO da Bomba Auxiliar (bypass da sequência automática;
     //     permitido apenas com o sistema em repouso para não brigar com a FSM)
     server.on("/api/eng/bomba", HTTP_POST, []() {
         if (!autenticado()) return;
