@@ -114,133 +114,14 @@ void atualizarStrobeLeds();
 
 // [Fase A4] Horímetro movido para src/horimetro.cpp
 
-// ============================================================================
-// CONECTIVIDADE E WATCHDOG INTELIGENTE DE REDE
-// 1. Só reseta se já tiver sido conectado anteriormente em STA
-// 2. Em modo AP nunca reseta
-// 3. Reseta apenas entre 15m e 48h de desconexão contínua
-// 4. Se passar de 48h sem sinal, CESSA os resets e opera indefinidamente
-// ============================================================================
-
-void gerenciarConectividadeRede() {
-    if (WiFi.status() == WL_CONNECTED) {
-        msUltimaConexaoOk = millis();
-        msInicioDesconexao = 0;
-        watchdogSuspensoPorTempo = false;
-
-        // Rede restabelecida: zera o downtime acumulado persistido na NVS
-        if (msQuedaAcumulada != 0) {
-            msQuedaAcumulada = 0;
-            prefs.putULong("net_down_ms", 0);
-        }
-
-        if (!jaConectouRoteadorAlgumaVez) {
-            jaConectouRoteadorAlgumaVez = true;
-            prefs.putBool("sta_ok", true);
-        }
-
-        digitalWrite(IonizadorConfig::PIN_LED_STATUS, HIGH);
-        return;
-    }
-
-    // LED no GPIO 23 pisca suavemente indicando busca de sinal
-    digitalWrite(IonizadorConfig::PIN_LED_STATUS, (millis() / 500) % 2);
-
-    // REGRA 1: Se o sistema NUNCA se conectou a um roteador (Modo AP puro), o watchdog não reseta
-    if (!jaConectouRoteadorAlgumaVez) {
-        return;
-    }
-
-    // Dispositivo já conhecia uma rede: contabiliza o tempo de queda
-    if (msInicioDesconexao == 0) {
-        msInicioDesconexao = millis();
-    }
-
-    // Downtime acumulado entre reboots (NVS) + desta sessão: garante que a regra
-    // das 48h realmente cesse os resets (o contador não pode zerar a cada boot).
-    unsigned long tempoSemNet = msQuedaAcumulada + (millis() - msInicioDesconexao);
-
-    // REGRA 3: Se a desconexão ultrapassar 48 horas ininterruptas (172.800.000 ms),
-    // o watchdog cessa os resets. O controlador assume que o roteador foi trocado/desligado
-    // e mantém a ionização e o AP funcionando indefinidamente sem jamais travar!
-    if (tempoSemNet > IonizadorConfig::WATCHDOG_NET_RESET_MAX_MS) {
-        watchdogSuspensoPorTempo = true;
-
-        // Intervalo de reconexão lento (a cada 5 minutos) para não sobrecarregar a CPU
-        if (millis() - msUltimaTentativaReconexao >= IonizadorConfig::RECONNECT_INTERVAL_SLOW_MS) {
-            msUltimaTentativaReconexao = millis();
-            Serial.println("[WIFI] >48h sem sinal. Tentativa de reconexão lenta em background (sem reset)...");
-            WiFi.reconnect();
-        }
-        return;
-    }
-
-    // Tentativas de reconexão normais em segundo plano (a cada 15 segundos)
-    if (millis() - msUltimaTentativaReconexao >= IonizadorConfig::RECONNECT_INTERVAL_FAST_MS) {
-        msUltimaTentativaReconexao = millis();
-        Serial.println("[WIFI] Tentando reconexão STA em segundo plano...");
-        WiFi.reconnect();
-    }
-
-    // REGRA 2: Se ficar desconectado entre 15 minutos e 48 horas, executa reset de software.
-    // Não reinicia com operação em andamento (protege a agenda offline e a ionização).
-    if (tempoSemNet >= IonizadorConfig::WATCHDOG_NET_RESET_MIN_MS) {
-        if (agendaRodando || correnteAtualPct > 0 ||
-            estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP ||
-            estadoSistema == SystemState::WAIT_PUMP_PRE || estadoSistema == SystemState::PROBING_OVERCURRENT ||
-            estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION) {
-            return; // adia o reset enquanto houver operação em curso
-        }
-        Serial.println("[WATCHDOG REDE] 15 minutos sem conexão após histórico de STA. Executando ESP.restart()...");
-
-        // Persiste o downtime para que a regra das 48h seja atingida mesmo após reboot
-        prefs.putULong("net_down_ms", tempoSemNet);
-
-        // Corte controlado de potência antes do reinício (não depender só dos pull-downs)
-        correnteTargetPct = 0;
-        correnteAtualPct = 0;
-        aplicarSaidaPotencia(0);
-        bombaLigada = false;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
-        delay(20); // garante propagação das saídas antes do reset de hardware
-
-        ESP.restart();
-    }
-}
-
-// ============================================================================
-// GESTÃO DO PONTO DE ACESSO (AP)
-// Liga o AP quando o STA está desconectado; desliga quando o STA conecta.
-// ============================================================================
-void gerenciarAP() {
-    static unsigned long msStaConectadoDesde = 0;
-    bool staOk = (WiFi.status() == WL_CONNECTED);
-
-    if (staOk) {
-        if (msStaConectadoDesde == 0) msStaConectadoDesde = millis();
-    } else {
-        msStaConectadoDesde = 0;
-    }
-
-    if (!staOk && !apLigado) {
-        WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
-        apLigado = true;
-        Serial.println("[WIFI] STA desconectado — AP religado.");
-    } else if (staOk && apLigado && (millis() - msStaConectadoDesde >= 20000UL)) {
-        WiFi.softAPdisconnect(false);
-        apLigado = false;
-        Serial.println("[WIFI] STA conectado estavel — AP desligado.");
-    }
-}
+// [Fase A4] Rede/AP movidos para src/rede.cpp
 
 // ============================================================================
 // HORÁRIO (NTP + RELÓGIO INTERNO) E AGENDA SEMANAL
 // ============================================================================
 
 // Retorna true se o relógio tem hora plausível (sincronizada por NTP ou restaurada da NVS).
-bool horaValida() {
-    return (time(nullptr) > 1700000000); // > ~nov/2023
-}
+// [Fase A4] horaValida movida para src/tempo_ntp.cpp
 
 // ============================================================================
 // DOSAGEM DE COBRE — modelo preditivo + registro de medições do usuário
@@ -250,275 +131,32 @@ bool horaValida() {
 // ============================================================================
 // [Fase A4] Estimativa/histórico de cobre movidos para src/cobre.cpp
 
-void gerenciarHorario() {
-    // NTP: sincroniza apenas quando há Wi-Fi. Uma vez sincronizado, o RTC interno
-    // continua contando mesmo que a internet caia (operação offline).
-    static bool ntpIniciado = false;
-    if (!ntpIniciado && WiFi.status() == WL_CONNECTED) {
-        configTzTime(IonizadorConfig::TZ_LOCAL, "pool.ntp.org", "a.ntp.br", "time.google.com");
-        ntpIniciado = true;
-        Serial.println("[NTP] Sincronizacao de horario iniciada (pool.ntp.org / a.ntp.br).");
-    }
-
-    // Persiste a hora atual na NVS para servir de base offline no próximo boot.
-    if (horaValida() && (millis() - msUltimoSalvamentoHorario > IonizadorConfig::HORARIO_PERSIST_MS)) {
-        msUltimoSalvamentoHorario = millis();
-        prefs.putULong("epoch", (uint32_t)time(nullptr));
-    }
-}
+// [Fase A4] gerenciarHorario movido para src/tempo_ntp.cpp
 
 // ============================================================================
 // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
 // ============================================================================
-const char* nomeModoUsuario(ModoUsuario m) {
-    switch (m) {
-        case ModoUsuario::ACOMPANHA_BOMBA: return "ACOMPANHA_BOMBA";
-        case ModoUsuario::AGENDADO:        return "AGENDADO";
-        case ModoUsuario::MANUAL:          return "MANUAL";
-    }
-    return "MANUAL";
-}
+// [Fase A4] nomeModoUsuario movido para src/modos.cpp
 
 // Detecta se há uma janela habilitada aberta agora; preenche dia/slot.
-bool agendaJanelaAberta(int &diaOut, int &slotOut) {
-    if (!horaValida()) return false;
-    struct tm t;
-    if (!getLocalTime(&t, 5)) return false;
-    int minutos = t.tm_hour * 60 + t.tm_min;
-    int dia = t.tm_wday;
-    for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
-        JanelaOperacao &j = agendaSemanal[dia][i];
-        if (!j.habilitada) continue;
-        int ini = j.hora_inicio * 60 + j.minuto_inicio;
-        int fim = j.hora_fim * 60 + j.minuto_fim;
-        if (fim <= ini) continue;
-        if (minutos >= ini && minutos < fim) { diaOut = dia; slotOut = i; return true; }
-    }
-    return false;
-}
-
-// Histerese: se o override manual terminar a menos de AGENDA_HISTERESE_S do início
-// da próxima janela, marca-a como "consumida" (suprimida por uma ocorrência).
-void registrarHistereseManual() {
-    if (modoUsuario != ModoUsuario::AGENDADO) return;
-    if (!horaValida()) return;
-    struct tm t;
-    if (!getLocalTime(&t, 5)) return;
-    uint32_t nowWeekSec = (uint32_t)t.tm_wday * 86400UL + (uint32_t)t.tm_hour * 3600UL +
-                          (uint32_t)t.tm_min * 60UL + (uint32_t)t.tm_sec;
-    uint32_t limiar = IonizadorConfig::AGENDA_HISTERESE_S;
-    int melhorDia = -1, melhorSlot = -1;
-    uint32_t melhorDiff = 0xFFFFFFFFUL;
-    for (int d = 0; d < 7; d++) {
-        for (int s = 0; s < IonizadorConfig::MAX_JANELAS_POR_DIA; s++) {
-            JanelaOperacao &j = agendaSemanal[d][s];
-            if (!j.habilitada) continue;
-            int ini = j.hora_inicio * 60 + j.minuto_inicio;
-            int fim = j.hora_fim * 60 + j.minuto_fim;
-            if (fim <= ini) continue;
-            uint32_t win = (uint32_t)d * 86400UL + (uint32_t)ini * 60UL;
-            uint32_t diff = (win >= nowWeekSec) ? (win - nowWeekSec)
-                                                : (604800UL - (nowWeekSec - win));
-            if (diff <= limiar && diff < melhorDiff) { melhorDiff = diff; melhorDia = d; melhorSlot = s; }
-        }
-    }
-    if (melhorDia >= 0) {
-        agendaJanelaConsumidaDia = (int8_t)melhorDia;
-        agendaJanelaConsumidaSlot = (int8_t)melhorSlot;
-        Serial.printf("[AGENDA] Histerese manual: proxima janela (dia %d, slot %d, em %us) suprimida.\n",
-                      melhorDia, melhorSlot, (unsigned)melhorDiff);
-    }
-}
-
-// Marca a janela atualmente aberta como "consumida" pelo override manual.
-void registrarJanelaConsumidaAgora() {
-    if (modoUsuario != ModoUsuario::AGENDADO) return;
-    int d, s;
-    if (agendaJanelaAberta(d, s)) {
-        agendaJanelaConsumidaDia = (int8_t)d;
-        agendaJanelaConsumidaSlot = (int8_t)s;
-        Serial.printf("[AGENDA] Override manual assume a janela (dia %d, slot %d).\n", d, s);
-    }
-}
-
-// Inicia a ionização de uma janela da agenda (usado pela agenda e pela troca de modo).
-void iniciarJanelaAgenda(int dia, int slot) {
-    JanelaOperacao &j = agendaSemanal[dia][slot];
-    agendaDiaAtivo = (int8_t)dia;
-    agendaJanelaAtiva = (int8_t)slot;
-    correnteTargetPct = j.potencia_pwm;
-    agendaRodando = true;
-    modoManualAtivo = false;
-    modoAtivo = ModoOperacao::SEMANAL;
-    solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-    if (purgaJanelaMin > 0 &&
-        (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
-        limpezaPendAgenda = true;
-        limpezaUltimoDia = (int8_t)dia;
-        Serial.printf("[AGENDA] Purga de eletrodos agendada: %u min no inicio da janela.\n",
-                      (unsigned)purgaJanelaMin);
-    }
-    Serial.printf("[AGENDA] Janela iniciada (dia %d, slot %d, %u%% corrente).\n",
-                  dia, slot, j.potencia_pwm);
-}
+// [Fase A4] Janelas da agenda movidas para src/agenda.cpp
 
 // Aplica o modo de operação escolhido pelo usuário.
 // noBoot=true: chamada no encerramento do BOOT_WAIT (Acompanha a Bomba aguarda os 5 min).
-void aplicarModoUsuario(bool noBoot) {
-    if (estadoSistema == SystemState::FAULT || modoLimpezaAtivo) return;
-
-    if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
-        if (noBoot && estadoSistema == SystemState::BOOT_WAIT) return;
-        modoAtivo = ModoOperacao::MANUAL; // rótulo de origem (acionamento local automático)
-        modoManualAtivo = false;          // não bloqueia a limpeza de eletrodos
-        correnteTargetPct = modoAcompanhaCorrentePct;
-        solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-        Serial.println("[MODO] Acompanha a Bomba: ionizacao automatica ativa.");
-        return;
-    }
-
-    // Agendado: se houver janela aberta agora, assume-a imediatamente.
-    if (modoUsuario == ModoUsuario::AGENDADO) {
-        int d, s;
-        if (agendaJanelaAberta(d, s)) { iniciarJanelaAgenda(d, s); return; }
-    }
-
-    // Sem comando automático: encerra a run em curso e aguarda (Manual/Agendado ocioso).
-    if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) {
-        correnteTargetPct = 0;
-        modoManualAtivo = false;
-        estadoSistema = SystemState::RAMP_DOWN;
-    }
-    Serial.printf("[MODO] %s: aguardando %s.\n", nomeModoUsuario(modoUsuario),
-                  (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "comando manual");
-}
+// [Fase A4] aplicarModoUsuario movido para src/modos.cpp
 
 // Limpeza periódica do modo "Acompanha a Bomba": dispara a sessão 1:2:1 (curta,
 // termina na polaridade original) a cada N horas de ionização acumulada.
 // [Fase A4] verificarLimpezaPeriodica movida para src/limpeza.cpp
 
-// Agendador: verifica a cada segundo se há uma janela habilitada em curso.
-void atualizarAgendaSemanal() {
-    if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
-    msUltimaChecagemAgenda = millis();
-
-    // A agenda só comanda no modo AGENDADO (escolha do usuário, persistida na NVS).
-    if (modoUsuario != ModoUsuario::AGENDADO) {
-        agendaRodando = false;
-        agendaDiaAtivo = -1;
-        agendaJanelaAtiva = -1;
-        return;
-    }
-
-    // Não interfere durante falha, espera térmica, limpeza ou boot autônomo
-    if (estadoSistema == SystemState::FAULT || estadoSistema == SystemState::OVERTEMP_HOLD ||
-        estadoSistema == SystemState::BOOT_WAIT || modoLimpezaAtivo) {
-        return;
-    }
-    if (!horaValida()) return; // sem relógio confiável: não opera por horário
-
-    struct tm t;
-    if (!getLocalTime(&t, 5)) return;
-    int minutos = t.tm_hour * 60 + t.tm_min;
-    int dia = t.tm_wday; // 0=Domingo .. 6=Sábado
-
-    // Procura uma janela habilitada ativa agora (janelas não cruzam meia-noite)
-    int achou = -1;
-    for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
-        JanelaOperacao &j = agendaSemanal[dia][i];
-        if (!j.habilitada) continue;
-        int ini = j.hora_inicio * 60 + j.minuto_inicio;
-        int fim = j.hora_fim * 60 + j.minuto_fim;
-        if (fim <= ini) continue;
-        if (minutos >= ini && minutos < fim) { achou = i; break; }
-    }
-
-    if (achou >= 0) {
-        // Prioridade: o comando MANUAL prevalece enquanto ativo (override da janela
-        // atual). Ao cessar, a agenda NÃO retoma esta janela: ela fica "consumida" e
-        // a programação retoma na PRÓXIMA janela (com histerese de AGENDA_HISTERESE_S).
-        bool agendaJaIniciou = agendaRodando && agendaDiaAtivo == dia && agendaJanelaAtiva == achou;
-        bool consumida = (agendaJanelaConsumidaDia == dia && agendaJanelaConsumidaSlot == achou);
-        if (!agendaJaIniciou && consumida) {
-            agendaRodando = false; // janela suprimida: aguarda a próxima
-        } else if (!agendaJaIniciou && estadoSistema == SystemState::OFF) {
-            iniciarJanelaAgenda(dia, achou);
-        } else if (!agendaJaIniciou) {
-            agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
-        }
-    } else {
-        if (agendaRodando) {
-            correnteTargetPct = 0;
-            if (estadoSistema != SystemState::FAULT) estadoSistema = SystemState::RAMP_DOWN;
-            Serial.println("[AGENDA] Janela encerrada. Desligando ionizacao.");
-        }
-        agendaRodando = false;
-        agendaDiaAtivo = -1;
-        agendaJanelaAtiva = -1;
-        // Nenhuma janela aberta: libera a marca de "consumida" (uma vez por ocorrência)
-        agendaJanelaConsumidaDia = -1;
-        agendaJanelaConsumidaSlot = -1;
-    }
-}
-
-// Parser TOLERANTE do JSON da agenda: {"agenda":[[{hab,ini,fim,pwm} x6] x7}]
-// Independente de ordem de campos, espaços extras e valores negativos.
-bool parsearAgendaJSON(const char* corpo) {
-    const char* p = strstr(corpo, "\"agenda\"");
-    if (!p) return false;
-
-    int dia = 0, jan = 0;
-    for (int n = 0; n < 42; n++) {
-        const char* ab = strchr(p, '{');
-        if (!ab) return false;
-        const char* fe = strchr(ab, '}');
-        if (!fe) return false;
-
-        // Copia o objeto da janela para um buffer e parseia por chave (sem depender de ordem)
-        char obj[128];
-        size_t len = (size_t)(fe - ab) + 1;
-        if (len > sizeof(obj) - 1) len = sizeof(obj) - 1;
-        memcpy(obj, ab, len);
-        obj[len] = '\0';
-
-        if (dia < 7) {
-            JanelaOperacao &j = agendaSemanal[dia][jan];
-            j.habilitada = (jsonBooleano(obj, "hab") == 1);
-
-            char ini[8] = "00:00", fim[8] = "00:00";
-            if (jsonTexto(obj, "ini", ini, sizeof(ini))) {
-                j.hora_inicio = (uint8_t)constrain(atoi(ini), 0, 23);
-                const char* c = strchr(ini, ':');
-                j.minuto_inicio = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
-            }
-            if (jsonTexto(obj, "fim", fim, sizeof(fim))) {
-                j.hora_fim = (uint8_t)constrain(atoi(fim), 0, 23);
-                const char* c = strchr(fim, ':');
-                j.minuto_fim = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
-            }
-            j.potencia_pwm = (uint8_t)constrain(jsonInteiro(obj, "pwm", 100), 0, 100);
-        }
-        p = fe + 1;
-        if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }
-    }
-    return (dia >= 7);
-}
+// [Fase A4] atualizarAgendaSemanal/parsearAgendaJSON movidos para src/agenda.cpp
 
 // ============================================================================
 // STROBE DE LEDs (FIRMWARE DE ENGENHARIA) — teste visual das saídas GPIO 23/4.
 // Roda no fim do loop(): sobrepõe visualmente os LED por 250ms em cada fase;
 // ao desativar, os gerenciadores normais restauram o estado correto sozinhos.
 // ============================================================================
-#if FIRMWARE_ENGENHARIA
-void atualizarStrobeLeds() {
-    if (!engStrobeAtivo) return;
-    if (millis() - msUltimoStrobe < 250) return; // 4 Hz alternado
-    msUltimoStrobe = millis();
-    engStrobeFase = !engStrobeFase;
-    digitalWrite(IonizadorConfig::PIN_LED_STATUS, engStrobeFase ? HIGH : LOW);
-    digitalWrite(IonizadorConfig::PIN_LED_FALHA, engStrobeFase ? LOW : HIGH); // alternados
-}
-#endif
+// [Fase A4] Strobe de bancada movido para src/eng.cpp
 
 // ============================================================================
 // ENDPOINTS REST DA API (BUFFERS ESTÁTICOS / ZERO FRAGMENTAÇÃO)
@@ -1915,28 +1553,7 @@ void setupServidorWeb() {
 
 // Reset de fábrica: se o botão estiver pressionado no boot pelo tempo definido,
 // apaga toda a NVS (Wi-Fi, senhas, agenda, volume) e reinicia com os padrões.
-void verificarResetFabrica() {
-    pinMode(IonizadorConfig::PIN_RESET_FABRICA, INPUT_PULLUP);
-    if (digitalRead(IonizadorConfig::PIN_RESET_FABRICA) != LOW) return; // não pressionado
-
-    Serial.printf("[RESET] Botao de fabrica pressionado. Mantenha por %us...\n",
-                  (unsigned)(IonizadorConfig::RESET_FABRICA_HOLD_MS / 1000));
-    unsigned long inicio = millis();
-    while (millis() - inicio < IonizadorConfig::RESET_FABRICA_HOLD_MS) {
-        digitalWrite(IonizadorConfig::PIN_LED_FALHA, !digitalRead(IonizadorConfig::PIN_LED_FALHA));
-        delay(120);
-        if (digitalRead(IonizadorConfig::PIN_RESET_FABRICA) != LOW) {
-            digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
-            Serial.println("[RESET] Cancelado (botao solto).");
-            return;
-        }
-    }
-    Serial.println("[RESET] RESET DE FABRICA: apagando NVS...");
-    digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
-    prefs.clear();
-    delay(400);
-    ESP.restart();
-}
+// [Fase A4] verificarResetFabrica movido para src/persistencia.cpp
 
 void setup() {
     Serial.begin(IonizadorConfig::SERIAL_BAUD);
