@@ -1,0 +1,205 @@
+#include "web_rotas.h"
+#include "web_base.h"
+#include "estado.h"
+#include "util_json.h"
+#include "fsm.h"
+#include "pid.h"
+#include "limpeza.h"
+#include "cobre.h"
+#include "agenda.h"
+#include "modos.h"
+#include "tempo_ntp.h"
+#include "rede.h"
+#include "persistencia.h"
+#include "hw_potencia.h"
+#include "hw_ina226.h"
+#include "sensores.h"
+#include "eng.h"
+#include "horimetro.h"
+
+// ============================================================================
+// Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
+// Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
+// ============================================================================
+
+void registrarRotasManual() {
+    // 5. Botão Dedicado para Salvar Volume da Piscina com Persistência Imediata na NVS
+    server.on("/api/volume", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
+            if (novoVol >= 1000 && novoVol <= 1000000) {
+                volumePiscinaLitros = (uint32_t)novoVol;
+                volumeDefinido = true;
+                prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                prefs.putBool("vol_set", true);
+                Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", (unsigned)volumePiscinaLitros);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"volume_litros\":%u}", (unsigned)volumePiscinaLitros);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 6. Controle da LIMPEZA DE ELETRODOS (substitui o antigo Modo Choque):
+    //    corrente regulada pelo PID em LIMPEZA_INOM_A, polaridade 1:2:1.
+    //    Compatibilidade: "duracao_horas"/"duracao_h" legados são tratados como
+    //    MINUTOS (1-30) — clientes antigos continuam funcionando.
+    server.on("/api/choque", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            bool ativar = (jsonBooleano(corpo, "ativo") == 1);
+            if (ativar) {
+                long durMin = jsonInteiro(corpo, "duracao_min", -1);
+                if (durMin < 0) {
+                    durMin = jsonInteiro(corpo, "duracao_horas",
+                           jsonInteiro(corpo, "duracao_h", IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN));
+                }
+                durMin = constrain(durMin, (long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
+                                   (long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+                limpezaDuracaoMin = (uint8_t)durMin;
+                prefs.putUChar("lim_min", limpezaDuracaoMin);
+                char origemStr[16];
+                ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
+                                    ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
+                iniciarLimpeza(orig);
+            } else {
+                cancelarLimpeza(true);
+            }
+        }
+        bool limpezaEmCurso = (modoLimpezaAtivo || limpezaSessaoAtiva);
+        uint32_t restanteS = 0;
+        if (modoLimpezaAtivo) {
+            unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 60UL;
+            restanteS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"choque_ativo\":%s,\"limpeza_ativa\":%s,\"duracao_min\":%u,\"tempo_restante_s\":%u}",
+            limpezaEmCurso ? "true" : "false", limpezaEmCurso ? "true" : "false",
+            (unsigned)limpezaDuracaoMin, (unsigned)restanteS);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 7. Periféricos COMUNS aos modos Manual e Semanal (aba Configuração)
+    server.on("/api/perifericos", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
+            int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
+
+            prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
+            prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"temp\":%s,\"bomba\":%s}",
+            configPerifericos.sensor_temp_ativo ? "true" : "false",
+            configPerifericos.bomba_aux_ativa ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 11. Ajuste de Corrente Manual com Rampa
+    server.on("/api/manual/pwm", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        // Não permite sair do estado de FAULT por este caminho: exige /api/reset
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
+        // Limpeza em curso: manual indisponível (modos mutuamente exclusivos)
+        if (modoLimpezaAtivo) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Limpeza de eletrodos em andamento: aguarde o término para usar o manual\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            long pwmLido = jsonInteiro(corpo, "pwm", -1);
+            if (pwmLido >= 0) {
+                int novoPwm = (int)pwmLido;
+                if (novoPwm >= 0 && novoPwm <= 100) {
+                    // Guarda a preferência manual do usuário (fonte de verdade)
+                    potenciaManualPct = novoPwm;
+                    // Comando manual assume o controle: a agenda deixa de comandar a
+                    // run atual e marca a janela aberta como "consumida" (retomada só
+                    // na próxima janela).
+                    modoAtivo = ModoOperacao::MANUAL;
+                    agendaRodando = false;
+                    correnteTargetPct = novoPwm;
+                    if (novoPwm > 0) {
+                        modoManualAtivo = true;
+                        registrarJanelaConsumidaAgora();
+                        solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
+                    } else {
+                        modoManualAtivo = false;
+                        registrarHistereseManual();
+                        estadoSistema = SystemState::RAMP_DOWN;
+                    }
+                }
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
+                 correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 11b. Seleção do Modo de Operação do Usuário (Acompanha a Bomba / Agendado / Manual)
+    server.on("/api/modo", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            char m[24];
+            if (jsonTexto(corpoStr.c_str(), "modo", m, sizeof(m))) {
+                if (strcmp(m, "ACOMPANHA_BOMBA") == 0) modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
+                else if (strcmp(m, "AGENDADO") == 0) modoUsuario = ModoUsuario::AGENDADO;
+                else if (strcmp(m, "MANUAL") == 0) modoUsuario = ModoUsuario::MANUAL;
+                prefs.putUChar("modo_user", (uint8_t)modoUsuario);
+                aplicarModoUsuario(false);
+                Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"modo\":\"%s\"}",
+                 nomeModoUsuario(modoUsuario));
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 12. Inversão de Polaridade e intervalo automático (rota de ENGENHARIA)
+#if FIRMWARE_ENGENHARIA
+    server.on("/api/manual/polaridade", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        emDeadTimeInversao = true;
+        msInicioDeadTime = millis();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
+    server.on("/api/manual/bomba", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        bombaLigada = !bombaLigada;
+        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+}
