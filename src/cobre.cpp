@@ -1,6 +1,9 @@
 #include "cobre.h"
 #include "estado.h"
 
+#include <time.h>
+#include <sys/time.h>
+
 // ============================================================================
 // Dosagem de cobre — movida de src/main.cpp na Fase A4 (mecânica).
 // ============================================================================
