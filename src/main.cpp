@@ -35,6 +35,7 @@
 #include "rede.h"
 #include "tempo_ntp.h"
 #include "persistencia.h"
+#include "comandos.h"
 #include "web_base.h"
 #include "util_json.h"
 #if FIRMWARE_ENGENHARIA
@@ -60,6 +61,38 @@
 // ============================================================================
 // SETUP & LOOP PRINCIPAL (ZERO DELAY)
 // ============================================================================
+
+// ============================================================================
+// TASK DE REDE (core 0) — HTTP, Wi-Fi, NTP, agenda e gravação da NVS.
+//
+// Antes, tudo isso rodava no MESMO laço do controle: um POST lento (página
+// grande, socket de celular com sinal ruim) ou uma escrita de flash seguravam
+// as proteções e o dead-time de inversão. Agora o controle tem o core 1 só para
+// si e a rede vive no core 0, junto do Wi-Fi/lwIP.
+//
+// Contrato: a rede PEDE por comandos (comandos.h) — nunca muta estado de
+// controle — e lê telemetria por variáveis de palavra única (leitura atômica;
+// pode haver defasagem de até uma amostra, 100 ms). Toda decisão de segurança
+// continua na task de controle. A NVS só é gravada aqui.
+// ============================================================================
+static void taskRede(void *param) {
+    (void)param;
+#if WATCHDOG_HARDWARE_ENABLED
+    esp_task_wdt_add(NULL); // a task de rede também pode travar: vigiada como o controle
+#endif
+    for (;;) {
+        server.handleClient();      // HTTP (pode bloquear em socket lento — sem afetar o controle)
+        gerenciarConectividadeRede();
+        gerenciarAP();
+        gerenciarHorario();
+        atualizarAgendaSemanal();   // transições de janela saem por comando
+        nvsFlushSeSujo();           // escrita em flash só aqui
+#if WATCHDOG_HARDWARE_ENABLED
+        esp_task_wdt_reset();
+#endif
+        vTaskDelay(1);              // 1 tick: cede a CPU e mantém a latência do HTTP baixa
+    }
+}
 
 void setup() {
     Serial.begin(IonizadorConfig::SERIAL_BAUD);
@@ -252,45 +285,52 @@ void setup() {
     Serial.printf("Watchdog Wi-Fi: %s (Reseta 15m a 48h, cessa >48h)\n",
                   jaConectouRoteadorAlgumaVez ? "ARMADO (STA anterior detectado)" : "DESARMADO (Modo AP puro)");
     Serial.println("==================================================");
+
+    // Nível 1: esta task (loopTask do Arduino) é a dona do estado de controle.
+    comandosRegistrarTaskControle();
+
+    // Task de REDE no core 0. Criada por ÚLTIMO: daqui em diante o HTTP deixa de
+    // competir com o controle, e a fila de comandos já tem dono para drenar.
+    xTaskCreatePinnedToCore(taskRede, "rede", 8192, nullptr, 2, nullptr, 0);
+    Serial.println("[RTOS] Controle: loopTask no core 1. Rede/HTTP/NVS: taskRede no core 0.");
 }
 
+// ============================================================================
+// TASK DE CONTROLE (core 1, o loopTask do Arduino) — tudo que tem prazo:
+// sensores, FSM, PID, proteções, dead-time de inversão, limpeza e horímetro.
+// Nada aqui bloqueia em rede, socket ou flash.
+// Cadências internas: sensores e proteções 100 ms, rampa/PID rampaPassoMs (50 ms),
+// horímetro 1 s. O watchdog de hardware (30 s) é alimentado no fim do laço.
+// ============================================================================
 void loop() {
-    // 1. Servidor Web HTTP
-    server.handleClient();
+    // 0. Aplica o que a camada de rede pediu (fila de comandos)
+    comandosProcessar();
 
-    // 2. Leitura dos Sensores Digitais e Analógicos
+    // 1. Leitura dos Sensores Digitais e Analógicos
     atualizarLeiturasSensores();
 
-    // 3. Acúmulo do tempo de ionização e Rampa Suave de Corrente / Inversão da Ponte H
+    // 2. Acúmulo do tempo de ionização e Rampa Suave de Corrente / Inversão da Ponte H
     atualizarTempoIonizacao();
     atualizarRampaCorrente();
 
-    // 4. Verificação Não-Bloqueante de Proteções Elétricas e Térmicas
+    // 3. Verificação Não-Bloqueante de Proteções Elétricas e Térmicas
     verificarProtecoes();
 
-    // 5. Gerencia a sessão de Limpeza de Eletrodos (1:2:1) e disparos pendentes
+    // 4. Gerencia a sessão de Limpeza de Eletrodos (1:2:1) e disparos pendentes
     atualizarLimpeza();
 
-    // 5b. Limpeza periódica do modo "Acompanha a Bomba" (a cada N horas ionizadas)
+    // 4b. Limpeza periódica do modo "Acompanha a Bomba" (a cada N horas ionizadas)
     verificarLimpezaPeriodica();
 
-    // 6. Acúmulo do Horímetro de Operação Efetiva
+    // 5. Acúmulo do Horímetro (marca a NVS suja; quem grava é a task de rede)
     acumularHorimetro();
 
-    // 7. Gerenciamento de Rede, Watchdog e Ponto de Acesso
-    gerenciarConectividadeRede();
-    gerenciarAP();
-
-    // 8. Horário (NTP + relógio interno) e Agenda Semanal
-    gerenciarHorario();
-    atualizarAgendaSemanal();
-
 #if FIRMWARE_ENGENHARIA
-    // 9. Strobe de LEDs de bancada (por último: sobrepõe visualmente os gerenciadores)
+    // 6. Strobe de LEDs de bancada
     atualizarStrobeLeds();
 #endif
 
-    // Finalização da janela inicial de boot autônomo (5 minutos)
+    // 7. Finalização da janela inicial de boot autônomo (5 minutos)
     if (estadoSistema == SystemState::BOOT_WAIT) {
         if (millis() - msInicioBoot >= IonizadorConfig::BOOT_DELAY_AUTONOMO_MS) {
             estadoSistema = SystemState::OFF;
