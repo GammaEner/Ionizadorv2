@@ -2,6 +2,30 @@
 #include "estado.h"
 
 // ============================================================================
+// NVS com dono único (Nível 1). Escrita em flash trava o cache dos dois cores
+// por dezenas de ms e não é reentrante entre tasks: por isso só a task de REDE
+// grava. O controle apenas marca o estado como sujo.
+// ============================================================================
+namespace {
+volatile bool nvsSujo = false;
+}
+
+void nvsMarcarSujo() {
+    nvsSujo = true;
+}
+
+bool nvsFlushSeSujo() {
+    if (!nvsSujo) return false;
+    nvsSujo = false;
+    prefs.putFloat("hr_ativas", horasAtivasIonizacao);
+    prefs.putFloat("r_med", resistividadeMediaOhm);
+    prefs.putFloat("cu_massa", massaCuAcumuladaG);       // contabilidade de cobre
+    prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
+    prefs.putFloat("lim_h_acum", horasDesdeLimpeza);     // intervalo da limpeza periódica
+    return true;
+}
+
+// ============================================================================
 // Persistência — movida de src/main.cpp na Fase A4 (mecânica).
 // ============================================================================
 
