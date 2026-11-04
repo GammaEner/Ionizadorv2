@@ -30,7 +30,6 @@ server.on("/api/i2c/reset", HTTP_POST, []() {
         falhasConsecutivasI2C = 0;
         server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
     });
-#endif
 
     // 14. Tabela Circular de Falhas para Auditoria (streaming — suporta os 50 registros)
     server.on("/api/auditoria/falhas", HTTP_GET, []() {
