@@ -166,6 +166,7 @@
         </select>
       </div>
     </div>
+    <div class="row"><span>Limpeza periódica (h ionizadas):</span><div style="width:110px;"><input type="number" id="lim-int-h" min="0" max="100" step="1"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarLimpeza(false)">💾 Salvar</button>
       <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
@@ -181,6 +182,17 @@
       <div class="row"><span>Restante:</span><strong class="kv"><span id="lim-rest">—</span> s</strong></div>
     </div>
     <div class="aviso">⚠️ A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
+  </div>
+
+  <div class="box">
+    <h3>Modo "Acompanha a Bomba"</h3>
+    <p class="det" style="margin-bottom:8px;">Modo default: o ionizador segue a energização (timer externo em paralelo com a bomba). Corrente alvo aplicada ao iniciar.</p>
+    <div class="row"><span>Corrente do modo (%):</span><div style="width:110px;"><input type="number" id="modo-ac-pct" min="0" max="100" step="5"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarModoEng()">💾 Salvar</button>
+      <button class="act" onclick="lerEstado()">↻ Atualizar</button>
+    </div>
+    <div class="aviso">ℹ️ A limpeza periódica (intervalo em horas ionizadas, na seção acima) vale para este modo. 0 = desativada.</div>
   </div>
 
   <div class="box">
@@ -459,7 +471,8 @@
         inom_a: parseFloat($('lim-inom').value)||0,
         duracao_min: parseInt($('lim-min').value)||0,
         purga_janela_min: parseInt($('purg-min').value)||0,
-        purga_modo: parseInt($('purg-modo').value)||0
+        purga_modo: parseInt($('purg-modo').value)||0,
+        intervalo_h: parseFloat($('lim-int-h').value)||0
       };
       await jpost('/api/eng/limpeza', corpo);
       alert(padrao ? 'Padrões de limpeza restaurados.' : 'Parâmetros de limpeza salvos!');
@@ -472,6 +485,11 @@
     }
     async function cancelarLimpezaUI(){
       await jpost('/api/eng/limpeza', {cancelar: true});
+      lerEstado();
+    }
+    async function salvarModoEng(){
+      await jpost('/api/eng/modo', { acompanha_corrente_pct: parseInt($('modo-ac-pct').value)||0 });
+      alert('Corrente do modo “Acompanha a Bomba” salva!');
       lerEstado();
     }
 
@@ -634,7 +652,7 @@
       } catch(e){}
       try {
         const l = await jget('/api/eng/limpeza');
-        [['lim-inom','inom_a'],['lim-min','duracao_min'],['purg-min','purga_janela_min']]
+        [['lim-inom','inom_a'],['lim-min','duracao_min'],['purg-min','purga_janela_min'],['lim-int-h','intervalo_h']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && l[k]!=null) c.value = l[k]; });
         const selM = $('purg-modo');
         if (selM && !selM.matches(':focus') && l.purga_modo != null) selM.value = String(l.purga_modo);
@@ -648,6 +666,11 @@
         if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = '#6ee7b7'; }
         else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = '#f59e0b'; }
         $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
+      } catch(e){}
+      try {
+        const m = await jget('/api/eng/modo');
+        const mp = $('modo-ac-pct');
+        if (mp && !mp.matches(':focus') && m.acompanha_corrente_pct != null) mp.value = m.acompanha_corrente_pct;
       } catch(e){}
       try {
         const c = await jget('/api/eng/cobre');
