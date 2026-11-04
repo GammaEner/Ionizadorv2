@@ -16,6 +16,7 @@
 #include "sensores.h"
 #include "eng.h"
 #include "horimetro.h"
+#include "comandos.h"
 #include "protecoes.h"
 #include <WiFi.h>
 
@@ -78,12 +79,9 @@ server.on("/api/teste/potencia_hab", HTTP_POST, []() {
                                 "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: resolva a causa e use /api/reset antes de liberar a potencia\"}");
                     return;
                 }
-                saidaPotenciaHabilitada = true;
-                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica LIBERADA via rota de engenharia");
+                comandosExecutar(Cmd::POTENCIA_HABILITAR, 1);
             } else if (hab == 0) {
-                saidaPotenciaHabilitada = false;
-                aplicarSaidaPotencia(0);
-                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica BLOQUEADA via rota de engenharia");
+                comandosExecutar(Cmd::POTENCIA_HABILITAR, 0);
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
@@ -149,8 +147,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         }
         if (server.hasArg("plain")) {
             int ligar = jsonBooleano(server.arg("plain").c_str(), "ligar");
-            if (ligar == 1) ligarBombaAux();
-            else if (ligar == 0) desligarBombaAux();
+            if (ligar == 1) comandosExecutar(Cmd::BOMBA, 1);
+            else if (ligar == 0) comandosExecutar(Cmd::BOMBA, 0);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
                  "{\"status\":\"ok\",\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
@@ -163,16 +161,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
             int ativar = jsonBooleano(server.arg("plain").c_str(), "ativo");
-            if (ativar == 1) {
-                engStrobeAtivo = true;
-                engStrobeFase = true;
-                msUltimoStrobe = millis();
-            } else if (ativar == 0) {
-                engStrobeAtivo = false;
-                // Restaura estado base; os gerenciadores do loop corrigem em seguida
-                digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
-                digitalWrite(IonizadorConfig::PIN_LED_FALHA, (estadoSistema == SystemState::FAULT) ? HIGH : LOW);
-            }
+            if (ativar == 1) comandosExecutar(Cmd::STROBE_LEDS, 1);
+            else if (ativar == 0) comandosExecutar(Cmd::STROBE_LEDS, 0);
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
                  "{\"status\":\"ok\",\"strobe_ativo\":%s}", engStrobeAtivo ? "true" : "false");
@@ -533,7 +523,7 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
                 f = jsonDecimal(corpo, "setpoint_a", -1.0f);
                 if (f >= 0.0f && pidINominalA > 0.05f) {
                     long pctSp = (long)(((float)f / pidINominalA) * 100.0f + 0.5f);
-                    correnteTargetPct = (uint8_t)constrain(pctSp, 0, 100);
+                    comandosExecutar(Cmd::ALVO_CORRENTE, (uint8_t)constrain(pctSp, 0, 100));
                     Serial.printf("[ENG] Setpoint %.2fA -> alvo %d%% (I nom %.2fA)\n",
                                   f, (int)correnteTargetPct, pidINominalA);
                 }
@@ -641,12 +631,9 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
                     prefs.putFloat("lim_int_h", limpezaIntervaloHoras);
                 }
             }
-            if (jsonBooleano(corpo, "iniciar") == 1) {
-                iniciarLimpeza(ModoOperacao::MANUAL); // recusa internamente se já em andamento
-            }
-            if (jsonBooleano(corpo, "cancelar") == 1) {
-                cancelarLimpeza(true);
-            }
+            // iniciarLimpeza recusa internamente se já houver limpeza em andamento
+            if (jsonBooleano(corpo, "iniciar") == 1) comandosExecutar(Cmd::LIMPEZA_INICIAR, (uint8_t)ModoOperacao::MANUAL, 0);
+            if (jsonBooleano(corpo, "cancelar") == 1) comandosExecutar(Cmd::LIMPEZA_CANCELAR);
             Serial.printf("[ENG] Limpeza: inom=%.2fA dur=%umin purga=%umin modo=%u\n",
                           limpezaInomA, (unsigned)limpezaDuracaoMin,
                           (unsigned)purgaJanelaMin, (unsigned)purgaModo);
@@ -674,13 +661,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             const char* corpo = server.arg("plain").c_str();
             long v = jsonInteiro(corpo, "acompanha_corrente_pct", -1);
             if (v >= 0) {
-                modoAcompanhaCorrentePct = (uint8_t)constrain(v, 0L, 100L);
+                comandosExecutar(Cmd::ALVO_ACOMPANHA, (uint8_t)constrain(v, 0L, 100L));
                 prefs.putUChar("modo_ac_pct", modoAcompanhaCorrentePct);
-                // Se o modo ativo é Acompanha a Bomba, aplica o novo alvo em regime
-                if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA &&
-                    (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
-                    correnteTargetPct = modoAcompanhaCorrentePct;
-                }
             }
             Serial.printf("[ENG] Modo Acompanha a Bomba: corrente=%u%%\n", (unsigned)modoAcompanhaCorrentePct);
         }
