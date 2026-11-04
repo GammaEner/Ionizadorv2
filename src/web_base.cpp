@@ -1,5 +1,6 @@
 #include "web_base.h"
 #include "estado.h"
+#include "web_rotas.h"
 
 WebServer server(80);
 
@@ -24,4 +25,22 @@ bool origemConfiavel() {
     String origem = server.header("Origin");
     if (origem.length() == 0) return true;
     return origem.indexOf(server.hostHeader()) >= 0;
+}
+
+// ============================================================================
+// COMPOSIÇÃO DAS ROTAS — a implementação de cada domínio vive em src/rotas_*.cpp
+// (extraídas de setupServidorWeb na Fase A5; corpos dos handlers inalterados).
+// ============================================================================
+void setupServidorWeb() {
+    // Coleta o cabeçalho Origin (proteção anti-CSRF nas rotas POST)
+    static const char* hdrsCSRF[] = {"Origin"};
+    server.collectHeaders(hdrsCSRF, 1);
+
+    registrarRotasEstado();
+    registrarRotasManual();
+    registrarRotasSemanal();
+    registrarRotasConfig();
+    registrarRotasCobre();
+    registrarRotasAuditoria();
+    registrarRotasEng();
 }
