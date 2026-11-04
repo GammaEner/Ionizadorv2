@@ -168,46 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-server.on("/api/eng/inversao", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            long val = jsonInteiro(corpo, "intervalo_s", -1);
-            if (val >= 0) {
-                if (val < 60) val = 60;
-                if (val > 86400) val = 86400;
-                inversaoIntervaloSeg = (uint32_t)val;
-                prefs.putUInt("inv_int", inversaoIntervaloSeg);
-            }
-            long mah = jsonInteiro(corpo, "carga_alvo_mah", -1);
-            if (mah >= 0) {
-                if (mah < 10) mah = 10;         // mínimo 10 mAh
-                if (mah > 100000) mah = 100000; // máximo 100 Ah
-                alvoCargaAh = mah / 1000.0f;
-                prefs.putFloat("inv_carga", alvoCargaAh);
-            }
-            Serial.printf("[ENG] Inversao: carga alvo=%.0f mAh, tempo max=%u s.\n",
-                          alvoCargaAh * 1000.0f, (unsigned)inversaoIntervaloSeg);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f}",
-            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-#endif
-
-    // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
-    server.on("/api/manual/bomba", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        bombaLigada = !bombaLigada;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     // 14. Tabela Circular de Falhas para Auditoria (streaming — suporta os 50 registros)
     server.on("/api/auditoria/falhas", HTTP_GET, []() {
         if (!autenticado()) return;
