@@ -18,6 +18,8 @@
 #include "horimetro.h"
 #include "web_pages.h"
 
+#include <WiFi.h>
+
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
 // Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
