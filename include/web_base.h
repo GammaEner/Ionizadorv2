@@ -1,7 +1,7 @@
 #pragma once
 // ============================================================================
 // BASE DO SERVIDOR WEB: instância única, autenticação (S1) e verificação de
-// origem anti-CSRF (S4), além do buffer JSON estático global.
+// origem anti-CSRF (S4), buffer JSON estático global e composição das rotas.
 // ============================================================================
 
 #include <Arduino.h>
@@ -18,6 +18,7 @@ extern char jsonBufferEstatico[IonizadorConfig::BUFFER_JSON_ESTATICO_BYTES];
 bool autenticado();
 
 // Bloqueia requisições cross-site. Se houver cabeçalho Origin, ele deve casar com o host.
-// Navegadores enviam Origin em requisições POST (inclusive cross-site/CSRF); clientes
-// diretos não enviam e ficam cobertos pela autenticação.
 bool origemConfiavel();
+
+// Coleta o cabeçalho Origin (anti-CSRF) e registra todas as rotas da API.
+void setupServidorWeb();
