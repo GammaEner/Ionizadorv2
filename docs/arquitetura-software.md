@@ -154,6 +154,24 @@ comportamento:
   web, handlers mutando estado do controle), e esse é resolvido por C + fila de
   comandos.
 
+**Seam de comando — concluído (Fase 1 do Nível 1).** `include/comandos.h` +
+`src/comandos.cpp` passaram a ser a **fronteira única** entre a camada HTTP e o
+estado de atuação do controle. Os handlers não mutam mais `correnteTargetPct`,
+`estadoSistema`, `modoUsuario`, polaridade, bomba, habilitação de potência nem
+periféricos: pedem por `comandosExecutar(Cmd::X, a, b)`.
+
+Estado atual (1 task): `comandosExecutar()` **enfileira e drena na hora**, então o
+efeito continua síncrono — vários handlers respondem lendo o estado logo depois da
+mudança, e isso é preservado. A fila existe de verdade (ring de 8, sem alocação,
+com contador de descartes) para que o split em tasks só precise trocar **quem
+drena**: no Nível 1, a task de controle chama `comandosProcessar()` e
+`comandosExecutar()` deixa de drenar. Nenhum handler muda.
+
+Ficaram **fora** do seam, deliberadamente: parâmetros de ajuste (ganhos do PID,
+tempos, rampa, inversão, cobre, parâmetros de limpeza) — escrita de palavra única,
+corrida benigna com o controle; dados de configuração e chaves da NVS; e a
+sequência de corte do reset de fábrica (o SoC reinicia em seguida).
+
 **Fase C — dono único da NVS.** Existem 68 pontos de `prefs.*` espalhados (a maioria em
 `rotas_*.cpp`). Escrita em NVS é operação de flash (dezenas de ms, trava o cache dos dois
 cores) e não é reentrante entre tasks. Centralizar em `persistencia` com flag sujo + flush
