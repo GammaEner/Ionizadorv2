@@ -1,6 +1,5 @@
 #include "hw_ina226.h"
 #include "estado.h"
-#include "protecoes.h"
 
 #include <Wire.h>
 
@@ -104,7 +103,7 @@ static void confirmarLeituraSensorValida(float tensao, float corrente) {
     }
 }
 
-void lerINA226(float &tensao, float &corrente) {
+LeituraINA lerINA226(float &tensao, float &corrente) {
     // Registra a amostra (sucesso ou falha) na janela deslizante de diagnóstico
     amostrasJanelaI2C++;
 
@@ -112,7 +111,7 @@ void lerINA226(float &tensao, float &corrente) {
         falhasConsecutivasI2C = 0;
         confirmarLeituraSensorValida(tensao, corrente);
         verificarTaxaFalhasI2C();
-        return;
+        return LeituraINA::OK;
     }
 
     // Leitura falhou: incrementa o heartbeat de falhas consecutivas e a janela
@@ -141,12 +140,14 @@ void lerINA226(float &tensao, float &corrente) {
             falhasConsecutivasI2C = 0;
             confirmarLeituraSensorValida(tensao, corrente);
             Serial.println("[I2C HEARTBEAT] Comunicacao restabelecida com sucesso apos recuperacao de clock!");
-            return;
+            return LeituraINA::RECUPERADA;
         }
 
-        // Se persistir com falha, bloqueia o sistema em E_I2C_FAILURE com corte de potência imediato
-        registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
+        // Persistiu: quem chama latcheia E_I2C_FAILURE (política fora do driver)
+        return LeituraINA::FALHA_PERSISTENTE;
     }
+
+    return LeituraINA::FALHA;
 }
 
 // Avalia a janela deslizante de amostras I2C. Retorna true se a taxa de falhas
