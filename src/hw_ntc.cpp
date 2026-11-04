@@ -13,7 +13,7 @@
 // O valor de B (3950 K) e a orientacao do divisor DEVEM ser validados em
 // bancada (banho quente comparado a termometro) antes de confiar na protecao.
 // ============================================================================
-static float calcularTempNTC_C(int rawTemp, bool &valido) {
+float calcularTempNTC_C(int rawTemp, bool &valido) {
     valido = (rawTemp > IonizadorConfig::TEMP_ADC_MIN_PLAUSIVEL &&
               rawTemp < IonizadorConfig::TEMP_ADC_MAX_PLAUSIVEL);
     if (!valido) return IonizadorConfig::TEMP_FALLBACK_PADRAO_C;
