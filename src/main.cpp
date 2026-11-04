@@ -158,33 +158,7 @@ void atualizarStrobeLeds();
 // ============================================================================
 // [Fase A4] Strobe de bancada movido para src/eng.cpp
 
-// ============================================================================
-// ENDPOINTS REST DA API (BUFFERS ESTÁTICOS / ZERO FRAGMENTAÇÃO)
-// ============================================================================
 
-void setupServidorWeb() {
-    // Coleta o cabeçalho Origin (proteção anti-CSRF nas rotas POST)
-    static const char* hdrsCSRF[] = {"Origin"};
-    server.collectHeaders(hdrsCSRF, 1);
-
-// [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 16. Programação Semanal: GET devolve a agenda salva; POST valida e persiste na NVS
-    server.on("/api/semanal", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "application/json", "");
-        server.sendContent("{\"agenda\":[");
-        char bufJanela[160];
-        for (int d = 0; d < 7; d++) {
-            if (d) server.sendContent(",");
-            server.sendContent("[");
-            for (int i = 0; i < IonizadorConfig::MAX_JANELAS_POR_DIA; i++) {
-                JanelaOperacao &j = agendaSemanal[d][i];
-                if (i) server.sendContent(",");
-                snprintf(bufJanela, sizeof(bufJanela),
-                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
-                    j.habilitada ? "true" : "false", j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
-                    j.potencia_pwm);
                 server.sendContent(bufJanela);
             }
             server.sendContent("]");
