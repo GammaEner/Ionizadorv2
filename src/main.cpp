@@ -212,44 +212,7 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 23. Diagnóstico INA226/I2C + Informações do Sistema (rota de ENGENHARIA)
-    server.on("/api/eng/diagnostico", HTTP_GET, []() {
-        if (!autenticado()) return;
-        uint32_t taxaFalhaPct = 0;
-        if (amostrasJanelaI2C > 0) taxaFalhaPct = (uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C;
-        unsigned long idadeUltimaLeitura = millis() - msUltimaLeituraValida;
-        int rssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
-        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"tensao_v\":%.3f,\"corrente_a\":%.4f,\"leitura_valida\":%s,"
-            "\"mfg_id\":\"0x%04X\",\"mfg_ok\":%s,"
-            "\"i2c\":{\"janela_ms\":%u,\"amostras\":%u,\"falhas\":%u,\"taxa_falha_pct\":%u,"
-            "\"falhas_consecutivas\":%u,\"idade_ultima_leitura_ms\":%u},"
-            "\"controle\":{\"pid_ativo\":%s,\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
-            "\"corrente_estimada_a\":%.3f,\"corrente_real_a\":%.3f},"
-            "\"sistema\":{\"versao\":\"%s\",\"uptime_s\":%lu,\"heap_livre\":%u,\"rssi_dbm\":%d,"
-            "\"wifi_conectado\":%s,\"ap_ativo\":%s,\"ip\":\"%s\",\"strobe_ativo\":%s}}",
-            sensorTensaoV, sensorCorrenteA,
-            leituraSensorValida ? "true" : "false",
-            inaManufacturerId, inaIdentificadoNoBoot ? "true" : "false",
-            (unsigned)IonizadorConfig::I2C_JANELA_DIAGNOSTICO_MS,
-            (unsigned)amostrasJanelaI2C, (unsigned)falhasJanelaI2C, (unsigned)taxaFalhaPct,
-            (unsigned)falhasConsecutivasI2C, (unsigned)idadeUltimaLeitura,
-            (!pidMalhaAbertaTeste) ? "true" : "false",
-            (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
-            correnteEstimadaA, sensorCorrenteA,
-            IonizadorConfig::FIRMWARE_VERSION,
-            (unsigned long)(millis() / 1000UL), (unsigned)ESP.getFreeHeap(), rssi,
-            (WiFi.status() == WL_CONNECTED) ? "true" : "false",
-            apLigado ? "true" : "false",
-            WiFi.localIP().toString().c_str(),
-            engStrobeAtivo ? "true" : "false");
-        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
-            Serial.println("[HTTP] AVISO: resposta /api/eng/diagnostico TRUNCADA (buffer JSON insuficiente).");
-        }
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 24. Relatório de Comissionamento: snapshot completo em JSON streaming chunked
+        // 24. Relatório de Comissionamento: snapshot completo em JSON streaming chunked
     //     (mesmo padrão da exportação de auditoria — suporta histórico de 50 falhas)
     server.on("/api/eng/relatorio", HTTP_GET, []() {
         if (!autenticado()) return;
