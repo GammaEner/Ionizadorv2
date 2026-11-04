@@ -8,6 +8,7 @@
 #include "modos.h"
 #include "pid.h"
 #include "tempo_ntp.h"
+#include "util_json.h"
 
 // ============================================================================
 // Agenda semanal — movida de src/main.cpp na Fase A4 (mecânica).
