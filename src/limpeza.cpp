@@ -1,5 +1,6 @@
 #include "limpeza.h"
 #include "fsm.h"
+#include "persistencia.h"
 #include "pid.h"
 #include "protecoes.h"
 
@@ -51,7 +52,7 @@ void encerrarSessaoLimpeza(bool abortada) {
     registrarEventoAuditoria("LIMPEZA_ELETRODOS",
         abortada ? "Limpeza interrompida (intertravamento)" : "Limpeza concluída (1:2:1, polaridade restaurada)");
     horasDesdeLimpeza = 0.0f; // reinicia o intervalo da limpeza periódica
-    prefs.putFloat("lim_h_acum", 0.0f);
+    nvsMarcarSujo();          // a gravação (lim_h_acum = 0) sai na task de rede
 }
 
 // Inicia a Limpeza de Eletrodos (substitui o antigo "Modo Choque").
