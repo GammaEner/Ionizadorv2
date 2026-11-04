@@ -212,56 +212,6 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-        // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
-    server.on("/api/eng/modo", HTTP_GET, []() {
-        if (!autenticado()) return;
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"modo\":\"%s\",\"acompanha_corrente_pct\":%u}",
-            nomeModoUsuario(modoUsuario), (unsigned)modoAcompanhaCorrentePct);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    server.on("/api/eng/modo", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
-            long v = jsonInteiro(corpo, "acompanha_corrente_pct", -1);
-            if (v >= 0) {
-                modoAcompanhaCorrentePct = (uint8_t)constrain(v, 0L, 100L);
-                prefs.putUChar("modo_ac_pct", modoAcompanhaCorrentePct);
-                // Se o modo ativo é Acompanha a Bomba, aplica o novo alvo em regime
-                if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA &&
-                    (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
-                    correnteTargetPct = modoAcompanhaCorrentePct;
-                }
-            }
-            Serial.printf("[ENG] Modo Acompanha a Bomba: corrente=%u%%\n", (unsigned)modoAcompanhaCorrentePct);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"acompanha_corrente_pct\":%u}", (unsigned)modoAcompanhaCorrentePct);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
-    // 28. Dosagem de Cobre: modelo Faraday + registro de medições do usuário
-    server.on("/api/eng/cobre", HTTP_GET, []() {
-        if (!autenticado()) return;
-        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ppm_estimado\":%.3f,\"ppm_ultima_medida\":%.3f,\"tem_medicao\":%s,"
-            "\"dias_desde_medida\":%.2f,\"massa_acum_g\":%.2f,\"carga_desde_medida_ah\":%.3f,"
-            "\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"historico_total\":%u,\"volume_litros\":%u}",
-            ppmCobreEstimado(),
-            (ppmUltimaMedida < 0.0f) ? 0.0f : ppmUltimaMedida,
-            (ppmUltimaMedida >= 0.0f) ? "true" : "false",
-            diasDesdeMedida(), massaCuAcumuladaG, cuCargaDesdeMedidaAh,
-            cuEficiencia, cuDecaimentoPctDia, (unsigned)cuHistTotal,
-            (unsigned)volumePiscinaLitros);
-        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
-            Serial.println("[HTTP] AVISO: resposta /api/eng/cobre TRUNCADA (buffer JSON insuficiente).");
-        }
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-
     server.on("/api/eng/cobre", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
