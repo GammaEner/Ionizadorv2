@@ -191,6 +191,7 @@ void registrarRotasManual() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
+#endif
 
     // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
     server.on("/api/manual/bomba", HTTP_POST, []() {
