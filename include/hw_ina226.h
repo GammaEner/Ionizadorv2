@@ -18,4 +18,5 @@ void lerINA226(float &tensao, float &corrente);
 
 // Avalia a janela deslizante de amostras I2C. Retorna true se a taxa de falhas
 // ultrapassar o limiar (barramento instável, mesmo com sucessos esporádicos).
+// (usada internamente por lerINA226 e exposta para telemetria/diagnóstico)
 bool verificarTaxaFalhasI2C();
