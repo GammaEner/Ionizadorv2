@@ -96,5 +96,4 @@ void registrarRotasCobre() {
     });
 
     // 10. Reset Manual do Barramento I2C (rota de bancada)
-#if FIRMWARE_ENGENHARIA
     }
