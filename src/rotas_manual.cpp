@@ -16,6 +16,7 @@
 #include "sensores.h"
 #include "eng.h"
 #include "horimetro.h"
+#include "comandos.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -63,14 +64,15 @@ void registrarRotasManual() {
                 }
                 durMin = constrain(durMin, (long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
                                    (long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
-                limpezaDuracaoMin = (uint8_t)durMin;
-                prefs.putUChar("lim_min", limpezaDuracaoMin);
+                prefs.putUChar("lim_min", (uint8_t)durMin);
                 char origemStr[16];
                 ModoOperacao orig = (jsonTexto(corpo, "origem", origemStr, sizeof(origemStr)) && strcmp(origemStr, "semanal") == 0)
                                     ? ModoOperacao::SEMANAL : ModoOperacao::MANUAL;
-                iniciarLimpeza(orig);
+                // Duração + início passam pelo funil de comandos (a duração é
+                // aplicada na própria transição, como antes).
+                comandosExecutar(Cmd::LIMPEZA_INICIAR, (uint8_t)orig, (uint8_t)durMin);
             } else {
-                cancelarLimpeza(true);
+                comandosExecutar(Cmd::LIMPEZA_CANCELAR);
             }
         }
         bool limpezaEmCurso = (modoLimpezaAtivo || limpezaSessaoAtiva);
@@ -94,8 +96,8 @@ void registrarRotasManual() {
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             const char* corpo = corpoStr.c_str();
-            int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) configPerifericos.sensor_temp_ativo = (tp == 1);
-            int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) configPerifericos.bomba_aux_ativa = (bm == 1);
+            int tp = jsonBooleano(corpo, "temp");       if (tp >= 0) comandosExecutar(Cmd::PERIFERICO_TEMP, (uint8_t)(tp == 1));
+            int bm = jsonBooleano(corpo, "bomba");      if (bm >= 0) comandosExecutar(Cmd::PERIFERICO_BOMBA, (uint8_t)(bm == 1));
 
             prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
             prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
@@ -130,23 +132,9 @@ void registrarRotasManual() {
             if (pwmLido >= 0) {
                 int novoPwm = (int)pwmLido;
                 if (novoPwm >= 0 && novoPwm <= 100) {
-                    // Guarda a preferência manual do usuário (fonte de verdade)
-                    potenciaManualPct = novoPwm;
-                    // Comando manual assume o controle: a agenda deixa de comandar a
-                    // run atual e marca a janela aberta como "consumida" (retomada só
-                    // na próxima janela).
-                    modoAtivo = ModoOperacao::MANUAL;
-                    agendaRodando = false;
-                    correnteTargetPct = novoPwm;
-                    if (novoPwm > 0) {
-                        modoManualAtivo = true;
-                        registrarJanelaConsumidaAgora();
-                        solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
-                    } else {
-                        modoManualAtivo = false;
-                        registrarHistereseManual();
-                        estadoSistema = SystemState::RAMP_DOWN;
-                    }
+                    // Toda a transição (alvo, modo, override da agenda, partida ou
+                    // desligamento) vive em comandos.cpp — o handler só pede.
+                    comandosExecutar(Cmd::AJUSTE_MANUAL, (uint8_t)novoPwm);
                 }
             }
         }
@@ -168,11 +156,12 @@ void registrarRotasManual() {
             String corpoStr = server.arg("plain");
             char m[24];
             if (jsonTexto(corpoStr.c_str(), "modo", m, sizeof(m))) {
-                if (strcmp(m, "ACOMPANHA_BOMBA") == 0) modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
-                else if (strcmp(m, "AGENDADO") == 0) modoUsuario = ModoUsuario::AGENDADO;
-                else if (strcmp(m, "MANUAL") == 0) modoUsuario = ModoUsuario::MANUAL;
+                ModoUsuario novo = modoUsuario; // string desconhecida mantém o modo atual
+                if (strcmp(m, "ACOMPANHA_BOMBA") == 0) novo = ModoUsuario::ACOMPANHA_BOMBA;
+                else if (strcmp(m, "AGENDADO") == 0) novo = ModoUsuario::AGENDADO;
+                else if (strcmp(m, "MANUAL") == 0) novo = ModoUsuario::MANUAL;
+                comandosExecutar(Cmd::MODO_USUARIO, (uint8_t)novo);
                 prefs.putUChar("modo_user", (uint8_t)modoUsuario);
-                aplicarModoUsuario(false);
                 Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
             }
         }
@@ -186,8 +175,7 @@ void registrarRotasManual() {
     server.on("/api/manual/polaridade", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        emDeadTimeInversao = true;
-        msInicioDeadTime = millis();
+        comandosExecutar(Cmd::INVERTER_POLARIDADE);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"inversao_iniciada\":true,\"polaridade_direta\":%s}", (!polaridadeDireta) ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
@@ -197,8 +185,7 @@ void registrarRotasManual() {
     server.on("/api/manual/bomba", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        bombaLigada = !bombaLigada;
-        digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, bombaLigada ? IonizadorConfig::RELE_BOMBA_NIVEL_LIGADO : IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+        comandosExecutar(Cmd::BOMBA_TOGGLE);
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
