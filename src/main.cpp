@@ -263,52 +263,7 @@ void setupServidorWeb() {
         server.sendContent("");
     });
 
-    // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
-    server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.sendHeader("Content-Disposition", "attachment; filename=\"cobre_historico.csv\"");
-        server.send(200, "text/csv; charset=utf-8", "");
-        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
-        char linhaCu[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
-        char dbuf[24] = "epoch_invalido";
-        for (uint8_t i = 0; i < cuHistTotal; i++) {
-            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
-            RegistroCobre &m = historicoCobre[idx];
-            if (m.epoch > 0) {
-                time_t t = (time_t)m.epoch;
-                struct tm *lt = localtime(&t);
-                if (lt) strftime(dbuf, sizeof(dbuf), "%Y-%m-%d %H:%M:%S", lt);
-            } else {
-                snprintf(dbuf, sizeof(dbuf), "boot+%us", (unsigned)m.uptime_s);
-            }
-            snprintf(linhaCu, sizeof(linhaCu), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
-                     i + 1, dbuf, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
-                     m.massa_acum_g, m.corrente_a);
-            server.sendContent(linhaCu);
-        }
-        server.sendContent("");
-    });
-#endif
-
-    // ---- Configuração de Rede Wi-Fi (STA) e Ponto de Acesso ----
-    server.on("/api/wifi/scan", HTTP_GET, []() {
-        if (!autenticado()) return;
-        int n = WiFi.scanNetworks();
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "application/json", "");
-        server.sendContent("[");
-        char buf[120];
-        for (int i = 0; i < n; i++) {
-            snprintf(buf, sizeof(buf), "%s{\"ssid\":\"%s\",\"rssi\":%d,\"enc\":%d}",
-                     (i > 0) ? "," : "", WiFi.SSID(i).c_str(), (int)WiFi.RSSI(i), (int)WiFi.encryptionType(i));
-            server.sendContent(buf);
-        }
-        server.sendContent("]");
-        WiFi.scanDelete();
-    });
-
-    server.on("/api/wifi/config", HTTP_POST, []() {
+server.on("/api/wifi/config", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\"}"); return; }
