@@ -9,8 +9,10 @@
 // Zera integral e derivada (troca de setpoint, dead-time, retomada).
 void pidResetar();
 
-// Um passo do controlador (chamado a cada rampaPassoMs). Retorna duty 0-100%.
-uint8_t pidPasso();
+// Um passo do controlador (chamado a cada rampaPassoMs). 'medidaA' é a corrente
+// lida — entrada explícita: o controlador não lê o sensor por conta própria.
+// Retorna duty 0-100%.
+uint8_t pidPasso(float medidaA);
 
 // Setpoint efetivo em ampères: alvo% × I nominal, ou LIMPEZA_INOM_A durante a limpeza.
 float pidSetpointEfetivoA();
