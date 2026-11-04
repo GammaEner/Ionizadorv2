@@ -10,11 +10,36 @@
 #include <stdlib.h>
 #include <esp_task_wdt.h>
 #include <esp_arduino_version.h>
+
 #include "config.h"
-#include "web_pages.h"
 #include "estado.h"
-#include "util_json.h"
+
+// Módulos de hardware
+#include "hw_gpio.h"
+#include "hw_potencia.h"
+#include "hw_ina226.h"
+#include "hw_ntc.h"
+#include "sensores.h"
+
+// Módulos de controle
+#include "fsm.h"
+#include "pid.h"
+#include "protecoes.h"
+#include "limpeza.h"
+#include "agenda.h"
+#include "modos.h"
+#include "cobre.h"
+#include "horimetro.h"
+
+// Serviços
+#include "rede.h"
+#include "tempo_ntp.h"
+#include "persistencia.h"
 #include "web_base.h"
+#include "util_json.h"
+#if FIRMWARE_ENGENHARIA
+#include "eng.h"
+#endif
 
 // ============================================================================
 // IONIZADOR SMART V1 — FIRMWARE DE PRODUÇÃO ESP32
@@ -23,153 +48,18 @@
 // Segurança Elétrica: Zero strapping pins em periféricos de acionamento
 // Conectividade: Watchdog Inteligente (15m a 48h pós-STA, inativo em AP, cessa >48h)
 //
-// Este arquivo contém apenas a composição da aplicação (setup/loop) e as
-// máquinas de estado de alto nível ainda não extraídas para src/.
-// Estado global: estado.h | Servidor/segurança: web_base.h | JSON: util_json.h
+// Este arquivo contém APENAS a composição da aplicação: setup() e loop().
+// A implementação vive nos módulos (ver docs/arquitetura-software.md):
+//   hw_*          driver de hardware        fsm/pid      controle de potência
+//   protecoes     falhas e auditoria        limpeza      ciclos 1:2:1
+//   agenda/modos  programação e modos       rede/tempo   conectividade e NTP
+//   rotas_*       endpoints HTTP            persistencia NVS (reset de fábrica)
+// Estado global compartilhado: estado.h (declarações) + estado.cpp (definições)
 // ============================================================================
-
-// ============================================================================
-// ESTADO GLOBAL — movido para include/estado.h (declarações) e src/estado.cpp
-// (definições e valores iniciais). O servidor HTTP e o buffer JSON estático
-// ficam em src/web_base.cpp (Fase A1).
-// ============================================================================
-
-// ============================================================================
-// SEGURANÇA DA API (autenticado/origemConfiavel) e PARSING JSON TOLERANTE
-// foram movidos para src/web_base.cpp e src/util_json.cpp (Fase A1).
-// ============================================================================
-
-// ============================================================================
-// PROTÓTIPOS DE FUNÇÕES
-// ============================================================================
-void inicializarHardware();
-void inicializarLEDC();
-void inicializarINA226();
-void lerINA226(float &tensao, float &corrente);
-bool verificarTaxaFalhasI2C();
-void atualizarLeiturasSensores();
-void atualizarRampaCorrente();
-void atualizarTempoIonizacao();
-void aplicarSaidaPotencia(uint8_t nivelPct);
-void verificarProtecoes();
-void registrarFalha(const char* codigo, const char* motivo);
-void aplicarResetFalha();
-void ligarBombaAux();
-void desligarBombaAux();
-void solicitarInicioIonizacao(bool bombaAuxAtiva);
-bool horaValida();
-void gerenciarHorario();
-void atualizarAgendaSemanal();
-const char* nomeModoUsuario(ModoUsuario m);
-bool agendaJanelaAberta(int &diaOut, int &slotOut);
-void aplicarModoUsuario(bool noBoot);
-void verificarLimpezaPeriodica();
-bool parsearAgendaJSON(const char* corpo);
-void acumularHorimetro();
-void gerenciarConectividadeRede();
-void gerenciarAP();
-void verificarResetFabrica();
-void setupServidorWeb();
-static void pidResetar(); // zera o integral/derivada do PID (definida na seção do controlador)
-#if FIRMWARE_ENGENHARIA
-void atualizarStrobeLeds();
-#endif
-
-// [Fase A2] Inicialização de GPIO movida para src/hw_gpio.cpp
-
-// [Fase A2] Inicialização do LEDC movida para src/hw_potencia.cpp
-
-// [Fase A2] Driver do INA226 (init, leitura, heartbeat, recuperação de bus)
-// movido para src/hw_ina226.cpp
-
-// [Fase A3] obterPerifericosAtivos/atualizarLeiturasSensores -> src/sensores.cpp
-
-// [Fase A2] Conversão do NTC 10k movida para src/hw_ntc.cpp
-
-// [Fase A3] Leitura de sensores movida para src/sensores.cpp
-
-// [Fase A2] Controle do relé da bomba movido para src/hw_potencia.cpp
-
-// [Fase A3] solicitarInicioIonizacao movida para src/fsm.cpp
-
-// [Fase A3] registrarEventoAuditoria movida para src/protecoes.cpp
-
-// [Fase A4] Limpeza de eletrodos 1:2:1 movida para src/limpeza.cpp
-
-// [Fase A4] Calculadora de dosagem movida para src/cobre.cpp
-
-// [Fase A3] atualizarTempoIonizacao movida para src/fsm.cpp
-
-// [Fase A3] Controlador PID movido para src/pid.cpp
-
-// [Fase A3] atualizarRampaCorrente movida para src/fsm.cpp
-
-// [Fase A2] Aplicação de potência movida para src/hw_potencia.cpp
-
-// [Fase A3] verificarProtecoes movida para src/protecoes.cpp
-
-// [Fase A3] registrarFalha movida para src/protecoes.cpp
-
-// [Fase A3] aplicarResetFalha movida para src/protecoes.cpp
-
-// [Fase A4] Horímetro movido para src/horimetro.cpp
-
-// [Fase A4] Rede/AP movidos para src/rede.cpp
-
-// ============================================================================
-// HORÁRIO (NTP + RELÓGIO INTERNO) E AGENDA SEMANAL
-// ============================================================================
-
-// Retorna true se o relógio tem hora plausível (sincronizada por NTP ou restaurada da NVS).
-// [Fase A4] horaValida movida para src/tempo_ntp.cpp
-
-// ============================================================================
-// DOSAGEM DE COBRE — modelo preditivo + registro de medições do usuário
-// ppm estimado = última medição × (1 - decaimento)^dias + carga real (Ah) ×
-//                 1,185 g/Ah × eficiência ÷ volume (m³). A medição do kit de
-// teste recalibra o modelo (histórico circular persistido na NVS).
-// ============================================================================
-// [Fase A4] Estimativa/histórico de cobre movidos para src/cobre.cpp
-
-// [Fase A4] gerenciarHorario movido para src/tempo_ntp.cpp
-
-// ============================================================================
-// MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
-// ============================================================================
-// [Fase A4] nomeModoUsuario movido para src/modos.cpp
-
-// Detecta se há uma janela habilitada aberta agora; preenche dia/slot.
-// [Fase A4] Janelas da agenda movidas para src/agenda.cpp
-
-// Aplica o modo de operação escolhido pelo usuário.
-// noBoot=true: chamada no encerramento do BOOT_WAIT (Acompanha a Bomba aguarda os 5 min).
-// [Fase A4] aplicarModoUsuario movido para src/modos.cpp
-
-// Limpeza periódica do modo "Acompanha a Bomba": dispara a sessão 1:2:1 (curta,
-// termina na polaridade original) a cada N horas de ionização acumulada.
-// [Fase A4] verificarLimpezaPeriodica movida para src/limpeza.cpp
-
-// [Fase A4] atualizarAgendaSemanal/parsearAgendaJSON movidos para src/agenda.cpp
-
-// ============================================================================
-// STROBE DE LEDs (FIRMWARE DE ENGENHARIA) — teste visual das saídas GPIO 23/4.
-// Roda no fim do loop(): sobrepõe visualmente os LED por 250ms em cada fase;
-// ao desativar, os gerenciadores normais restauram o estado correto sozinhos.
-// ============================================================================
-// [Fase A4] Strobe de bancada movido para src/eng.cpp
-
-
-
-
-// [Fase A5] (restante do setupServidorWeb removido; ver src/rotas_*.cpp)
 
 // ============================================================================
 // SETUP & LOOP PRINCIPAL (ZERO DELAY)
 // ============================================================================
-
-// Reset de fábrica: se o botão estiver pressionado no boot pelo tempo definido,
-// apaga toda a NVS (Wi-Fi, senhas, agenda, volume) e reinicia com os padrões.
-// [Fase A4] verificarResetFabrica movido para src/persistencia.cpp
 
 void setup() {
     Serial.begin(IonizadorConfig::SERIAL_BAUD);
