@@ -82,72 +82,11 @@ void atualizarStrobeLeds();
 // [Fase A2] Driver do INA226 (init, leitura, heartbeat, recuperação de bus)
 // movido para src/hw_ina226.cpp
 
-// ============================================================================
-// MÁQUINAS DE ESTADO NÃO-BLOQUEANTES
-// ============================================================================
-
-PerifericosConfig obterPerifericosAtivos() {
-    return configPerifericos; // mesma configuração para Manual e Semanal
-}
+// [Fase A3] obterPerifericosAtivos/atualizarLeiturasSensores -> src/sensores.cpp
 
 // [Fase A2] Conversão do NTC 10k movida para src/hw_ntc.cpp
 
-void atualizarLeiturasSensores() {
-    if (millis() - msUltimaLeituraSensores < 100) return; // 10 Hz
-    msUltimaLeituraSensores = millis();
-
-    lerINA226(sensorTensaoV, sensorCorrenteA);
-
-    // Detecção de leitura congelada: com potência aplicada, um par V/I bit-exato
-    // sem variação por tempo excessivo indica registrador travado do INA226.
-    // O baseline é reiniciado no instante em que a potência passa a ser aplicada.
-    bool potenciaAtiva = saidaPotenciaHabilitada && correnteAtualPct > 0;
-    if (potenciaAtiva && !potenciaEstavaAtiva) {
-        msUltimaMudancaSensor = millis();
-    }
-    potenciaEstavaAtiva = potenciaAtiva;
-
-    if (leituraSensorValida && potenciaAtiva &&
-        (millis() - msUltimaMudancaSensor >= IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS)) {
-        leituraSensorValida = false;
-        registrarFalha("E_SENSOR_FREEZE", "Leitura do INA226 congelada com potencia aplicada");
-        return; // não propaga dados suspeitos para os cálculos
-    }
-
-    // Consulta configuração do modo ativo (Manual vs Semanal)
-    PerifericosConfig per = obterPerifericosAtivos();
-    sensorTempHabilitado = per.sensor_temp_ativo;
-
-    // Leitura da Temperatura (Opcional com Fallback Neutro a 25.0 °C)
-    if (sensorTempHabilitado) {
-        int rawTemp = analogRead(IonizadorConfig::PIN_SENSOR_TEMP);
-        bool tempPlausivel = false;
-        sensorTemperaturaC = calcularTempNTC_C(rawTemp, tempPlausivel);
-        // Plausibilidade: leitura nos extremos indica sensor aberto/curto-circuito
-        sensorTempInvalido = !tempPlausivel; // extremos do ADC ou T fora da faixa calculada
-    } else {
-        sensorTemperaturaC = IonizadorConfig::TEMP_FALLBACK_PADRAO_C;
-        sensorTempInvalido = false;
-    }
-
-    // Monitoramento da Resistividade da Célula (R = V / I)
-    if (sensorCorrenteA >= IonizadorConfig::RESISTIVIDADE_CORRENTE_MIN_A && sensorTensaoV > 3.0f) {
-        resistividadeOhm = sensorTensaoV / sensorCorrenteA;
-
-        // Atualização da Média Móvel Exponencial (EMA)
-        resistividadeMediaOhm = (resistividadeMediaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
-                                (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
-
-        // Desvio percentual em relação à média de referência
-        if (resistividadeMediaOhm > 0.01f) {
-            divergenciaResistividadePct = (fabsf(resistividadeOhm - resistividadeMediaOhm) / resistividadeMediaOhm) * 100.0f;
-            alarmeResistividadeDivergente = (divergenciaResistividadePct > IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT);
-        }
-    } else {
-        resistividadeOhm = 0.0f;
-        divergenciaResistividadePct = 0.0f;
-    }
-}
+// [Fase A3] Leitura de sensores movida para src/sensores.cpp
 
 // [Fase A2] Controle do relé da bomba movido para src/hw_potencia.cpp
 
@@ -423,57 +362,7 @@ void atualizarTempoIonizacao() {
     }
 }
 
-// ============================================================================
-// PID DE CORRENTE — loop de controle NORMAL da aplicação (produção + bancada).
-// O setpoint deriva do alvo percentual: sp_A = alvo% × I nominal. Durante a
-// sessão de Limpeza de Eletrodos, o setpoint passa a LIMPEZA_INOM_A.
-// Atua somente com potência liberada, leitura INA válida, alvo > 0, sem falha,
-// sem inversão pendente.
-// ============================================================================
-static void pidResetar() {
-    pidIntegral = 0.0f;
-    pidErroAnterior = 0.0f;
-    msUltimoPid = 0;
-}
-
-// Setpoint efetivo do PID em ampères (derivado do alvo percentual da FSM)
-static float pidSetpointEfetivoA() {
-    if (limpezaSessaoAtiva) return limpezaInomA; // sessão de limpeza: corrente elevada
-    return ((float)correnteTargetPct / 100.0f) * pidINominalA;
-}
-
-// Um passo do PID (chamado a cada rampaPassoMs). Retorna o duty 0-100%.
-static uint8_t pidPasso() {
-    unsigned long agora = millis();
-    if (msUltimoPid == 0) msUltimoPid = agora;
-    float dt = (agora - msUltimoPid) / 1000.0f;
-    if (dt <= 0.0001f) dt = 0.05f;
-    msUltimoPid = agora;
-
-    float erro = pidSetpointEfetivoA() - sensorCorrenteA;
-    float dErro = (erro - pidErroAnterior) / dt;
-    pidErroAnterior = erro;
-
-    // Anti-windup: limita o termo integral ao que satura a saída sozinho
-    pidIntegral += erro * dt;
-    float limIntegral = (pidKi > 0.01f) ? (100.0f / pidKi) : 1000.0f;
-    if (pidIntegral > limIntegral) pidIntegral = limIntegral;
-    if (pidIntegral < -limIntegral) pidIntegral = -limIntegral;
-
-    float u = pidKp * erro + pidKi * pidIntegral + pidKd * dErro;
-    if (u < 0.0f) u = 0.0f;
-    if (u > 100.0f) u = 100.0f;
-    return (uint8_t)u;
-}
-
-static bool pidPodeAtuar() {
-#if FIRMWARE_ENGENHARIA
-    if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
-#endif
-    return saidaPotenciaHabilitada && leituraSensorValida &&
-           correnteTargetPct > 0 && !emDeadTimeInversao &&
-           estadoSistema == SystemState::RUNNING;
-}
+// [Fase A3] Controlador PID movido para src/pid.cpp
 
 void atualizarRampaCorrente() {
     if (millis() - msUltimaRampa < rampaPassoMs) return;
