@@ -1,5 +1,7 @@
 #include "agenda.h"
 #include "cobre.h"
+
+#include <time.h>
 #include "fsm.h"
 #include "hw_potencia.h"
 #include "limpeza.h"
