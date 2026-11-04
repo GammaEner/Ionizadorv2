@@ -113,7 +113,7 @@ Ponto aberto conhecido: o PID roda a 20 Hz consumindo amostra que só é renovad
 | A4 | `limpeza`, `cobre`, `horimetro`, `rede`, `tempo_ntp`, `agenda`, `modos`, `persistencia`, `eng` | concluída |
 | A5 | `rotas_*` (47 rotas em 7 arquivos) + composição em `web_base` | concluída |
 | A6 | `main.cpp` reduzido a `setup()` + `loop()` | concluída |
-| B | Remover efeitos colaterais dos drivers (ver §5) | pendente |
+| B | Drivers sem política embutida + invariante de potência nomeada (ver §5) | concluída |
 | C | Dono único da NVS (68 pontos de escrita) em `persistencia` | pendente |
 | D | Snapshot POD do estado para separar controle e rede (Nível 1) | pendente |
 
@@ -127,10 +127,32 @@ posição original das diretivas e os 28 arquivos verificados quanto a balanceam
 
 ## 5. Próximas fases (pendentes)
 
-**Fase B — tirar efeitos colaterais de dentro dos drivers.** Hoje:
-`lerINA226()` chama `registrarFalha()`; `atualizarLimpeza()` mexe em `estadoSistema` e
-chama `encerrarSessaoLimpeza()`; `aplicarSaidaPotencia()` consulta 6 globais da FSM para
-decidir se bloqueia. Sem isso, os módulos não podem ser movidos entre tasks.
+**Fase B — concluída (escopo revisado).** Três mudanças, todas preservando
+comportamento:
+
+1. **O driver do INA226 não decide mais política de falha.** `lerINA226()` devolve
+   `LeituraINA` (`OK` / `RECUPERADA` / `FALHA` / `FALHA_PERSISTENTE`) e o latch de
+   `E_I2C_FAILURE` passou para `sensores.cpp`, logo após a chamada. O driver deixou de
+   incluir `protecoes.h`.
+2. **Invariante de potência nomeada.** `saidaPotenciaBloqueada()` concentra as seis
+   condições que impedem aplicar potência. `aplicarSaidaPotencia()` a reavalia por
+   conta própria — decisão deliberada de manter a checagem no atuador como defesa em
+   profundidade: um chamador com bug nunca aplica corrente com sensor inválido.
+3. **O PID recebe a medida.** `pidPasso(float medidaA)` — o controlador não lê mais
+   `sensorCorrenteA` por conta própria; a entrada é explícita.
+
+**Duas coisas que a Fase B originalmente previa e que eu deliberadamente NÃO fiz:**
+
+- **Não** troquei a checagem interna de `aplicarSaidaPotencia()` por um parâmetro
+  `permitido` do chamador: isso transferiria a garantia de segurança para fora do
+  atuador e transformaria uma redundância protetiva em dependência de disciplina de
+  quem chama. O acoplamento aqui é defesa em profundidade legítima (como os pull-downs
+  de 10 kΩ no hardware).
+- **Não** removi o acoplamento `limpeza ↔ FSM` (`atualizarLimpeza()` mexendo em
+  `estadoSistema`): a sessão 1:2:1 é comando de controle de potência e vive no mesmo
+  domínio. O acoplamento que de fato atrapalha o Nível 1 é o **cross-task** (NVS na
+  web, handlers mutando estado do controle), e esse é resolvido por C + fila de
+  comandos.
 
 **Fase C — dono único da NVS.** Existem 68 pontos de `prefs.*` espalhados (a maioria em
 `rotas_*.cpp`). Escrita em NVS é operação de flash (dezenas de ms, trava o cache dos dois
