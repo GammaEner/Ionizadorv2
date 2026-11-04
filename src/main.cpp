@@ -212,62 +212,6 @@ void setupServidorWeb() {
 
     // 17. Comissionamento de Bancada: Habilitar Potência Física (rota de ENGENHARIA)
 #if FIRMWARE_ENGENHARIA
-    server.on("/api/teste/potencia_hab", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            int hab = jsonBooleano(server.arg("plain").c_str(), "habilitada");
-            if (hab == 1) {
-                // Liberacao recusada com falha ativa: o latch FAULT so sai por
-                // /api/reset com condicoes de seguranca confirmadas.
-                if (estadoSistema == SystemState::FAULT) {
-                    server.send(409, "application/json",
-                                "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: resolva a causa e use /api/reset antes de liberar a potencia\"}");
-                    return;
-                }
-                saidaPotenciaHabilitada = true;
-                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica LIBERADA via rota de engenharia");
-            } else if (hab == 0) {
-                saidaPotenciaHabilitada = false;
-                aplicarSaidaPotencia(0);
-                registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica BLOQUEADA via rota de engenharia");
-            }
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
-#endif
-
-    // 18. Reset Manual de Falha
-    server.on("/api/reset", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        aplicarResetFalha();
-        server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
-    });
-
-    // 18b. Troca da senha da API (autenticado)
-    server.on("/api/auth/senha", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String cs = server.arg("plain");
-            char nova[40] = "";
-            jsonTexto(cs.c_str(), "senha", nova, sizeof(nova));
-            if (strlen(nova) >= 4) {
-                apiSenha = nova;
-                prefs.putString("api_pass", apiSenha);
-                server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Senha atualizada\"}");
-            } else {
-                server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Senha muito curta (min 4)\"}");
-            }
-        } else {
-            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo vazio\"}");
-        }
-    });
-
-    // 19. Injeção de Cenários de Bancada (rota de ENGENHARIA)
-#if FIRMWARE_ENGENHARIA
     server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
