@@ -20,7 +20,10 @@ void atualizarLeiturasSensores() {
     if (millis() - msUltimaLeituraSensores < 100) return; // 10 Hz
     msUltimaLeituraSensores = millis();
 
-    lerINA226(sensorTensaoV, sensorCorrenteA);
+    // Política de falha do barramento fica AQUI (Fase B): o driver apenas reporta.
+    if (lerINA226(sensorTensaoV, sensorCorrenteA) == LeituraINA::FALHA_PERSISTENTE) {
+        registrarFalha("E_I2C_FAILURE", "Falha de comunicacao I2C persistente no INA226");
+    }
 
     // Detecção de leitura congelada: com potência aplicada, um par V/I bit-exato
     // sem variação por tempo excessivo indica registrador travado do INA226.
