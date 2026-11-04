@@ -168,54 +168,6 @@ void setupServidorWeb() {
     server.collectHeaders(hdrsCSRF, 1);
 
 // [Fase A5] Corpos das rotas movidos para src/rotas_*.cpp (byte-idênticos)
-    // 14. Tabela Circular de Falhas para Auditoria (streaming — suporta os 50 registros)
-    server.on("/api/auditoria/falhas", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.send(200, "application/json", "");
-        server.sendContent("[");
-        char bufReg[288];
-        for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
-            uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
-            RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Limpeza");
-            snprintf(bufReg, sizeof(bufReg),
-                "%s{\"id\":%d,\"data\":\"+%us\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f,\"r\":%.1f,\"fluxo\":\"%s\",\"modo\":\"%s\"}",
-                (i > 0) ? "," : "", i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
-                f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
-                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr);
-            server.sendContent(bufReg);
-        }
-        server.sendContent("]");
-    });
-
-    // 15. Exportação de Log CSV em Streaming Chunked (Suporta 50 eventos sem esgotar RAM)
-    server.on("/api/auditoria/exportar.csv", HTTP_GET, []() {
-        if (!autenticado()) return;
-        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.sendHeader("Content-Disposition", "attachment; filename=\"historico_falhas_ionizador.csv\"");
-        server.send(200, "text/csv; charset=utf-8", "");
-
-        // Cabeçalho CSV
-        server.sendContent("ID;Data_Hora;Codigo_Falha;Motivo;Tensao_V;Corrente_A;Temperatura_C;Resistividade_Ohm;Status_Fluxostato;Modo_Operacao\r\n");
-
-        char linhaCsv[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
-        for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
-            uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
-            RegistroFalhaAuditoria &f = historicoFalhas[idx];
-            const char* modoStr = (f.modo_operacao == 0) ? "Manual" : ((f.modo_operacao == 1) ? "Semanal" : "Limpeza");
-            
-            snprintf(linhaCsv, sizeof(linhaCsv),
-                "%d;+%us;%s;%s;%.2f;%.2f;%.1f;%.1f;%s;%s\r\n",
-                i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
-                f.tensao_v, f.corrente_a, f.temperatura_c, f.resistividade_ohm,
-                f.fluxo_detectado ? "Com Fluxo" : "Sem Fluxo", modoStr
-            );
-            server.sendContent(linhaCsv);
-        }
-        server.sendContent(""); // Finaliza o stream chunked
-    });
-
     // 16. Programação Semanal: GET devolve a agenda salva; POST valida e persiste na NVS
     server.on("/api/semanal", HTTP_GET, []() {
         if (!autenticado()) return;
