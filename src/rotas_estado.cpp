@@ -19,6 +19,7 @@
 #include "web_pages.h"
 
 #include <WiFi.h>
+#include "comandos.h"
 #include "protecoes.h"
 
 // ============================================================================
@@ -142,10 +143,10 @@ void registrarRotasEstado() {
                 if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
                     Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
                 } else {
-                    configPerifericos.sensor_temp_ativo = false;
+                    comandosExecutar(Cmd::PERIFERICO_TEMP, 0);
                     prefs.putBool("per_temp", false);
                 }
-            } else if (tp == 1) { configPerifericos.sensor_temp_ativo = true; prefs.putBool("per_temp", true); }
+            } else if (tp == 1) { comandosExecutar(Cmd::PERIFERICO_TEMP, 1); prefs.putBool("per_temp", true); }
 
             if (jsonBooleano(corpo, "reset_rmedia") == 1) {
                 resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
@@ -166,7 +167,7 @@ void registrarRotasEstado() {
     server.on("/api/reset", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        aplicarResetFalha();
+        comandosExecutar(Cmd::RESET_FALHA);
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
     });
 
