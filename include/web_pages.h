@@ -2999,6 +2999,16 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       await showAlert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
     }
 
+    async function resetarFalhaUI(){
+      if (!(await showConfirm('Confirmar reset de falha e reativar o sistema?'))) return;
+      try {
+        await jpost('/api/reset', {});
+        await lerEstado();
+      } catch (e) {
+        await showAlert('Falha ao enviar reset: ' + (e.message || e));
+      }
+    }
+
     async function lerEstado(){
       try { est = await jget('/api/estado'); } catch(e){}
       try { diag = await jget('/api/eng/diagnostico'); } catch(e){}
@@ -3008,6 +3018,9 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         if (est.potencia_habilitada) { b.className='btn-lock unlocked'; b.textContent='⚡ POTÊNCIA: LIBERADO'; }
         else { b.className='btn-lock locked'; b.textContent='🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)'; }
         $('st-bomba').textContent = est.bomba_ligada ? 'LIGADA' : 'DESLIGADA';
+        const btnResetFalha = $('btn-reset-falha');
+        const temFalha = (est.estado === 'FAULT') || !!(est.falha_codigo);
+        if (btnResetFalha) btnResetFalha.style.display = temFalha ? 'block' : 'none';
       }
       if (diag) {
         const si = diag.sistema || {};
