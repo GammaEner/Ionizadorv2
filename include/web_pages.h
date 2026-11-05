@@ -2890,7 +2890,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         decaimento_pct: parseFloat($('cu-dec').value)||0
       };
       await jpost('/api/eng/cobre', corpo);
-      alert(padrao ? 'Padrões de cobre restaurados.' : 'Parâmetros de cobre salvos!');
+      await showAlert(padrao ? 'Padrões de cobre restaurados.' : 'Parâmetros de cobre salvos!');
       lerEstado();
     }
     async function registrarMedicao(){
