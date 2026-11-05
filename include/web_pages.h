@@ -1772,9 +1772,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Falhas Ativas & Intertravamento Imediato do Modo Choque
         const bFalha = document.getElementById('banner-falha');
         const bReset = document.getElementById('btn-reset-box');
+        const btnResetFalha = document.getElementById('btn-reset-falha');
         if (temFalha) {
           bFalha.style.display = 'block';
           bReset.style.display = 'block';
+          if (btnResetFalha) btnResetFalha.style.display = 'block';
           document.getElementById('banner-falha-cod').textContent = codFalha;
           document.getElementById('banner-falha-msg').textContent = msgFalha;
           
@@ -1785,6 +1787,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         } else {
           bFalha.style.display = 'none';
           bReset.style.display = 'none';
+          if (btnResetFalha) btnResetFalha.style.display = 'none';
         }
 
         // Sincronização do status do Modo Choque retornado pelo ESP32 (/api/estado)
