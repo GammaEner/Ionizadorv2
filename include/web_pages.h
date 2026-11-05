@@ -2306,6 +2306,19 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         backdrop.classList.add('open');
         document.addEventListener('keydown', onKey);
         if (input) setTimeout(() => inputEl.focus(), 150);
+
+        // Timeout automático de 60 segundos — fecha o modal sem fazer nada
+        const timerId = setTimeout(() => {
+          cleanup();
+          resolve(type === 'confirm' ? false : null);
+        }, 60000);
+
+        // Se o usuário interagir antes, cancela o timer
+        const _origResolve = resolve;
+        resolve = (val) => {
+          clearTimeout(timerId);
+          _origResolve(val);
+        };
       });
     }
 
