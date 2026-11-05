@@ -934,7 +934,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       
       // Se o modo manual estiver ativo (ionizando), pará-lo antes de trocar de modo
       if (manualAtivoUI) {
-        if (!confirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) {
+        if (!(await showConfirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) {
           return;
         }
         // Para o modo manual antes de trocar
