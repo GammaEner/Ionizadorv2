@@ -2801,7 +2801,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function salvarModoEng(){
       await jpost('/api/eng/modo', { acompanha_corrente_pct: parseInt($('modo-ac-pct').value)||0 });
-      alert('Corrente do modo “Acompanha a Bomba” salva!');
+      await alertaCustom('Corrente do modo “Acompanha a Bomba” salva!');
       lerEstado();
     }
 
