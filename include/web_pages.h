@@ -615,6 +615,11 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         <strong style="color:#bae6fd;">Guia de medição:</strong> fase inicial — teste a cada 2 a 3 dias até o residual ficar em 0,30–0,40 ppm; manutenção — a cada 7 a 15 dias (0,20–0,40 ppm).
       </p>
 
+      <!-- Aviso de medições insuficientes (exibido antes de 4 registros) -->
+      <div id="cu-avisor-medicoes" style="display:none; background:#1e293b; border:1px solid var(--border); border-radius:8px; padding:10px; margin-bottom:10px; color:#fbbf24; font-size:0.68rem; line-height:1.4;">
+        ⚠️ <strong id="cu-avisor-medicoes-texto"></strong>
+      </div>
+
       <!-- Horas estimadas para atingir o alvo (modelo Faraday, 100% de corrente) -->
       <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; margin-bottom:10px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
