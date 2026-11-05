@@ -74,6 +74,52 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     /* DICA ACIMA DO SELETOR DE MODO */
     .modo-hint { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 6px; }
 
+    /* FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) */
+    .status-op-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      transition: all 0.3s ease;
+    }
+    .status-op-box.ionizando {
+      border-color: var(--green);
+      box-shadow: 0 0 12px rgba(16,185,129,0.25);
+    }
+    .status-op-box.ionizando .status-op-icon {
+      animation: statusPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes statusPulse {
+      0%, 100% { opacity: 0.8; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .status-op-content {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .status-op-icon {
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .status-op-text {
+      flex: 1;
+      min-width: 120px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .status-op-detail {
+      font-size: 0.65rem;
+      color: var(--muted);
+      font-family: monospace;
+      white-space: nowrap;
+    }
+    .status-op-box.ionizando .status-op-text { color: var(--green); }
+    .status-op-box.ionizando .status-op-detail { color: var(--green); }
+
     /* SELETOR DE HORA/MINUTO DAS JANELAS (substitui o input nativo type=time) */
     .win-time-lbl { font-size: 0.6rem; color: var(--muted); display: block; margin-bottom: 3px; }
     .win-time-sel { display: flex; align-items: center; gap: 4px; }
@@ -313,6 +359,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     </button>
   </div>
 
+  <!-- FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) -->
+  <div class="status-op-box" id="status-op-box" style="display:none;">
+    <div class="status-op-content">
+      <span class="status-op-icon" id="status-op-icon">🌀</span>
+      <span class="status-op-text" id="status-op-text">Aguardando...</span>
+      <span class="status-op-detail" id="status-op-detail"></span>
+    </div>
+  </div>
+
   <!-- ALERTA DE DIVERGÊNCIA DE RESISTIVIDADE (>50%) -->
   <div class="banner warn" id="banner-resistividade">
     <strong>⚠️ ALERTA DE RESISTIVIDADE DIVERGENTE (>50%)</strong><br>
@@ -356,6 +411,13 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <!-- CONTROLE MANUAL CONVENCIONAL -->
     <div class="section-box">
       <div class="section-title">Controle Manual de Ionização</div>
+      
+      <!-- Aviso quando modo não é MANUAL -->
+      <div id="manual-modo-aviso" style="display:none; padding:10px; background:#1e293b; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; color:var(--amber); font-size:0.7rem; line-height:1.5;">
+        <strong>⚠️ Modo incompatível:</strong> O controle manual só funciona no modo <strong>✋ Manual</strong>.<br>
+        Modo atual: <span id="manual-modo-atual" style="color:var(--cyan);"></span>.<br>
+        <button onclick="selecionarModo('MANUAL')" style="margin-top:8px; padding:6px 12px; background:var(--cyan); color:#020617; border:none; border-radius:6px; font-weight:700; font-size:0.7rem;">✋ Alternar para Modo Manual</button>
+      </div>
       
       <div class="slider-container">
         <div class="slider-header">
@@ -666,6 +728,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     let diaAtivo = 1; // Segunda
     let modoChoqueAtivo = false;
     let manualAtivoUI = false; // estado do controle manual informado pelo ESP32
+    let ionizandoUI = false;   // true quando ionizando em QUALQUER modo (atualizado pelo polling)
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
     // Rastreamento resiliente de conexão e heartbeat com o ESP32
@@ -789,11 +852,36 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       if (ativo) ativo.classList.add('active');
       const nomeEl = document.getElementById('top-modo-nome');
       if (nomeEl) nomeEl.textContent = MODO_NOMES[modo];
+      
+      // Atualiza aviso de modo incompatível na aba Manual
+      const avisoEl = document.getElementById('manual-modo-aviso');
+      const modoAtualEl = document.getElementById('manual-modo-atual');
+      if (avisoEl && modoAtualEl) {
+        if (modo === 'MANUAL') {
+          avisoEl.style.display = 'none';
+        } else {
+          avisoEl.style.display = 'block';
+          modoAtualEl.textContent = MODO_NOMES[modo];
+        }
+      }
     }
 
     async function selecionarModo(modo) {
       if (modo === modoUsuarioUI) return;
-      if (!confirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) return;
+      
+      // Se o modo manual estiver ativo (ionizando), pará-lo antes de trocar de modo
+      if (manualAtivoUI) {
+        if (!confirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) {
+          return;
+        }
+        // Para o modo manual antes de trocar
+        await pararManual();
+        // Pequeno delay para garantir que o comando foi processado
+        await new Promise(r => setTimeout(r, 300));
+      } else {
+        if (!confirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) return;
+      }
+      
       try {
         const res = await fetch('/api/modo', {
           method: 'POST', headers: {'Content-Type': 'application/json'},
@@ -802,13 +890,92 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const d = await res.json().catch(() => ({}));
         if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
         atualizarModoUI(d.modo || modo);
-        exibirToast('Modo: ' + MODO_NOMES[modo], 'sucesso');
+        
+        // Auto-navegação para aba correspondente ao modo
+        const abaPorModo = { MANUAL: 'manual', AGENDADO: 'semanal' };
+        if (abaPorModo[modo]) {
+          trocarAba(abaPorModo[modo]);
+        }
+        
+        exibirToast('Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
         setTimeout(atualizarDados, 400);
       } catch (e) {
         exibirToast('Sem comunicação com o ESP32.', 'erro');
       }
     }
 
+    // =========================================================================
+    // FAIXA DE STATUS DE OPERAÇÃO - Mostra se está ionizando em QUALQUER modo
+    // =========================================================================
+    function atualizarStatusOperacao(d) {
+      const box = document.getElementById('status-op-box');
+      const iconEl = document.getElementById('status-op-icon');
+      const textEl = document.getElementById('status-op-text');
+      const detailEl = document.getElementById('status-op-detail');
+      if (!box || !iconEl || !textEl || !detailEl) return;
+
+      const estado = d.estado || 'OFF';
+      const modo = modoUsuarioUI || 'ACOMPANHA_BOMBA';
+      const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
+      const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+      const modoAcompPct = d.modo_acompanha_pct !== undefined ? d.modo_acompanha_pct : 100;
+
+      // Critério de ionização: PWM > 0 OU estado em rampa/running
+      const ionizando = (pwmAtual > 0) || ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(estado);
+
+      // Sempre mostra a faixa
+      box.style.display = 'block';
+      box.classList.toggle('ionizando', ionizando);
+
+      // Configuração por modo
+      let icon = '🌀';
+      let text = '';
+      let detail = '';
+
+      if (modo === 'MANUAL') {
+        icon = '✋';
+        if (ionizando) {
+          text = 'Manual ativo · IONIZANDO';
+          detail = pwmAtual + '%';
+        } else {
+          text = 'Manual · parado';
+          detail = 'Aguardando comando';
+        }
+      } else if (modo === 'AGENDADO') {
+        icon = '📅';
+        // Se firmware expõe agenda_rodando, usa; senão calcula localmente
+        const agendaRodando = d.agenda_rodando === true;
+        const agendaDia = d.agenda_dia;
+        const agendaJanela = d.agenda_janela;
+        
+        if (ionizando && agendaRodando && agendaDia !== undefined && agendaJanela !== undefined) {
+          const dias = ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+          const janela = agenda[agendaDia]?.[agendaJanela];
+          text = 'Janela em curso · IONIZANDO';
+          detail = (janela ? (dias[agendaDia] + ' ' + janela.ini + '–' + janela.fim) : 'Janela ' + (agendaJanela + 1)) + ' · ' + pwmAtual + '%';
+        } else if (ionizando) {
+          text = 'Agendado · IONIZANDO';
+          detail = pwmAtual + '%';
+        } else {
+          text = 'Agendado · aguardando janela';
+          detail = 'Próxima janela habilitada';
+        }
+      } else { // ACOMPANHA_BOMBA
+        icon = '🌀';
+        if (ionizando) {
+          text = 'Acompanha Bomba · IONIZANDO';
+          detail = 'Bomba LIGADA · alvo ' + modoAcompPct + '%';
+        } else {
+          text = 'Acompanha Bomba · aguardando';
+          detail = bombaLig ? 'Bomba LIGADA (preparando...)' : 'Aguardando bomba...';
+        }
+      }
+
+      iconEl.textContent = icon;
+      textEl.textContent = text;
+      detailEl.textContent = detail;
+    }
+    
     function formatarTempoHHMMSS(segundos) {
       const sTotal = Math.max(0, Math.floor(segundos));
       const h = String(Math.floor(sTotal / 3600)).padStart(2, '0');
@@ -856,6 +1023,17 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
         return;
       }
+      
+      // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
+      if (modoUsuarioUI !== 'MANUAL') {
+        if (!confirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?')) {
+          return;
+        }
+        await selecionarModo('MANUAL');
+        // Aguarda a troca de modo ser processada
+        await new Promise(r => setTimeout(r, 500));
+      }
+      
       const pwm = parseInt(document.getElementById('pwm-slider').value);
       if (!(pwm > 0)) {
         exibirToast("Ajuste a potência (slider) antes de ligar.", "aviso");
@@ -989,11 +1167,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // Bloqueios mútuos Manual x Modo Choque + aparência do botão de controle manual
+    // Também desabilita controles manuais quando o modo NÃO é MANUAL
     function atualizarBloqueiosModo() {
       const btnLigar = document.getElementById('btn-manual-ligar');
       const btnParar = document.getElementById('btn-manual-parar');
       const btnChoque = document.getElementById('btn-choque-toggle');
       const slider = document.getElementById('pwm-slider');
+
+      const modoNaoManual = modoUsuarioUI !== 'MANUAL';
+      const desabilitarManual = modoChoqueAtivo || modoNaoManual;
 
       // Manual ativo -> inibe o Modo Choque
       if (btnChoque) {
@@ -1001,15 +1183,23 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
         btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
       }
-      // Limpeza ativa -> inibe o controle Manual (slider e ambos os botões esmaecem)
-      if (slider) slider.disabled = modoChoqueAtivo;
+      // Limpeza ativa OU modo não-Manual -> inibe o controle Manual
+      if (slider) slider.disabled = desabilitarManual;
       if (btnLigar) {
-        btnLigar.disabled = modoChoqueAtivo;
-        btnLigar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+        btnLigar.disabled = desabilitarManual;
+        btnLigar.style.opacity = desabilitarManual ? '0.45' : '1';
+        if (modoNaoManual) {
+          btnLigar.title = 'Selecione o modo ✋ Manual para usar este controle';
+        } else if (modoChoqueAtivo) {
+          btnLigar.title = 'Indisponível durante Limpeza de Eletrodos';
+        } else {
+          btnLigar.title = '';
+        }
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
         btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
       }
       if (btnParar) {
+        // Parar sempre disponível se manual ativo (segurança), exceto durante choque
         btnParar.disabled = !manualAtivoUI || modoChoqueAtivo;
         btnParar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
       }
@@ -1469,6 +1659,14 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Atualização dos elementos
         document.getElementById('st-badge').textContent = ESTADO_LABEL[d.estado] || d.estado || 'EM ESPERA';
         if (d.modo) atualizarModoUI(d.modo);
+        
+        // ---- FAIXA DE STATUS DE OPERAÇÃO (todos os modos) ----
+        atualizarStatusOperacao(d);
+        
+        // ---- IONIZANDO GLOBAL (para badge no topo) ----
+        ionizandoUI = (pwmAtual > 0) ||
+          ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(d.estado || 'OFF');
+        
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
         atualizarDiaHora();
@@ -1662,15 +1860,14 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       });
 
       // Enhanced button state management with visual feedback
+      // NOTA: title é controlado por atualizarBloqueiosModo() (respeita modo/choque)
       function atualizarEstadoBotaoManual() {
         if (manualAtivoUI) {
           btnManualLigar.classList.add('manual-on', 'press-effect');
           btnManualLigar.textContent = '● MANUAL ATIVO';
-          btnManualLigar.title = 'Modo Manual Ativo - slider ajusta a potência';
         } else {
           btnManualLigar.classList.remove('manual-on', 'press-effect');
           btnManualLigar.textContent = '▶ Ligar Manual';
-          btnManualLigar.title = 'Iniciar controle manual de ionização';
         }
       }
 
@@ -1681,7 +1878,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // ========================================================================
-    // STATUS INDICATORS - SYSTEM STATUS BADGES
+    // STATUS INDICATORS - SYSTEM STATUS BADGES (mostra TODOS os modos)
     // ========================================================================
     function initStatusIndicators() {
       const topbar = document.querySelector('.top');
@@ -1702,12 +1899,47 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             0%, 100% { opacity: 0.8; transform: scale(1); }
             50% { opacity: 1; transform: scale(1.02); }
           }
+          @keyframes modePulse {
+            0%, 100% { opacity: 0.9; }
+            50% { opacity: 1; }
+          }
           .status-indicator {
             transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            border-radius: 999px;
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            border: 1px solid;
+            animation: modePulse 2s ease-in-out infinite;
           }
           .status-indicator:hover {
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          }
+          .status-indicator.manual-active {
+            background: var(--cyan-glow);
+            color: var(--cyan);
+            border-color: var(--cyan);
+          }
+          .status-indicator.agendado-active {
+            background: #172554;
+            color: #60a5fa;
+            border-color: #1e40af;
+          }
+          .status-indicator.acompanha-active {
+            background: #064e3b;
+            color: #a7f3d0;
+            border-color: #059669;
+          }
+          .status-indicator.fault {
+            background: #450a0a;
+            color: #fca5a5;
+            border-color: #dc2626;
+            animation: faultPulse 1s ease-in-out infinite;
           }
         `;
         document.head.appendChild(style);
@@ -1719,18 +1951,45 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
         const badges = [];
 
-        // Manual mode indicator
-        if (manualAtivoUI) {
+        // Indicador do MODO DE OPERAÇÃO ATUAL (sempre visível)
+        const modoIcons = {
+          'MANUAL': '✋',
+          'AGENDADO': '📅',
+          'ACOMPANHA_BOMBA': '🌀'
+        };
+        const modoLabels = {
+          'MANUAL': 'MANUAL',
+          'AGENDADO': 'AGENDADO',
+          'ACOMPANHA_BOMBA': 'ACOMPANHA'
+        };
+        const modoClasses = {
+          'MANUAL': 'manual-active',
+          'AGENDADO': 'agendado-active',
+          'ACOMPANHA_BOMBA': 'acompanha-active'
+        };
+
+        const modoAtual = modoUsuarioUI || 'ACOMPANHA_BOMBA';
+        badges.push(`
+          <div class="status-indicator ${modoClasses[modoAtual] || ''}">
+            <span>${modoIcons[modoAtual] || '🌀'}</span>
+            <span>${modoLabels[modoAtual] || 'ACOMPANHA'}</span>
+          </div>
+        `);
+
+        // Indicador IONIZANDO - aparece em QUALQUER modo quando está ionizando
+        // ionizandoUI é atualizado pelo polling em atualizarDados()
+        if (typeof ionizandoUI === 'boolean' && ionizandoUI) {
           badges.push(`
-            <div class="status-indicator manual-active">
-              <span>⚡</span>
-              <span>MANUAL</span>
+            <div class="status-indicator manual-active" style="animation: none; background: var(--green); color: #020617; border-color: var(--green);">
+              <span>●</span>
+              <span>IONIZANDO</span>
             </div>
           `);
         }
 
-        // Fault indicator - checked via estadoSistema
-        if (typeof estadoSistema !== 'undefined' && estadoSistema === 'FAULT') {
+        // Fault indicator
+        const estadoAtual = document.getElementById('st-badge')?.textContent || '';
+        if (estadoAtual === 'FALHA') {
           badges.push(`
             <div class="status-indicator fault">
               <span>⚠️</span>
@@ -1742,8 +2001,8 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         container.innerHTML = badges.join('');
       }
 
-      // Update status indicators every 2 seconds
-      setInterval(atualizarStatusIndicators, 2000);
+      // Update status indicators every 1 second (mais responsivo)
+      setInterval(atualizarStatusIndicators, 1000);
       atualizarStatusIndicators();
     }
 
