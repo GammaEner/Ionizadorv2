@@ -2909,6 +2909,37 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       });
     }
 
+    // Wrapper curto para confirmação (reduz verbosidade nas chamadas)
+    async function confirmacao(msg) {
+      return await confirmCustom(msg);
+    }
+
+    // Alerta customizado usando o mesmo modal (apenas botão OK) — substitui alert()
+    function alertaCustom(msg) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const msgEl = document.getElementById('confirm-msg');
+        const okBtn = document.getElementById('confirm-ok');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(); return; }
+        msgEl.textContent = msg;
+        cancelBtn.style.display = 'none';
+        okBtn.textContent = 'OK';
+        modal.style.display = 'block';
+        const cleanup = () => {
+          modal.style.display = 'none';
+          cancelBtn.style.display = 'flex';
+          okBtn.textContent = 'Confirmar';
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          modal.onclick = null;
+        };
+        okBtn.onclick = () => { cleanup(); resolve(); };
+        cancelBtn.onclick = () => { cleanup(); resolve(); };
+        modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(); } };
+      });
+    }
+
     async function resetFabrica(){
       if (!(await confirmCustom('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?'))) return;
       if (!(await confirmCustom('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.'))) return;
