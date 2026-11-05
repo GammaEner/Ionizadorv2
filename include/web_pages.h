@@ -1026,7 +1026,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       
       // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
       if (modoUsuarioUI !== 'MANUAL') {
-        if (!confirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?')) {
+        if (!(await confirmCustom('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?'))) {
           return;
         }
         await selecionarModo('MANUAL');
