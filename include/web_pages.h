@@ -2835,7 +2835,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
           const d = (m.epoch > 0) ? new Date(m.epoch*1000).toLocaleString('pt-BR') : ('boot+' + m.uptime_s + 's');
           return '<div style="margin-bottom:4px;">' + d + ' — medido <b>' + m.ppm_medido.toFixed(2) + '</b> ppm (modelo ' + m.ppm_estimado.toFixed(2) + ', ' + m.massa_acum_g.toFixed(2) + ' g)</div>';
         }).join('');
-      } catch(e){ alert('Falha ao carregar histórico: ' + e); }
+      } catch(e){ await alertaCustom('Falha ao carregar histórico: ' + e); }
     }
 
     async function testarChoque(){
