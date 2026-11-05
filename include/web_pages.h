@@ -2476,6 +2476,9 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     <div class="row"><span>Dias desde a medição:</span><strong class="kv" id="cu-dias">—</strong></div>
     <div class="row"><span>Cu dissolvido (acumul.):</span><strong class="kv"><span id="cu-massa">—</span> g</strong></div>
     <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
+    <div id="cu-aviso-nao-calibrado" style="display:none; background:#451a03; border:1px solid #d97706; color:#fde68a; padding:8px; border-radius:8px; font-size:0.68rem; margin-top:8px; line-height:1.4;">
+      ⚠️ <strong>Modelo não calibrado:</strong> ainda não há medições do usuário registradas. A estimativa usa apenas o modelo de Faraday com valores de fábrica. Registre medições na tela do usuário para ajustar decaimento e eficiência.
+    </div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
       <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:#10b981;">📥 Registrar medição</button>
