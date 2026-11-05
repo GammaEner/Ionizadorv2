@@ -2990,6 +2990,10 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         $('cu-carga').textContent = (c.carga_desde_medida_ah != null) ? c.carga_desde_medida_ah.toFixed(3) : '—';
         [['cu-ef','eficiencia'],['cu-dec','decaimento_pct']]
           .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && c[k]!=null) el.value = c[k]; });
+        const avisoNaoCalibrado = $('cu-aviso-nao-calibrado');
+        if (avisoNaoCalibrado) {
+          avisoNaoCalibrado.style.display = c.tem_medicao ? 'none' : 'block';
+        }
       } catch(e){}
       autoCheck();
     }
