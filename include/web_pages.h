@@ -2690,7 +2690,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         rampa_passo_ms: parseInt($('t-rms').value)||50
       };
       await jpost('/api/eng/tempos', corpo);
-      alert(padrao ? 'Padrões de fábrica restaurados.' : 'Salvo! LEMBRETE: valor temporário de teste — restaure os padrões antes de liberar o firmware de produção.');
+      await showAlert(padrao ? 'Padrões de fábrica restaurados.' : 'Salvo! LEMBRETE: valor temporário de teste — restaure os padrões antes de liberar o firmware de produção.');
       lerEstado();
     }
 
