@@ -29,12 +29,14 @@ void registrarRotasCobre() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"ppm_estimado\":%.3f,\"ppm_ultima_medida\":%.3f,\"tem_medicao\":%s,"
             "\"dias_desde_medida\":%.2f,\"massa_acum_g\":%.2f,\"carga_desde_medida_ah\":%.3f,"
-            "\"volume_litros\":%u}",
+            "\"volume_litros\":%u,\"historico_total\":%u,\"estimativa_habilitada\":%s}",
             ppmCobreEstimado(),
             (ppmUltimaMedida < 0.0f) ? 0.0f : ppmUltimaMedida,
             (ppmUltimaMedida >= 0.0f) ? "true" : "false",
             diasDesdeMedida(), massaCuAcumuladaG, cuCargaDesdeMedidaAh,
-            (unsigned)volumePiscinaLitros);
+            (unsigned)volumePiscinaLitros,
+            (unsigned)cuHistTotal,
+            (cuHistTotal >= IonizadorConfig::CU_MEDICOES_MIN_ESTIMATIVA) ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
