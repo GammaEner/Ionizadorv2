@@ -2664,7 +2664,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       await showAlert('Salvo: carga alvo ' + mah + ' mAh / tempo máximo ' + min + ' min');
     }
     async function resetI2C(){ await jpost('/api/i2c/reset', {}); await showAlert('Reset I2C executado (9 pulsos SCL).'); }
-    async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); alert('Cenário injetado: ' + n); }
+    async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); await showAlert('Cenário injetado: ' + n); }
 
     async function cmdBomba(ligar){
       try { const r = await jpost('/api/eng/bomba', {ligar: ligar}); if (r && r.status === 'erro') alert(r.mensagem || 'Recusado'); } catch(e){}
