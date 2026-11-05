@@ -2627,6 +2627,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function pararManual(){
       $('pwm-slider').value = 0;
+      sliderValorLocal = 0;
       atualizarSliderPWM(0);
       await enviarPWM(0);
     }
