@@ -2819,10 +2819,10 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function registrarMedicao(){
       const ppm = parseFloat($('cu-novo').value);
-      if (!(ppm >= 0)) { alert('Informe o ppm medido no kit de teste.'); return; }
+      if (!(ppm >= 0)) { await alertaCustom('Informe o ppm medido no kit de teste.'); return; }
       await jpost('/api/eng/cobre', {ppm_medido: ppm});
       $('cu-novo').value = '';
-      alert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
+      await alertaCustom('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
       lerEstado();
     }
     async function carregarHistoricoCobre(){
