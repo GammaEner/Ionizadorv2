@@ -2045,6 +2045,37 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       });
     }
 
+    // Wrapper curto para confirmação (reduz verbosidade nas chamadas)
+    async function confirmacao(msg) {
+      return await confirmCustom(msg);
+    }
+
+    // Alerta customizado usando o mesmo modal (apenas botão OK) — substitui alert()
+    function alertaCustom(msg) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const msgEl = document.getElementById('confirm-msg');
+        const okBtn = document.getElementById('confirm-ok');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(); return; }
+        msgEl.textContent = msg;
+        cancelBtn.style.display = 'none'; // esconde Cancelar no modo alerta
+        okBtn.textContent = 'OK';
+        modal.style.display = 'block';
+        const cleanup = () => {
+          modal.style.display = 'none';
+          cancelBtn.style.display = 'flex';
+          okBtn.textContent = 'Confirmar';
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          modal.onclick = null;
+        };
+        okBtn.onclick = () => { cleanup(); resolve(); };
+        cancelBtn.onclick = () => { cleanup(); resolve(); };
+        modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(); } };
+      });
+    }
+
     async function carregarStatusCobre() {
       try {
         const res = await fetch('/api/cobre/status', { cache: 'no-store' });
