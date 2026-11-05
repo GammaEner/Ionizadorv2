@@ -2792,7 +2792,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function iniciarLimpezaUI(){
       await jpost('/api/eng/limpeza', {iniciar: true});
-      alert('Limpeza solicitada: a sessão 1:2:1 inicia quando o sistema estiver em regime (RUNNING).');
+      await alertaCustom('Limpeza solicitada: a sessão 1:2:1 inicia quando o sistema estiver em regime (RUNNING).');
       lerEstado();
     }
     async function cancelarLimpezaUI(){
