@@ -302,6 +302,7 @@ namespace IonizadorConfig {
     constexpr float    CU_DECAY_MIN_PCT         = 0.0f;
     constexpr float    CU_DECAY_MAX_PCT         = 50.0f;
     constexpr uint8_t  CU_HISTORICO_MAX         = 60;     // registros de medição do usuário (NVS)
+    constexpr uint8_t  CU_MEDICOES_MIN_ESTIMATIVA = 4;    // mínimo de medições do usuário p/ liberar estimativa na tela do usuário
 
     // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
