@@ -2846,6 +2846,31 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       } catch(e) { alert('Falha ao gerar relatório: ' + e); }
     }
 
+    // =========================================================================
+    // MODAL DE CONFIRMAÇÃO CUSTOMIZADO (substitui o confirm() nativo)
+    // Retorna Promise<boolean>: true = Confirmar, false = Cancelar / fechar
+    // =========================================================================
+    function confirmCustom(msg) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const msgEl = document.getElementById('confirm-msg');
+        const okBtn = document.getElementById('confirm-ok');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(false); return; }
+        msgEl.textContent = msg;
+        modal.style.display = 'block';
+        const cleanup = () => {
+          modal.style.display = 'none';
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          modal.onclick = null;
+        };
+        okBtn.onclick = () => { cleanup(); resolve(true); };
+        cancelBtn.onclick = () => { cleanup(); resolve(false); };
+        modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(false); } };
+      });
+    }
+
     async function resetFabrica(){
       if (!(await confirmCustom('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?'))) return;
       if (!(await confirmCustom('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.'))) return;
