@@ -2935,9 +2935,12 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
         else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = '#94a3b8'; }
         const sl = $('pwm-slider');
+        // Não sobrescreve o slider com o valor do servidor se o usuário definiu um valor local (>0)
         if (sl && !pwmArrastando && p.pwm_alvo_pct != null) {
-          sl.value = p.pwm_alvo_pct;
-          $('pwm-val').textContent = p.pwm_alvo_pct + '%';
+          if (sliderValorLocal === 0) {
+            sl.value = p.pwm_alvo_pct;
+            $('pwm-val').textContent = p.pwm_alvo_pct + '%';
+          }
         }
         [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
