@@ -2957,14 +2957,14 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         a.download = 'relatorio_comissionamento.json';
         a.click();
         URL.revokeObjectURL(a.href);
-      } catch(e) { alert('Falha ao gerar relatório: ' + e); }
+      } catch(e) { await showAlert('Falha ao gerar relatório: ' + e); }
     }
 
     async function resetFabrica(){
-      if (!confirm('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?')) return;
-      if (!confirm('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.')) return;
+      if (!(await showConfirm('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?'))) return;
+      if (!(await showConfirm('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.'))) return;
       await jpost('/api/eng/reset_fabrica', {confirmar:'SIM'});
-      alert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
+      await showAlert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
     }
 
     async function lerEstado(){
