@@ -2587,7 +2587,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); await alertaCustom('Cenário injetado: ' + n); }
 
     async function cmdBomba(ligar){
-      try { const r = await jpost('/api/eng/bomba', {ligar: ligar}); if (r && r.status === 'erro') alert(r.mensagem || 'Recusado'); } catch(e){}
+      try { const r = await jpost('/api/eng/bomba', {ligar: ligar}); if (r && r.status === 'erro') await alertaCustom(r.mensagem || 'Recusado'); } catch(e){}
       lerEstado();
     }
     async function cmdStrobe(){
