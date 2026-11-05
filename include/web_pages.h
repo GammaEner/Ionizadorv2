@@ -2944,7 +2944,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       if (!(await confirmCustom('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?'))) return;
       if (!(await confirmCustom('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.'))) return;
       await jpost('/api/eng/reset_fabrica', {confirmar:'SIM'});
-      alert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
+      await alertaCustom('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
     }
 
     async function lerEstado(){
