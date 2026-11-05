@@ -1159,5 +1159,16 @@ return resp({ status: 'ok', mock: true });
   if (document.body) banner(); else document.addEventListener('DOMContentLoaded', banner);
 })();
 </script>
+
+<!-- Modal de confirmação customizado (substitui o confirm() nativo do navegador) -->
+<div id="confirm-modal" style="display:none; position:fixed; inset:0; z-index:100000; background:rgba(0,0,0,0.75); backdrop-filter:blur(2px);">
+  <div style="position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:90%; max-width:340px; background:#121927; border:1px solid #1f2a3f; border-radius:12px; padding:16px; color:#e2e8f0; font-family:sans-serif; box-shadow:0 8px 32px rgba(0,0,0,0.6);">
+    <div id="confirm-msg" style="font-size:0.85rem; line-height:1.4; margin-bottom:16px; white-space:pre-wrap;"></div>
+    <div style="display:flex; gap:8px; justify-content:flex-end;">
+      <button id="confirm-cancel" style="flex:1; padding:10px 14px; border-radius:8px; border:1px solid #334155; background:#0a0f1b; color:#94a3b8; font-weight:700; cursor:pointer;">Cancelar</button>
+      <button id="confirm-ok" style="flex:1; padding:10px 14px; border-radius:8px; border:none; background:#06b6d4; color:#020617; font-weight:800; cursor:pointer;">Confirmar</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
