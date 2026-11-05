@@ -2733,7 +2733,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function iniciarManual(){
       const v = parseInt($('pwm-slider').value)||0;
-      if (v === 0) { alert('Ajuste o slider de PWM antes de iniciar (0% = parado).'); return; }
+      if (v === 0) { await showAlert('Ajuste o slider de PWM antes de iniciar (0% = parado).'); return; }
       await enviarPWM(v);
     }
     async function pararManual(){
