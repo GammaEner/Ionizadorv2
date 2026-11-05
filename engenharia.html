@@ -575,14 +575,14 @@
         a.download = 'relatorio_comissionamento.json';
         a.click();
         URL.revokeObjectURL(a.href);
-      } catch(e) { alert('Falha ao gerar relatório: ' + e); }
+      } catch(e) { await alertaCustom('Falha ao gerar relatório: ' + e); }
     }
 
     async function resetFabrica(){
       if (!(await confirmCustom('ATENÇÃO: isto apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia o equipamento. Continuar?'))) return;
       if (!(await confirmCustom('Confirmação dupla: tem CERTEZA ABSOLUTA? Esta ação não pode ser desfeita.'))) return;
       await jpost('/api/eng/reset_fabrica', {confirmar:'SIM'});
-      alert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
+      await alertaCustom('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
     }
 
     async function lerEstado(){
@@ -727,7 +727,38 @@ function confirmCustom(msg) {
     cancelBtn.onclick = () => { cleanup(); resolve(false); };
     modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(false); } };
   });
-}
+  }
+
+  // Wrapper curto para confirmação (reduz verbosidade nas chamadas)
+  async function confirmacao(msg) {
+    return await confirmCustom(msg);
+  }
+
+  // Alerta customizado usando o mesmo modal (apenas botão OK) — substitui alert()
+  function alertaCustom(msg) {
+    return new Promise(resolve => {
+      const modal = document.getElementById('confirm-modal');
+      const msgEl = document.getElementById('confirm-msg');
+      const okBtn = document.getElementById('confirm-ok');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(); return; }
+      msgEl.textContent = msg;
+      cancelBtn.style.display = 'none';
+      okBtn.textContent = 'OK';
+      modal.style.display = 'block';
+      const cleanup = () => {
+        modal.style.display = 'none';
+        cancelBtn.style.display = 'flex';
+        okBtn.textContent = 'Confirmar';
+        okBtn.onclick = null;
+        cancelBtn.onclick = null;
+        modal.onclick = null;
+      };
+      okBtn.onclick = () => { cleanup(); resolve(); };
+      cancelBtn.onclick = () => { cleanup(); resolve(); };
+      modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(); } };
+    });
+  }
 
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
 // Simula a API REST do firmware para testar a interface offline.
