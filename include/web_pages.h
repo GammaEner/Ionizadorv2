@@ -2631,7 +2631,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         inom_a: parseFloat($('pid-inom').value)||0
       };
       await jpost('/api/eng/pid', corpo);
-      alert(padrao ? 'Padrões do PID restaurados.' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
+      await alertaCustom(padrao ? 'Padrões do PID restaurados.' : 'PID salvo! LEMBRETE: parâmetros de bancada — restaure os padrões antes da produção.');
       lerEstado();
     }
 
