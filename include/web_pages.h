@@ -879,7 +879,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
       } else {
-        if (!confirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) return;
+        if (!(await confirmCustom('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) return;
       }
       
       try {
