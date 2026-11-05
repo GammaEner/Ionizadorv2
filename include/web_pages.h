@@ -2015,6 +2015,31 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     // ========================================================================
     let cuHistoricoVisivel = false;
 
+    // =========================================================================
+    // MODAL DE CONFIRMAÇÃO CUSTOMIZADO (substitui o confirm() nativo)
+    // Retorna Promise<boolean>: true = Confirmar, false = Cancelar / fechar
+    // =========================================================================
+    function confirmCustom(msg) {
+      return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const msgEl = document.getElementById('confirm-msg');
+        const okBtn = document.getElementById('confirm-ok');
+        const cancelBtn = document.getElementById('confirm-cancel');
+        if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(false); return; }
+        msgEl.textContent = msg;
+        modal.style.display = 'block';
+        const cleanup = () => {
+          modal.style.display = 'none';
+          okBtn.onclick = null;
+          cancelBtn.onclick = null;
+          modal.onclick = null;
+        };
+        okBtn.onclick = () => { cleanup(); resolve(true); };
+        cancelBtn.onclick = () => { cleanup(); resolve(false); };
+        modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(false); } };
+      });
+    }
+
     async function carregarStatusCobre() {
       try {
         const res = await fetch('/api/cobre/status', { cache: 'no-store' });
