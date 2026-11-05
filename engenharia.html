@@ -83,6 +83,9 @@
     <a href="/">← Voltar ao Painel</a>
   </div>
 
+  <!-- BOTÃO DE RESET DE FALHA — visível apenas quando há falha ativa -->
+  <button id="btn-reset-falha" style="display:none; width:100%; margin-bottom:12px; padding:12px; border-radius:10px; border:none; background:#f59e0b; color:#020617; font-weight:800; font-size:0.85rem; cursor:pointer;" onclick="resetarFalhaUI()">⚠️ Resetar Falha e Reativar Sistema</button>
+
   <!-- MODAL CUSTOMIZADO (HTML) — substitui alert/confirm nativos -->
   <div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div id="modal-box">
