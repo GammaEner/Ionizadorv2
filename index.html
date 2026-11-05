@@ -2332,9 +2332,11 @@
   function cobreJson(){
     var tem = D.cu.medPpm >= 0;
     var ppm = tem ? D.cu.medPpm : 0;
+    var total = D.cu.hist.length;
     return { ppm_estimado: r3(ppm), ppm_ultima_medida: r2(Math.max(0, D.cu.medPpm)), tem_medicao: tem,
       dias_desde_medida: 0, massa_acum_g: r2(D.cu.massa), carga_desde_medida_ah: r3(D.cu.carga),
-      eficiencia: D.cu.ef, decaimento_pct: D.cu.dec, historico_total: D.cu.hist.length, volume_litros: D.volume };
+      eficiencia: D.cu.ef, decaimento_pct: D.cu.dec, historico_total: total,
+      estimativa_habilitada: total >= 4, volume_litros: D.volume };
   }
   function relatorioJson(){
     return { tipo: 'relatorio_comissionamento', versao_firmware: '1.1.0 (SIMULACAO)',
