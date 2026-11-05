@@ -2046,39 +2046,84 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         if (!res.ok) return;
         const d = await res.json();
 
+        const historicoTotal = Number(d.historico_total || 0);
+        const estimativaHabilitada = d.estimativa_habilitada === true;
         const ppmEst = d.ppm_estimado !== undefined ? Number(d.ppm_estimado) : null;
         const elEst = document.getElementById('cu-ppm-estimado');
         const elStatus = document.getElementById('cu-status-texto');
-        if (ppmEst !== null) {
-          elEst.textContent = ppmEst.toFixed(2) + ' ppm';
-          if (ppmEst < 0.20) {
-            elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
-            elStatus.style.color = '#f59e0b';
-          } else if (ppmEst > 0.40) {
-            elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
-            elStatus.style.color = '#ef4444';
-          } else {
-            elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
-            elStatus.style.color = '#10b981';
+        const elAviso = document.getElementById('cu-avisor-medicoes');
+        const elAvisoTexto = document.getElementById('cu-avisor-medicoes-texto');
+        const elHoras = document.getElementById('cu-horas-alvo');
+
+        if (!estimativaHabilitada) {
+          elEst.textContent = '--.- ppm';
+          elStatus.textContent = 'Aguardando medições…';
+          elStatus.style.color = 'var(--muted)';
+          if (elHoras) elHoras.textContent = '-- h';
+          if (elAviso && elAvisoTexto) {
+            const falta = Math.max(0, 4 - historicoTotal);
+            elAvisoTexto.textContent = 'Registre pelo menos 4 medições do kit de teste para ativar a estimativa de cobre (falta ' + falta + ').';
+            elAviso.style.display = 'block';
+          }
+          const badge = document.getElementById('cu-status-badge');
+          if (badge) {
+            badge.textContent = 'SEM MEDIÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
           }
         } else {
-          elEst.textContent = '--.- ppm';
-          elStatus.textContent = 'Volume da piscina não definido';
-          elStatus.style.color = 'var(--muted)';
-        }
-
-        // Horas estimadas para atingir o alvo (0,30 ppm) — modelo Faraday a 100% de corrente
-        const elHoras = document.getElementById('cu-horas-alvo');
-        if (elHoras) {
-          const vol = lerMilhar('inp-piscina-vol');
-          if (ppmEst === null || !(vol > 0)) {
-            elHoras.textContent = '-- h';
-          } else if (ppmEst >= 0.30) {
-            elHoras.textContent = '0,0 h';
+          if (elAviso) elAviso.style.display = 'none';
+          if (ppmEst !== null) {
+            elEst.textContent = ppmEst.toFixed(2) + ' ppm';
+            if (ppmEst < 0.20) {
+              elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
+              elStatus.style.color = '#f59e0b';
+            } else if (ppmEst > 0.40) {
+              elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
+              elStatus.style.color = '#ef4444';
+            } else {
+              elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
+              elStatus.style.color = '#10b981';
+            }
           } else {
-            const massa = ((0.30 - ppmEst) * vol) / 1000.0; // g de Cu (1 ppm = 1 mg/L)
-            const horas = massa / 1.185;                    // Lei de Faraday a 1,0 A
-            elHoras.textContent = horas.toFixed(1).replace('.', ',') + ' h';
+            elEst.textContent = '--.- ppm';
+            elStatus.textContent = 'Volume da piscina não definido';
+            elStatus.style.color = 'var(--muted)';
+          }
+
+          const elHoras = document.getElementById('cu-horas-alvo');
+          if (elHoras) {
+            const vol = lerMilhar('inp-piscina-vol');
+            if (ppmEst === null || !(vol > 0)) {
+              elHoras.textContent = '-- h';
+            } else if (ppmEst >= 0.30) {
+              elHoras.textContent = '0,0 h';
+            } else {
+              const massa = ((0.30 - ppmEst) * vol) / 1000.0;
+              const horas = massa / 1.185;
+              elHoras.textContent = horas.toFixed(1).replace('.', ',') + ' h';
+            }
+          }
+
+          const badge = document.getElementById('cu-status-badge');
+          if (badge) {
+            if (d.tem_medicao && ppmEst !== null && ppmEst >= 0.20 && ppmEst <= 0.40) {
+              badge.textContent = 'OK';
+              badge.style.background = '#064e3b';
+              badge.style.color = '#6ee7b7';
+              badge.style.borderColor = '#059669';
+            } else if (!d.tem_medicao) {
+              badge.textContent = 'SEM MEDIÇÃO';
+              badge.style.background = '#451a03';
+              badge.style.color = '#fde68a';
+              badge.style.borderColor = '#d97706';
+            } else {
+              badge.textContent = 'ATENÇÃO';
+              badge.style.background = '#451a03';
+              badge.style.color = '#fde68a';
+              badge.style.borderColor = '#d97706';
+            }
           }
         }
 
@@ -2093,26 +2138,6 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         } else {
           document.getElementById('cu-ultima-medicao').textContent = '— ppm';
           document.getElementById('cu-dias-medicao').textContent = 'Nenhuma medição registrada';
-        }
-
-        const badge = document.getElementById('cu-status-badge');
-        if (badge) {
-          if (d.tem_medicao && ppmEst !== null && ppmEst >= 0.20 && ppmEst <= 0.40) {
-            badge.textContent = 'OK';
-            badge.style.background = '#064e3b';
-            badge.style.color = '#6ee7b7';
-            badge.style.borderColor = '#059669';
-          } else if (!d.tem_medicao) {
-            badge.textContent = 'SEM MEDIÇÃO';
-            badge.style.background = '#451a03';
-            badge.style.color = '#fde68a';
-            badge.style.borderColor = '#d97706';
-          } else {
-            badge.textContent = 'ATENÇÃO';
-            badge.style.background = '#451a03';
-            badge.style.color = '#fde68a';
-            badge.style.borderColor = '#d97706';
-          }
         }
       } catch (e) {
         console.warn('[COBRE] Falha ao carregar status:', e);
