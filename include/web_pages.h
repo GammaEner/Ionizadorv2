@@ -2881,7 +2881,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         a.download = 'relatorio_comissionamento.json';
         a.click();
         URL.revokeObjectURL(a.href);
-      } catch(e) { alert('Falha ao gerar relatório: ' + e); }
+      } catch(e) { await alertaCustom('Falha ao gerar relatório: ' + e); }
     }
 
     // =========================================================================
