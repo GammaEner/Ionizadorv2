@@ -2863,7 +2863,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         intervalo_h: parseFloat($('lim-int-h').value)||0
       };
       await jpost('/api/eng/limpeza', corpo);
-      alert(padrao ? 'Padrões de limpeza restaurados.' : 'Parâmetros de limpeza salvos!');
+      await showAlert(padrao ? 'Padrões de limpeza restaurados.' : 'Parâmetros de limpeza salvos!');
       lerEstado();
     }
     async function iniciarLimpezaUI(){
