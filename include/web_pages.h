@@ -2581,7 +2581,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       const min = Math.max(1, Math.min(1440, parseInt($('inv-min').value)||60));
       const mah = Math.max(10, Math.min(100000, parseInt($('inv-mah').value)||1000));
       await jpost('/api/eng/inversao', {intervalo_s: min*60, carga_alvo_mah: mah});
-      alert('Salvo: carga alvo ' + mah + ' mAh / tempo máximo ' + min + ' min');
+      await alertaCustom('Salvo: carga alvo ' + mah + ' mAh / tempo máximo ' + min + ' min');
     }
     async function resetI2C(){ await jpost('/api/i2c/reset', {}); alert('Reset I2C executado (9 pulsos SCL).'); }
     async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); alert('Cenário injetado: ' + n); }
