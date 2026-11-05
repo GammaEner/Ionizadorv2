@@ -1667,6 +1667,16 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       } catch (e) { console.error(e); }
     }
 
+    async function resetarFalhaUI() {
+      if (!(await showConfirm('Confirmar reset de falha e reativar o sistema?'))) return;
+      try {
+        await fetch('/api/reset', { method: 'POST' });
+        await atualizarDados();
+      } catch (e) {
+        await showAlert('Falha ao enviar reset: ' + (e.message || e));
+      }
+    }
+
     async function resetarRMedia() {
       try {
         await fetch('/api/diagnostico/config', {
