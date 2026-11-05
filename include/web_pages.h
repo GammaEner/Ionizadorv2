@@ -2898,7 +2898,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       if (!(ppm >= 0)) { await showAlert('Informe o ppm medido no kit de teste.'); return; }
       await jpost('/api/eng/cobre', {ppm_medido: ppm});
       $('cu-novo').value = '';
-      alert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
+      await showAlert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
       lerEstado();
     }
     async function carregarHistoricoCobre(){
