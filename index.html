@@ -2197,6 +2197,31 @@
     setInterval(carregarStatusCobre, 30000);
   </script>
 <script>
+// =========================================================================
+// MODAL DE CONFIRMAÇÃO CUSTOMIZADO (substitui o confirm() nativo)
+// Retorna Promise<boolean>: true = Confirmar, false = Cancelar / fechar
+// =========================================================================
+function confirmCustom(msg) {
+  return new Promise(resolve => {
+    const modal = document.getElementById('confirm-modal');
+    const msgEl = document.getElementById('confirm-msg');
+    const okBtn = document.getElementById('confirm-ok');
+    const cancelBtn = document.getElementById('confirm-cancel');
+    if (!modal || !msgEl || !okBtn || !cancelBtn) { resolve(false); return; }
+    msgEl.textContent = msg;
+    modal.style.display = 'block';
+    const cleanup = () => {
+      modal.style.display = 'none';
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      modal.onclick = null;
+    };
+    okBtn.onclick = () => { cleanup(); resolve(true); };
+    cancelBtn.onclick = () => { cleanup(); resolve(false); };
+    modal.onclick = (e) => { if (e.target === modal) { cleanup(); resolve(false); } };
+  });
+}
+
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
 // Simula a API REST do firmware para testar a interface offline.
 // REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!
