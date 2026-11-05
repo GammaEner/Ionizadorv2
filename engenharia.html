@@ -645,6 +645,16 @@
       await showAlert('Reset de fábrica executado. O equipamento vai reiniciar em instantes.');
     }
 
+    async function resetarFalhaUI(){
+      if (!(await showConfirm('Confirmar reset de falha e reativar o sistema?'))) return;
+      try {
+        await jpost('/api/reset', {});
+        await lerEstado();
+      } catch (e) {
+        await showAlert('Falha ao enviar reset: ' + (e.message || e));
+      }
+    }
+
     async function lerEstado(){
       try { est = await jget('/api/estado'); } catch(e){}
       try { diag = await jget('/api/eng/diagnostico'); } catch(e){}
