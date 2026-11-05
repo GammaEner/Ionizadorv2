@@ -2603,8 +2603,11 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
 
     // ---- Controle manual de PWM (MESMA rota da aba Manual: /api/manual/pwm) ----
     let pwmArrastando = false;
+    // Valor definido pelo usuário no slider, preservado até clicar em Iniciar/Parar
+    let sliderValorLocal = 0;
     function atualizarSliderPWM(v){
-      $('pwm-val').textContent = v + '%';
+      sliderValorLocal = parseInt(v)||0;
+      $('pwm-val').textContent = sliderValorLocal + '%';
     }
     async function enviarPWM(v){
       try { await jpost('/api/manual/pwm', {pwm: parseInt(v)||0}); } catch(e){}
