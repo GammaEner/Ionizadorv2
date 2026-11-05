@@ -1,0 +1,175 @@
+#include "web_rotas.h"
+#include "web_base.h"
+#include "estado.h"
+#include "util_json.h"
+#include "fsm.h"
+#include "pid.h"
+#include "limpeza.h"
+#include "cobre.h"
+#include "agenda.h"
+#include "modos.h"
+#include "tempo_ntp.h"
+#include "rede.h"
+#include "persistencia.h"
+#include "hw_potencia.h"
+#include "hw_ina226.h"
+#include "sensores.h"
+#include "eng.h"
+#include "horimetro.h"
+#include "web_pages.h"
+
+#include <WiFi.h>
+#include "comandos.h"
+#include "protecoes.h"
+
+// ============================================================================
+// Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
+// Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
+// ============================================================================
+
+void registrarRotasEstado() {
+    // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
+    //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
+    server.on("/", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "text/html", "");
+        server.sendContent_P(PAGE_INDEX);
+#if FIRMWARE_ENGENHARIA
+        server.sendContent_P(PAGE_INDEX_ENG_LINK);
+#endif
+        server.sendContent_P(PAGE_INDEX_FIM);
+    });
+
+    // 2. Página de Teste Exclusiva em PROGMEM
+#if FIRMWARE_ENGENHARIA
+    // Página de ENGENHARIA (somente em firmware de teste)
+    server.on("/engenharia", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.send_P(200, "text/html", PAGE_TESTE);
+    });
+#endif
+
+    // 3. API de Estado Geral (/api/estado)
+    server.on("/api/estado", HTTP_GET, []() {
+        if (!autenticado()) return;
+        const char* stNome = "OFF";
+        switch (estadoSistema) {
+            case SystemState::BOOT_WAIT: stNome = "BOOT"; break;
+            case SystemState::OFF: stNome = "OFF"; break;
+            case SystemState::WAIT_PUMP_PRE: stNome = "PRE_BOMBA"; break;
+            case SystemState::RUNNING: stNome = "RUNNING"; break;
+            case SystemState::RAMP_UP: stNome = "RAMPA_SUBIDA"; break;
+            case SystemState::RAMP_DOWN: stNome = "RAMPA_DESCIDA"; break;
+            case SystemState::WAIT_PUMP_POST: stNome = "POS_BOMBA"; break;
+            case SystemState::OVERTEMP_HOLD: stNome = "AGUARDA_TEMP"; break;
+            case SystemState::PROBING_OVERCURRENT: stNome = "SONDAGEM"; break;
+            case SystemState::WAIT_VOLTAGE_STABILIZATION: stNome = "ESTABILIZANDO"; break;
+            case SystemState::FAULT: stNome = "FAULT"; break;
+            default: stNome = "RUNNING"; break;
+        }
+
+        uint32_t restanteChoqueS = 0;
+        if (modoLimpezaAtivo) {
+            unsigned long decorridoS = (millis() - msInicioLimpeza) / 1000UL;
+            unsigned long totalS = (unsigned long)limpezaDuracaoMin * 60UL; // duração em MINUTOS
+            restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
+        }
+
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
+            "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
+            "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,"
+            "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
+            "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
+            "\"sensor_temp_hab\":%s,"
+            "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
+            "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
+            "\"bomba_hab\":%s,\"manual_ativo\":%s,"
+            "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
+            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
+            "\"volume_definido\":%s}",
+            stNome,
+            sensorTensaoV,
+            sensorCorrenteA,
+            sensorTemperaturaC,
+            correnteTargetPct,
+            correnteAtualPct,
+            resistividadeOhm,
+            resistividadeMediaOhm,
+            divergenciaResistividadePct,
+            alarmeResistividadeDivergente ? "true" : "false",
+            codigoFalhaAtiva ? codigoFalhaAtiva : "",
+            mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
+            saidaPotenciaHabilitada ? "true" : "false",
+            horasAtivasIonizacao,
+            (unsigned)volumePiscinaLitros,
+            sensorTempHabilitado ? "true" : "false",
+            bombaLigada ? "true" : "false",
+            polaridadeDireta ? "true" : "false",
+            jaConectouRoteadorAlgumaVez ? "true" : "false",
+            watchdogSuspensoPorTempo ? "true" : "false",
+            falhasConsecutivasI2C,
+            modoLimpezaAtivo ? "true" : "false",
+            (unsigned)restanteChoqueS,
+            configPerifericos.bomba_aux_ativa ? "true" : "false",
+            modoManualAtivo ? "true" : "false",
+            (WiFi.status() == WL_CONNECTED) ? "true" : "false",
+            WiFi.SSID().c_str(),
+            WiFi.localIP().toString().c_str(),
+            (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
+            apLigado ? "true" : "false",
+            nomeModoUsuario(modoUsuario),
+            (unsigned)modoAcompanhaCorrentePct,
+            volumeDefinido ? "true" : "false"
+        );
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/estado TRUNCADA (buffer JSON insuficiente).");
+        }
+
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 4. API de Diagnóstico e Configuração de Sensores
+    server.on("/api/diagnostico/config", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            int tp = jsonBooleano(corpo, "temp_ativa");
+            if (tp == 0) {
+                // Bloqueia desativar a proteção térmica com potência aplicada
+                if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP) {
+                    Serial.println("[SEGURANCA] Recusado desativar sensor de temperatura com potencia ativa.");
+                } else {
+                    comandosExecutar(Cmd::PERIFERICO_TEMP, 0);
+                    // Grava o estado REAL resultante (o comando pode ter recusado)
+                    prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
+                }
+            } else if (tp == 1) { comandosExecutar(Cmd::PERIFERICO_TEMP, 1); prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo); }
+
+            if (jsonBooleano(corpo, "reset_rmedia") == 1) {
+                resistividadeMediaOhm = (resistividadeOhm > 0.1f) ? resistividadeOhm : 24.0f;
+            }
+
+            long novoVol = jsonInteiro(corpo, "volume_litros", -1);
+            if (novoVol > 0) {
+                volumePiscinaLitros = (uint32_t)novoVol;
+                volumeDefinido = true;
+                prefs.putUInt("vol_piscina", volumePiscinaLitros);
+                prefs.putBool("vol_set", true);
+            }
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\"}");
+    });
+
+    // 18. Reset Manual de Falha
+    server.on("/api/reset", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        comandosExecutar(Cmd::RESET_FALHA);
+        server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
+    });
+
+}

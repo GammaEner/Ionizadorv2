@@ -1,0 +1,769 @@
+#include "web_rotas.h"
+#include "web_base.h"
+#include "estado.h"
+#include "util_json.h"
+#include "fsm.h"
+#include "pid.h"
+#include "limpeza.h"
+#include "cobre.h"
+#include "agenda.h"
+#include "modos.h"
+#include "tempo_ntp.h"
+#include "rede.h"
+#include "persistencia.h"
+#include "hw_potencia.h"
+#include "hw_ina226.h"
+#include "sensores.h"
+#include "eng.h"
+#include "horimetro.h"
+#include "comandos.h"
+#include "protecoes.h"
+#include <WiFi.h>
+
+// ============================================================================
+// Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
+// Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
+// ============================================================================
+
+void registrarRotasEng() {
+#if FIRMWARE_ENGENHARIA
+    // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
+    server.on("/api/eng/inversao", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f,\"carga_atual_mah\":%.0f,\"tempo_ion_s\":%u,\"polaridade_direta\":%s}",
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f, cargaAcumuladaAh * 1000.0f,
+            (unsigned)(msIonizacaoAcumulada / 1000UL), polaridadeDireta ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/inversao", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            long val = jsonInteiro(corpo, "intervalo_s", -1);
+            if (val >= 0) {
+                if (val < 60) val = 60;
+                if (val > 86400) val = 86400;
+                inversaoIntervaloSeg = (uint32_t)val;
+                prefs.putUInt("inv_int", inversaoIntervaloSeg);
+            }
+            long mah = jsonInteiro(corpo, "carga_alvo_mah", -1);
+            if (mah >= 0) {
+                if (mah < 10) mah = 10;         // mínimo 10 mAh
+                if (mah > 100000) mah = 100000; // máximo 100 Ah
+                alvoCargaAh = mah / 1000.0f;
+                prefs.putFloat("inv_carga", alvoCargaAh);
+            }
+            Serial.printf("[ENG] Inversao: carga alvo=%.0f mAh, tempo max=%u s.\n",
+                          alvoCargaAh * 1000.0f, (unsigned)inversaoIntervaloSeg);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"intervalo_s\":%u,\"carga_alvo_mah\":%.0f}",
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+server.on("/api/teste/potencia_hab", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            int hab = jsonBooleano(server.arg("plain").c_str(), "habilitada");
+            if (hab == 1) {
+                // Liberacao recusada com falha ativa: o latch FAULT so sai por
+                // /api/reset com condicoes de seguranca confirmadas.
+                if (estadoSistema == SystemState::FAULT) {
+                    server.send(409, "application/json",
+                                "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: resolva a causa e use /api/reset antes de liberar a potencia\"}");
+                    return;
+                }
+                comandosExecutar(Cmd::POTENCIA_HABILITAR, 1);
+            } else if (hab == 0) {
+                comandosExecutar(Cmd::POTENCIA_HABILITAR, 0);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"potencia_habilitada\":%s}", saidaPotenciaHabilitada ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+server.on("/api/teste/cenario", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        char cenario[24] = "";
+        if (server.hasArg("plain")) {
+            jsonTexto(server.arg("plain").c_str(), "cenario", cenario, sizeof(cenario));
+        }
+
+        if (strcmp(cenario, "normal") == 0) {
+            sensorTensaoV = 12.0f;
+            sensorTemperaturaC = 25.0f;
+            resistividadeMediaOhm = 24.0f;
+            resistividadeOhm = 24.0f;
+            divergenciaResistividadePct = 0.0f;
+            alarmeResistividadeDivergente = false;
+            Serial.println("[SIM] Sensores normalizados: 12.0V, 25C, Fluxo OK.");
+        } else if (strcmp(cenario, "subtensao") == 0) {
+            sensorTensaoV = 9.2f;
+            registrarFalha("E_UNDERVOLTAGE", "Subtensao de barramento (<10.5V)");
+        } else if (strcmp(cenario, "sobretensao") == 0) {
+            sensorTensaoV = 14.5f;
+            registrarFalha("E_OVERVOLTAGE", "Sobretensao de barramento (>13.8V)");
+        } else if (strcmp(cenario, "sobrecorrente") == 0) {
+            sensorCorrenteA = 2.85f;
+            registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
+        } else if (strcmp(cenario, "sobretemperatura") == 0) {
+            sensorTemperaturaC = 68.0f;
+            if (sensorTempHabilitado) {
+                registrarFalha("E_OVERTEMP", "Sobretemperatura no controlador (>60C)");
+            } else {
+                Serial.println("[SIM] Sobretemperatura ignorada: sensor desativado (fallback 25C).");
+            }
+        } else if (strcmp(cenario, "calcificacao") == 0) {
+            resistividadeOhm = 42.0f;
+            divergenciaResistividadePct = 75.0f;
+            alarmeResistividadeDivergente = true;
+            Serial.println("[RESISTIVIDADE] Incrustacao injetada: R=42 Ohm (+75% divergencia).");
+        } else {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Cenario desconhecido\"}");
+            return;
+        }
+
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"cenario\":\"%s\"}", cenario);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 20. Acionamento DIRETO da Bomba Auxiliar (bypass da sequência automática;
+    //     permitido apenas com o sistema em repouso para não brigar com a FSM)
+    server.on("/api/eng/bomba", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Sequencia automatica em curso: aguarde ou desligue antes do acionamento direto\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            int ligar = jsonBooleano(server.arg("plain").c_str(), "ligar");
+            if (ligar == 1) comandosExecutar(Cmd::BOMBA, 1);
+            else if (ligar == 0) comandosExecutar(Cmd::BOMBA, 0);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                 "{\"status\":\"ok\",\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 21. Strobe dos LEDs de Status (GPIO 23) e Falha (GPIO 4) — teste visual
+    server.on("/api/eng/leds", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            int ativar = jsonBooleano(server.arg("plain").c_str(), "ativo");
+            if (ativar == 1) comandosExecutar(Cmd::STROBE_LEDS, 1);
+            else if (ativar == 0) comandosExecutar(Cmd::STROBE_LEDS, 0);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                 "{\"status\":\"ok\",\"strobe_ativo\":%s}", engStrobeAtivo ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 22. Parâmetros de bancada: tempos e rampa — leitura (GET) e gravação NVS (POST)
+    server.on("/api/eng/tempos", HTTP_GET, []() {
+        if (!autenticado()) return;
+        bool alterado = (tempoPreFluxoS != IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S ||
+                         tempoPospurgaS != IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S ||
+                         duracaoSondagemMs != IonizadorConfig::PROBE_DURATION_MS ||
+                         tempoEstabilizacaoMs != IonizadorConfig::STABILIZATION_MS ||
+                         deadTimeInversaoMs != IonizadorConfig::DRV8871_DEAD_TIME_MS ||
+                         rampaIncSubidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
+                         rampaIncDescidaPct != IonizadorConfig::RAMP_INC_PERCENT ||
+                         rampaPassoMs != IonizadorConfig::RAMP_STEP_MS);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u,"
+            "\"padrao_fabrica\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u},"
+            "\"alterado_do_padrao\":%s}",
+            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
+            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs,
+            (unsigned)IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S,
+            (unsigned)IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S,
+            (unsigned)IonizadorConfig::PROBE_DURATION_MS,
+            (unsigned)IonizadorConfig::STABILIZATION_MS,
+            (unsigned)IonizadorConfig::DRV8871_DEAD_TIME_MS,
+            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
+            (unsigned)IonizadorConfig::RAMP_INC_PERCENT,
+            (unsigned)IonizadorConfig::RAMP_STEP_MS,
+            alterado ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/tempos", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                // Restaurar padrões de fábrica (apaga as chaves da NVS)
+                tempoPreFluxoS = IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S;
+                tempoPospurgaS = IonizadorConfig::BOMBA_ATRASO_POS_PURGA_PADRAO_S;
+                duracaoSondagemMs = IonizadorConfig::PROBE_DURATION_MS;
+                tempoEstabilizacaoMs = IonizadorConfig::STABILIZATION_MS;
+                deadTimeInversaoMs = IonizadorConfig::DRV8871_DEAD_TIME_MS;
+                rampaIncSubidaPct = IonizadorConfig::RAMP_INC_PERCENT;
+                rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
+                rampaPassoMs = IonizadorConfig::RAMP_STEP_MS;
+                prefs.remove("t_pre_s"); prefs.remove("t_pos_s"); prefs.remove("t_probe_ms");
+                prefs.remove("t_estab_ms"); prefs.remove("t_dead_ms");
+                prefs.remove("r_up"); prefs.remove("r_dn"); prefs.remove("r_ms");
+                Serial.println("[ENG] Parametros de tempo/rampa restaurados para os padroes de fabrica.");
+            } else {
+                long v;
+                v = jsonInteiro(corpo, "pre_fluxo_s", -1);
+                if (v >= 0) {
+                    tempoPreFluxoS = (uint32_t)constrain((unsigned long)v,
+                                        (unsigned long)IonizadorConfig::TEMPO_PRE_FLUXO_MIN_S,
+                                        (unsigned long)IonizadorConfig::TEMPO_PRE_FLUXO_MAX_S);
+                    prefs.putUInt("t_pre_s", tempoPreFluxoS);
+                }
+                v = jsonInteiro(corpo, "pos_purga_s", -1);
+                if (v >= 0) {
+                    tempoPospurgaS = (uint32_t)constrain((unsigned long)v,
+                                         (unsigned long)IonizadorConfig::TEMPO_POS_PURGA_MIN_S,
+                                         (unsigned long)IonizadorConfig::TEMPO_POS_PURGA_MAX_S);
+                    prefs.putUInt("t_pos_s", tempoPospurgaS);
+                }
+                v = jsonInteiro(corpo, "sondagem_ms", -1);
+                if (v >= 0) {
+                    duracaoSondagemMs = (uint32_t)constrain((unsigned long)v,
+                                          (unsigned long)IonizadorConfig::SONDAGEM_MIN_MS,
+                                          (unsigned long)IonizadorConfig::SONDAGEM_MAX_MS);
+                    prefs.putUInt("t_probe_ms", duracaoSondagemMs);
+                }
+                v = jsonInteiro(corpo, "estabilizacao_ms", -1);
+                if (v >= 0) {
+                    tempoEstabilizacaoMs = (uint32_t)constrain((unsigned long)v,
+                                             (unsigned long)IonizadorConfig::ESTABILIZACAO_MIN_MS,
+                                             (unsigned long)IonizadorConfig::ESTABILIZACAO_MAX_MS);
+                    prefs.putUInt("t_estab_ms", tempoEstabilizacaoMs);
+                }
+                v = jsonInteiro(corpo, "dead_time_ms", -1);
+                if (v >= 0) {
+                    deadTimeInversaoMs = (uint32_t)constrain((unsigned long)v,
+                                           (unsigned long)IonizadorConfig::DEAD_TIME_MIN_MS,
+                                           (unsigned long)IonizadorConfig::DEAD_TIME_MAX_MS);
+                    prefs.putUInt("t_dead_ms", deadTimeInversaoMs);
+                }
+                v = jsonInteiro(corpo, "rampa_subida_pct", -1);
+                if (v >= 0) {
+                    rampaIncSubidaPct = (uint8_t)constrain((unsigned long)v,
+                                          (unsigned long)IonizadorConfig::RAMPA_INC_MIN_PCT,
+                                          (unsigned long)IonizadorConfig::RAMPA_INC_MAX_PCT);
+                    prefs.putUChar("r_up", rampaIncSubidaPct);
+                }
+                v = jsonInteiro(corpo, "rampa_descida_pct", -1);
+                if (v >= 0) {
+                    rampaIncDescidaPct = (uint8_t)constrain((unsigned long)v,
+                                           (unsigned long)IonizadorConfig::RAMPA_INC_MIN_PCT,
+                                           (unsigned long)IonizadorConfig::RAMPA_INC_MAX_PCT);
+                    prefs.putUChar("r_dn", rampaIncDescidaPct);
+                }
+                v = jsonInteiro(corpo, "rampa_passo_ms", -1);
+                if (v >= 0) {
+                    rampaPassoMs = (uint16_t)constrain((unsigned long)v,
+                                     (unsigned long)IonizadorConfig::RAMPA_PASSO_MIN_MS,
+                                     (unsigned long)IonizadorConfig::RAMPA_PASSO_MAX_MS);
+                    prefs.putUShort("r_ms", rampaPassoMs);
+                }
+                Serial.printf("[ENG] Bancada: pre=%us pos=%us probe=%ums estab=%ums dead=%ums | rampa: +%u%%/-%u%% a cada %ums\n",
+                              (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
+                              (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+                              (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,"
+            "\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,\"rampa_passo_ms\":%u}",            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
+            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 23. Diagnóstico INA226/I2C + Informações do Sistema (rota de ENGENHARIA)
+    server.on("/api/eng/diagnostico", HTTP_GET, []() {
+        if (!autenticado()) return;
+        uint32_t taxaFalhaPct = 0;
+        if (amostrasJanelaI2C > 0) taxaFalhaPct = (uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C;
+        unsigned long idadeUltimaLeitura = millis() - msUltimaLeituraValida;
+        int rssi = (WiFi.status() == WL_CONNECTED) ? WiFi.RSSI() : 0;
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"tensao_v\":%.3f,\"corrente_a\":%.4f,\"leitura_valida\":%s,"
+            "\"mfg_id\":\"0x%04X\",\"mfg_ok\":%s,"
+            "\"i2c\":{\"janela_ms\":%u,\"amostras\":%u,\"falhas\":%u,\"taxa_falha_pct\":%u,"
+            "\"falhas_consecutivas\":%u,\"idade_ultima_leitura_ms\":%u},"
+            "\"controle\":{\"pid_ativo\":%s,\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
+            "\"corrente_estimada_a\":%.3f,\"corrente_real_a\":%.3f},"
+            "\"sistema\":{\"versao\":\"%s\",\"uptime_s\":%lu,\"heap_livre\":%u,\"rssi_dbm\":%d,"
+            "\"wifi_conectado\":%s,\"ap_ativo\":%s,\"ip\":\"%s\",\"strobe_ativo\":%s}}",
+            sensorTensaoV, sensorCorrenteA,
+            leituraSensorValida ? "true" : "false",
+            inaManufacturerId, inaIdentificadoNoBoot ? "true" : "false",
+            (unsigned)IonizadorConfig::I2C_JANELA_DIAGNOSTICO_MS,
+            (unsigned)amostrasJanelaI2C, (unsigned)falhasJanelaI2C, (unsigned)taxaFalhaPct,
+            (unsigned)falhasConsecutivasI2C, (unsigned)idadeUltimaLeitura,
+            (!pidMalhaAbertaTeste) ? "true" : "false",
+            (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
+            correnteEstimadaA, sensorCorrenteA,
+            IonizadorConfig::FIRMWARE_VERSION,
+            (unsigned long)(millis() / 1000UL), (unsigned)ESP.getFreeHeap(), rssi,
+            (WiFi.status() == WL_CONNECTED) ? "true" : "false",
+            apLigado ? "true" : "false",
+            WiFi.localIP().toString().c_str(),
+            engStrobeAtivo ? "true" : "false");
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/diagnostico TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 24. Relatório de Comissionamento: snapshot completo em JSON streaming chunked
+    //     (mesmo padrão da exportação de auditoria — suporta histórico de 50 falhas)
+    server.on("/api/eng/relatorio", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"relatorio_comissionamento.json\"");
+        server.send(200, "application/json", "");
+
+        // Buffer LOCAL de STACK (sem fragmentação de heap). Pior caso calculado
+        // por chunk: cabecalho ~147B, sensores ~294B, i2c+tempos ~262B, pid ~92B.
+        // Antes: bufRel[512] com os trechos i2c+tempos+pid unificados (~463B) —
+        // margem de apenas ~49B: qualquer campo novo truncaria o JSON
+        // SILENCIOSAMENTE no meio do stream, corrompendo o relatório baixado.
+        char bufRel[640];
+        uint32_t taxaFalhaPct = (amostrasJanelaI2C > 0)
+                                ? (uint32_t)falhasJanelaI2C * 100U / amostrasJanelaI2C : 0;
+
+        // Cabeçalho + identificação do equipamento
+        int nRel = snprintf(bufRel, sizeof(bufRel),
+            "{\"tipo\":\"relatorio_comissionamento\",\"versao_firmware\":\"%s\","
+            "\"uptime_s\":%lu,\"heap_livre\":%u,\"rssi_dbm\":%d,\"ip\":\"%s\",",
+            IonizadorConfig::FIRMWARE_VERSION, (unsigned long)(millis() / 1000UL),
+            (unsigned)ESP.getFreeHeap(),
+            (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
+            WiFi.localIP().toString().c_str());
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no cabecalho (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
+        // Snapshot dos sensores no instante do relatório
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"sensores\":{\"tensao_v\":%.3f,\"corrente_a\":%.4f,\"temperatura_c\":%.1f,"
+            "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"leitura_valida\":%s,"
+            "\"fluxo_detectado\":%s,\"bomba_ligada\":%s,\"polaridade_direta\":%s,"
+            "\"potencia_habilitada\":%s,\"corrente_atual_pct\":%u},",
+            sensorTensaoV, sensorCorrenteA, sensorTemperaturaC,
+            resistividadeOhm, resistividadeMediaOhm,
+            leituraSensorValida ? "true" : "false",
+            "true", // fluxostato removido: campo mantido por compatibilidade
+            bombaLigada ? "true" : "false",
+            polaridadeDireta ? "true" : "false",
+            saidaPotenciaHabilitada ? "true" : "false",
+            (unsigned)correnteAtualPct);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho sensores (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
+        // Diagnóstico I2C e parâmetros de tempo de bancada (trecho dividido em 2:
+        // antes i2c+tempos+pid saíam numa única snprintf de ~463B — agora cada
+        // parte tem folga >300B e o PID fica em um chunk próprio, facilmente auditável)
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"i2c\":{\"mfg_id\":\"0x%04X\",\"mfg_ok\":%s,\"amostras_janela\":%u,\"falhas_janela\":%u,"
+            "\"taxa_falha_pct\":%u,\"falhas_consecutivas\":%u},"
+            "\"tempos_bancada\":{\"pre_fluxo_s\":%u,\"pos_purga_s\":%u,\"sondagem_ms\":%u,"
+            "\"estabilizacao_ms\":%u,\"dead_time_ms\":%u,\"rampa_subida_pct\":%u,\"rampa_descida_pct\":%u,"
+            "\"rampa_passo_ms\":%u,\"inversao_intervalo_s\":%u,\"carga_alvo_mah\":%.0f},",
+            inaManufacturerId, inaIdentificadoNoBoot ? "true" : "false",
+            (unsigned)amostrasJanelaI2C, (unsigned)falhasJanelaI2C, (unsigned)taxaFalhaPct,
+            (unsigned)falhasConsecutivasI2C,
+            (unsigned)tempoPreFluxoS, (unsigned)tempoPospurgaS, (unsigned)duracaoSondagemMs,
+            (unsigned)tempoEstabilizacaoMs, (unsigned)deadTimeInversaoMs,
+            (unsigned)rampaIncSubidaPct, (unsigned)rampaIncDescidaPct, (unsigned)rampaPassoMs,
+            (unsigned)inversaoIntervaloSeg, alvoCargaAh * 1000.0f);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho i2c/tempos (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
+        // Controlador PID de corrente (estado no instante do relatório)
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"pid\":{\"ativo\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f},",
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho pid (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
+        // Limpeza de Eletrodos (parâmetros no instante do relatório)
+        nRel = snprintf(bufRel, sizeof(bufRel),
+            "\"limpeza\":{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u},",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo);
+        if (nRel < 0 || (size_t)nRel >= sizeof(bufRel)) {
+            Serial.println("[HTTP] AVISO: relatorio TRUNCADO no trecho limpeza (buffer insuficiente).");
+        }
+        server.sendContent(bufRel);
+
+        // Histórico circular de falhas (mesmo padrão da rota 14)
+        server.sendContent("\"historico_falhas\":[");
+        char bufReg[288];
+        for (uint8_t i = 0; i < totalFalhasRegistradas; i++) {
+            uint8_t idx = (indiceHistoricoFalhas + IonizadorConfig::MAX_HISTORICO_FALHAS - totalFalhasRegistradas + i) % IonizadorConfig::MAX_HISTORICO_FALHAS;
+            RegistroFalhaAuditoria &f = historicoFalhas[idx];
+            int nReg = snprintf(bufReg, sizeof(bufReg),
+                "%s{\"id\":%d,\"data\":\"+%us\",\"codigo\":\"%s\",\"motivo\":\"%s\",\"v\":%.1f,\"a\":%.2f,\"t\":%.1f}\n",
+                (i > 0) ? "," : "", i + 1, (unsigned)f.timestamp_s, f.codigo, f.motivo,
+                f.tensao_v, f.corrente_a, f.temperatura_c);
+            if (nReg < 0 || (size_t)nReg >= sizeof(bufReg)) {
+                Serial.println("[HTTP] AVISO: relatorio TRUNCADO em historico_falhas (buffer insuficiente).");
+            }
+            server.sendContent(bufReg);
+        }
+        server.sendContent("]");
+        server.sendContent("}");
+        server.sendContent(""); // Finaliza o stream chunked
+    });
+
+    // 25. Reset de Fábrica pela WEB — exige {"confirmar":"SIM"} no corpo.
+    //     Mesmo efeito do botão físico: apaga a NVS inteira e reinicia.
+    server.on("/api/eng/reset_fabrica", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        char confirmacao[8] = "";
+        if (server.hasArg("plain")) {
+            jsonTexto(server.arg("plain").c_str(), "confirmar", confirmacao, sizeof(confirmacao));
+        }
+        if (strcmp(confirmacao, "SIM") != 0) {
+            server.send(400, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Confirmacao obrigatoria: envie {\\\"confirmar\\\":\\\"SIM\\\"}\"}");
+            return;
+        }
+        Serial.println("[RESET] RESET DE FABRICA via web: apagando NVS...");
+        // Corte seguro de saídas: passa por comando porque quem escreve no estágio
+        // de potência é a task de CONTROLE (Nível 1) — e aqui esperamos o corte
+        // acontecer antes de apagar a NVS e reiniciar.
+        comandosExecutarEAguardar(Cmd::CORTE_SEGURO, 0, 0, 500);
+        delay(50);
+        prefs.clear();
+        delay(400);
+        ESP.restart();
+    });
+
+    // 26. Controlador PID de corrente (loop de controle NORMAL da aplicação):
+    //     leitura de ganhos/estado (GET) e ajuste/persistência NVS (POST).
+    //     O setpoint em A deriva do alvo % da FSM (sp = alvo% × I nominal).
+    //     Em Engenharia, "malha_aberta_teste" suspende o PID p/ teste A/B.
+    server.on("/api/eng/pid", HTTP_GET, []() {
+        if (!autenticado()) return;
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,"
+            "\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f,"
+            "\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
+            "\"corrente_real_a\":%.3f,\"corrente_estimada_a\":%.3f}",
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
+            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd,
+            (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
+            sensorCorrenteA, correnteEstimadaA);
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/pid TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/pid", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                pidKp = IonizadorConfig::PID_KP_PADRAO;
+                pidKi = IonizadorConfig::PID_KI_PADRAO;
+                pidKd = IonizadorConfig::PID_KD_PADRAO;
+                pidINominalA = IonizadorConfig::PID_INOMINAL_PADRAO_A;
+                prefs.remove("pid_kp"); prefs.remove("pid_ki"); prefs.remove("pid_kd"); prefs.remove("pid_inom");
+                Serial.println("[ENG] Ganhos do PID restaurados para os padroes de fabrica.");
+            } else {
+                float f = jsonDecimal(corpo, "kp", -1.0f);
+                if (f >= 0.0f) {
+                    pidKp = constrain(f, 0.0f, IonizadorConfig::PID_KP_MAX);
+                    prefs.putFloat("pid_kp", pidKp);
+                }
+                f = jsonDecimal(corpo, "ki", -1.0f);
+                if (f >= 0.0f) {
+                    pidKi = constrain(f, 0.0f, IonizadorConfig::PID_KI_MAX);
+                    prefs.putFloat("pid_ki", pidKi);
+                }
+                f = jsonDecimal(corpo, "kd", -1.0f);
+                if (f >= 0.0f) {
+                    pidKd = constrain(f, 0.0f, IonizadorConfig::PID_KD_MAX);
+                    prefs.putFloat("pid_kd", pidKd);
+                }
+                f = jsonDecimal(corpo, "inom_a", -1.0f);
+                if (f >= 0.0f) {
+                    // Corrente nominal a 100% de duty (calibração da célula na bancada)
+                    pidINominalA = constrain(f, IonizadorConfig::PID_INOMINAL_MIN_A, IonizadorConfig::PID_INOMINAL_MAX_A);
+                    prefs.putFloat("pid_inom", pidINominalA);
+                }
+                // Compatibilidade: setpoint em A agora deriva do alvo % da FSM
+                f = jsonDecimal(corpo, "setpoint_a", -1.0f);
+                if (f >= 0.0f && pidINominalA > 0.05f) {
+                    long pctSp = (long)(((float)f / pidINominalA) * 100.0f + 0.5f);
+                    comandosExecutar(Cmd::ALVO_CORRENTE, (uint8_t)constrain(pctSp, 0, 100));
+                    Serial.printf("[ENG] Setpoint %.2fA -> alvo %d%% (I nom %.2fA)\n",
+                                  f, (int)correnteTargetPct, pidINominalA);
+                }
+            }
+            // Teste A/B de bancada: "malha_aberta_teste" suspende o PID (rampa pura).
+            // "ativo" mantido por compatibilidade: 1 = malha fechada, 0 = malha aberta.
+            int aberta = jsonBooleano(corpo, "malha_aberta_teste");
+            if (aberta < 0) {
+                int at = jsonBooleano(corpo, "ativo");
+                if (at >= 0) aberta = (at == 1) ? 0 : 1;
+            }
+            if (aberta == 1) {
+                pidMalhaAbertaTeste = true;
+                pidResetar();
+                prefs.putBool("pid_aberta", true);
+            } else if (aberta == 0) {
+                pidMalhaAbertaTeste = false;
+                pidResetar();
+                prefs.putBool("pid_aberta", false);
+            }
+            Serial.printf("[ENG] PID: malha_fechada=%s sp=%.2fA inom=%.2fA Kp=%.1f Ki=%.1f Kd=%.1f\n",
+                          (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(),
+                          pidINominalA, pidKp, pidKi, pidKd);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f}",
+            (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
+            pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 27. Limpeza de Eletrodos (bancada): parâmetros NVS + status da sessão 1:2:1
+    server.on("/api/eng/limpeza", HTTP_GET, []() {
+        if (!autenticado()) return;
+        uint32_t restanteS = 0;
+        if (limpezaSessaoAtiva && limpezaSessaoTotalMs > 0) {
+            unsigned long decorridoTotal = (limpezaFase >= 2 ? (unsigned long)limpezaFase1Ms : 0) +
+                                           (limpezaFase >= 3 ? (unsigned long)limpezaFase2Ms : 0) +
+                                           (millis() - msInicioFaseLimpeza);
+            restanteS = (limpezaSessaoTotalMs > decorridoTotal)
+                        ? (uint32_t)((limpezaSessaoTotalMs - decorridoTotal) / 1000UL) : 0;
+        }
+        bool polaridadeOk = (!limpezaSessaoAtiva) || (polaridadeDireta == limpezaPolaridadeInicial);
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,"
+            "\"intervalo_h\":%.1f,\"horas_acum\":%.1f,"
+            "\"sessao_ativa\":%s,\"fase\":%u,\"polaridade_ok\":%s,\"restante_s\":%u,"
+            "\"modo_unico\":%s,\"purg_pendente\":%s}",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
+            limpezaIntervaloHoras, horasDesdeLimpeza,
+            limpezaSessaoAtiva ? "true" : "false", (unsigned)limpezaFase,
+            polaridadeOk ? "true" : "false", (unsigned)restanteS,
+            modoLimpezaAtivo ? "true" : "false",
+            (limpezaPendAgenda || limpezaPendManual) ? "true" : "false");
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/limpeza TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/limpeza", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                limpezaInomA = IonizadorConfig::LIMPEZA_INOM_PADRAO_A;
+                limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
+                purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
+                purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
+                limpezaIntervaloHoras = IonizadorConfig::LIMPEZA_INTERVALO_HORAS_PADRAO;
+                prefs.remove("lim_inom"); prefs.remove("lim_min");
+                prefs.remove("purg_min"); prefs.remove("purg_modo");
+                prefs.remove("lim_int_h");
+                Serial.println("[ENG] Parâmetros de limpeza restaurados para os padrões de fábrica.");
+            } else {
+                float f = jsonDecimal(corpo, "inom_a", -1.0f);
+                if (f >= 0.0f) {
+                    limpezaInomA = constrain(f, IonizadorConfig::LIMPEZA_INOM_MIN_A, IonizadorConfig::LIMPEZA_INOM_MAX_A);
+                    prefs.putFloat("lim_inom", limpezaInomA);
+                }
+                long v = jsonInteiro(corpo, "duracao_min", -1);
+                if (v >= 0) {
+                    limpezaDuracaoMin = (uint8_t)constrain((unsigned long)v,
+                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MIN_MIN,
+                        (unsigned long)IonizadorConfig::LIMPEZA_DURACAO_MAX_MIN);
+                    prefs.putUChar("lim_min", limpezaDuracaoMin);
+                }
+                v = jsonInteiro(corpo, "purga_janela_min", -1);
+                if (v >= 0) {
+                    purgaJanelaMin = (uint8_t)constrain((unsigned long)v,
+                        (unsigned long)IonizadorConfig::PURGA_JANELA_MIN_MIN,
+                        (unsigned long)IonizadorConfig::PURGA_JANELA_MAX_MIN);
+                    prefs.putUChar("purg_min", purgaJanelaMin);
+                }
+                v = jsonInteiro(corpo, "purga_modo", -1);
+                if (v >= 0) {
+                    purgaModo = (uint8_t)constrain(v, 0L, (long)IonizadorConfig::PURGA_MODO_MAX);
+                    prefs.putUChar("purg_modo", purgaModo);
+                }
+                float fh = jsonDecimal(corpo, "intervalo_h", -1.0f);
+                if (fh >= 0.0f) {
+                    limpezaIntervaloHoras = constrain(fh,
+                        IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
+                    prefs.putFloat("lim_int_h", limpezaIntervaloHoras);
+                }
+            }
+            // iniciarLimpeza recusa internamente se já houver limpeza em andamento
+            if (jsonBooleano(corpo, "iniciar") == 1) comandosExecutar(Cmd::LIMPEZA_INICIAR, (uint8_t)ModoOperacao::MANUAL, 0);
+            if (jsonBooleano(corpo, "cancelar") == 1) comandosExecutar(Cmd::LIMPEZA_CANCELAR);
+            Serial.printf("[ENG] Limpeza: inom=%.2fA dur=%umin purga=%umin modo=%u\n",
+                          limpezaInomA, (unsigned)limpezaDuracaoMin,
+                          (unsigned)purgaJanelaMin, (unsigned)purgaModo);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"inom_a\":%.2f,\"duracao_min\":%u,\"purga_janela_min\":%u,\"purga_modo\":%u,\"intervalo_h\":%.1f}",
+            limpezaInomA, (unsigned)limpezaDuracaoMin, (unsigned)purgaJanelaMin, (unsigned)purgaModo,
+            limpezaIntervaloHoras);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
+    server.on("/api/eng/modo", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"modo\":\"%s\",\"acompanha_corrente_pct\":%u}",
+            nomeModoUsuario(modoUsuario), (unsigned)modoAcompanhaCorrentePct);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/modo", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            long v = jsonInteiro(corpo, "acompanha_corrente_pct", -1);
+            if (v >= 0) {
+                comandosExecutar(Cmd::ALVO_ACOMPANHA, (uint8_t)constrain(v, 0L, 100L));
+                prefs.putUChar("modo_ac_pct", modoAcompanhaCorrentePct);
+            }
+            Serial.printf("[ENG] Modo Acompanha a Bomba: corrente=%u%%\n", (unsigned)modoAcompanhaCorrentePct);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"acompanha_corrente_pct\":%u}", (unsigned)modoAcompanhaCorrentePct);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 28. Dosagem de Cobre: modelo Faraday + registro de medições do usuário
+    server.on("/api/eng/cobre", HTTP_GET, []() {
+        if (!autenticado()) return;
+        int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ppm_estimado\":%.3f,\"ppm_ultima_medida\":%.3f,\"tem_medicao\":%s,"
+            "\"dias_desde_medida\":%.2f,\"massa_acum_g\":%.2f,\"carga_desde_medida_ah\":%.3f,"
+            "\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"historico_total\":%u,\"volume_litros\":%u}",
+            ppmCobreEstimado(),
+            (ppmUltimaMedida < 0.0f) ? 0.0f : ppmUltimaMedida,
+            (ppmUltimaMedida >= 0.0f) ? "true" : "false",
+            diasDesdeMedida(), massaCuAcumuladaG, cuCargaDesdeMedidaAh,
+            cuEficiencia, cuDecaimentoPctDia, (unsigned)cuHistTotal,
+            (unsigned)volumePiscinaLitros);
+        if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
+            Serial.println("[HTTP] AVISO: resposta /api/eng/cobre TRUNCADA (buffer JSON insuficiente).");
+        }
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/cobre", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;
+                cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA;
+                prefs.remove("cu_ef"); prefs.remove("cu_dec");
+                Serial.println("[ENG] Parâmetros de cobre restaurados para os padrões de fábrica.");
+            } else {
+                float f = jsonDecimal(corpo, "eficiencia", -1.0f);
+                if (f >= 0.0f) {
+                    cuEficiencia = constrain(f, IonizadorConfig::CU_EFICIENCIA_MIN, IonizadorConfig::CU_EFICIENCIA_MAX);
+                    prefs.putFloat("cu_ef", cuEficiencia);
+                }
+                f = jsonDecimal(corpo, "decaimento_pct", -1.0f);
+                if (f >= 0.0f) {
+                    cuDecaimentoPctDia = constrain(f, IonizadorConfig::CU_DECAY_MIN_PCT, IonizadorConfig::CU_DECAY_MAX_PCT);
+                    prefs.putFloat("cu_dec", cuDecaimentoPctDia);
+                }
+            }
+            float ppm = jsonDecimal(corpo, "ppm_medido", -1.0f);
+            if (ppm >= 0.0f && ppm <= 5.0f) registrarMedicaoCobre(ppm);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"ppm_estimado\":%.3f}",
+            cuEficiencia, cuDecaimentoPctDia, ppmCobreEstimado());
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 29. Histórico de medições de cobre (streaming chunked)
+    server.on("/api/eng/cobre/historico", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.send(200, "application/json", "");
+        server.sendContent("[");
+        char bufCu[176];
+        for (uint8_t i = 0; i < cuHistTotal; i++) {
+            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
+            RegistroCobre &m = historicoCobre[idx];
+            snprintf(bufCu, sizeof(bufCu),
+                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"corrente_a\":%.2f}",
+                (i > 0) ? "," : "", i + 1, (unsigned)m.epoch, (unsigned)m.uptime_s,
+                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, m.corrente_a);
+            server.sendContent(bufCu);
+        }
+        server.sendContent("]");
+        server.sendContent("");
+    });
+
+    // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
+    server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"cobre_historico.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
+        char linhaCu[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
+        char dbuf[24] = "epoch_invalido";
+        for (uint8_t i = 0; i < cuHistTotal; i++) {
+            uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
+            RegistroCobre &m = historicoCobre[idx];
+            if (m.epoch > 0) {
+                time_t t = (time_t)m.epoch;
+                struct tm *lt = localtime(&t);
+                if (lt) strftime(dbuf, sizeof(dbuf), "%Y-%m-%d %H:%M:%S", lt);
+            } else {
+                snprintf(dbuf, sizeof(dbuf), "boot+%us", (unsigned)m.uptime_s);
+            }
+            snprintf(linhaCu, sizeof(linhaCu), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
+                     i + 1, dbuf, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
+                     m.massa_acum_g, m.corrente_a);
+            server.sendContent(linhaCu);
+        }
+        server.sendContent("");
+    });
+
+#endif
+}

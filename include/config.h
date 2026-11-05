@@ -35,7 +35,7 @@ namespace IonizadorConfig {
     // VERSÃO DO FIRMWARE (exibida na página de Engenharia e no relatório
     // de comissionamento; incremente a cada build liberada)
     // ========================================================================
-    constexpr const char* FIRMWARE_VERSION = "1.1.0";
+    constexpr const char* FIRMWARE_VERSION = "1.1.1"; // branch V03.1
 
     // ========================================================================
     // LIMITES DE AJUSTE EM BANCADA DOS PARÂMETROS DE TEMPO (NVS)
@@ -93,6 +93,19 @@ namespace IonizadorConfig {
     // (reserva para NTC do terminal, lado seco — fase futura).
     // ========================================================================
     constexpr uint8_t PIN_SENSOR_TEMP          = 32; // ADC1_CH4 (NTC 10k / LM35 / Sensor de Temperatura)
+    // Conversao do sensor de temperatura: divisor com NTC 10k ao +3.3V e resistor
+    // fixo 10k ao GND (conforme HARDWARE_PROTOTIPO.md). Conversao ratiometrica
+    // (modelo Beta): a razao de tensao do ADC cancela a referencia de 3.3V.
+    // BETA=3950K e o valor tipico de NTC 10k - NAO CONFIRMADO com o componente
+    // montado. VALIDAR EM BANCADA (banho quente comparado a termometro) antes de
+    // confiar na protecao termica (corte 60 C / rearme 50 C).
+    constexpr float NTC_BETA_K     = 3950.0f;  // constante Beta do termistor [K]
+    constexpr float NTC_R25_OHM    = 10000.0f; // resistencia nominal do NTC a 25 C [ohm]
+    constexpr float NTC_R_FIXO_OHM = 10000.0f; // resistor fixo do divisor (ao GND) [ohm]
+    constexpr float NTC_T0_K       = 298.15f;  // 25 C em Kelvin
+    // Faixa plausivel da temperatura CALCULADA (fora -> leitura invalida)
+    constexpr float TEMP_CALC_MIN_C = -10.0f;
+    constexpr float TEMP_CALC_MAX_C = 110.0f;
 
     // Canais Analógicos Backup Opcionais (ADC1 dedicada)
     constexpr uint8_t PIN_SENSOR_TENSAO_BACKUP   = 34; // ADC1_CH6 (Divisor resistivo de backup)
@@ -199,6 +212,14 @@ namespace IonizadorConfig {
     constexpr uint8_t  PROBE_PWM_PERCENT   = 5;    // nível baixo de sondagem (0-100%)
     constexpr uint32_t PROBE_DURATION_MS   = 3000; // 3s monitorando sobrecorrente/curto
     constexpr uint32_t STABILIZATION_MS    = 2000; // 2s de estabilização antes da rampa
+    // Detecao de celula sem agua: limiar RELATIVO a corrente ESPERADA na sondagem
+    // (minimo entre o modelo calibrado duty x I nominal e o modelo resistivo
+    // duty x V/R media), em vez de um valor absoluto fixo que disparava falso
+    // positivo com celulas de alta resistencia. Se o limiar resultante cair
+    // abaixo de PROBE_FALHA_LIMIAR_MIN_A, a deteccao e suspensa (fail-safe:
+    // nunca dispara falso positivo; curto-circuito continua detectado).
+    constexpr float PROBE_FALHA_FRACAO_ESPERADA = 0.5f; // dispara se I < 50% da esperada
+    constexpr float PROBE_FALHA_LIMIAR_MIN_A    = 0.002f; // so detecta se o limiar for >= 2 mA
 
     // Inversão Periódica de Polaridade do DRV8871 (0 Hz estático durante o ciclo)
     constexpr uint32_t INVERSAO_INTERVALO_PADRAO_S     = 3600; // Tempo MÁXIMO entre inversões (s)
@@ -251,6 +272,20 @@ namespace IonizadorConfig {
     constexpr uint8_t  PURGA_JANELA_MAX_MIN       = 15;
     constexpr uint8_t  PURGA_MODO_PADRAO          = 1;     // 0=off 1=primeira janela do dia 2=todas as janelas
     constexpr uint8_t  PURGA_MODO_MAX             = 2;
+
+    // ========================================================================
+    // 7b. MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
+    // Corrente do modo "Acompanha a Bomba" (ajustável na página de Engenharia) e
+    // intervalo da limpeza periódica disparada por horas de ionização acumulada.
+    // ========================================================================
+    constexpr uint8_t  MODO_ACOMPANHA_CORRENTE_PCT_PADRAO = 100; // % do alvo nominal
+    constexpr float    LIMPEZA_INTERVALO_HORAS_PADRAO     = 10.0f; // limpeza a cada N horas ionizadas
+    constexpr float    LIMPEZA_INTERVALO_HORAS_MIN        = 0.0f;  // 0 = limpeza periódica desativada
+    constexpr float    LIMPEZA_INTERVALO_HORAS_MAX        = 100.0f;
+
+    // Histerese da agenda: se o override manual terminar a menos deste tempo do
+    // início da próxima janela, essa janela é suprimida (evita reinício imediato).
+    constexpr uint32_t AGENDA_HISTERESE_S = 30; // 30 segundos
     constexpr uint8_t  LIMPEZA_FASE1_PCT          = 25;    // sanduíche 1:2:1 (fixo de fábrica)
     constexpr uint8_t  LIMPEZA_FASE2_PCT          = 50;
 
@@ -343,16 +378,6 @@ struct RegistroFalhaAuditoria {
     float resistividade_ohm;
     bool fluxo_detectado;      // true="Com Fluxo", false="Sem Fluxo"
     uint8_t modo_operacao;     // 0=Manual, 1=Semanal, 2=Choque
-};
-
-// Estrutura de calibração de falhas na NVS
-struct ParametrosFalha {
-    float tensao_min_v;
-    float tensao_max_v;
-    float corrente_max_a;
-    float temp_max_c;
-    float temp_reset_c;
-    uint32_t dead_time_ms;
 };
 
 // Resultado do cálculo de dosagem de cobre (PPM)

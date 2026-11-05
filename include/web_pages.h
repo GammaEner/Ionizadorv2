@@ -45,6 +45,86 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     .conn-ok { background: #064e3b !important; color: #a7f3d0 !important; border: 1px solid #059669 !important; }
     .conn-warn { background: #451a03 !important; color: #fde68a !important; border: 1px solid #d97706 !important; }
     .conn-err { background: #450a0a !important; color: #fca5a5 !important; border: 1px solid #dc2626 !important; }
+
+    /* TOPBAR: SUBTÍTULO (DIA/HORA + MODO) */
+    .top-sub { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--muted); font-weight: 600; }
+    .top-sub #top-modo-nome { color: var(--cyan); }
+    .top-dot { color: #334155; }
+
+    /* ÍCONE DE SINAL WI-FI (ESTILO CELULAR, 4 BARRAS) */
+    .wifi-signal { display: flex; align-items: flex-end; gap: 2px; height: 18px; padding: 2px 4px; opacity: 0.4; transition: opacity 0.2s; }
+    .wifi-signal .bar { width: 4px; border-radius: 1px; background: #334155; }
+    .wifi-signal .bar.b1 { height: 5px; }
+    .wifi-signal .bar.b2 { height: 8px; }
+    .wifi-signal .bar.b3 { height: 12px; }
+    .wifi-signal .bar.b4 { height: 16px; }
+    .wifi-signal .bar.on { background: var(--green); box-shadow: 0 0 4px rgba(16,185,129,0.6); }
+    .wifi-signal.stale .bar.on { background: var(--red); box-shadow: none; }
+
+    /* SELETOR DE MODO DE OPERAÇÃO (LINHA DESTACADA) */
+    .modo-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .modo-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+      color: var(--muted); cursor: pointer; transition: 0.15s; }
+    .modo-btn .modo-ico { font-size: 1.15rem; line-height: 1; }
+    .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
+    .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
+    .modo-btn:active { transform: scale(0.97); }
+
+    /* DICA ACIMA DO SELETOR DE MODO */
+    .modo-hint { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 6px; }
+
+    /* FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) */
+    .status-op-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      transition: all 0.3s ease;
+    }
+    .status-op-box.ionizando {
+      border-color: var(--green);
+      box-shadow: 0 0 12px rgba(16,185,129,0.25);
+    }
+    .status-op-box.ionizando .status-op-icon {
+      animation: statusPulse 1.5s ease-in-out infinite;
+    }
+    @keyframes statusPulse {
+      0%, 100% { opacity: 0.8; transform: scale(1); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .status-op-content {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .status-op-icon {
+      font-size: 1.1rem;
+      line-height: 1;
+    }
+    .status-op-text {
+      flex: 1;
+      min-width: 120px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .status-op-detail {
+      font-size: 0.65rem;
+      color: var(--muted);
+      font-family: monospace;
+      white-space: nowrap;
+    }
+    .status-op-box.ionizando .status-op-text { color: var(--green); }
+    .status-op-box.ionizando .status-op-detail { color: var(--green); }
+
+    /* SELETOR DE HORA/MINUTO DAS JANELAS (substitui o input nativo type=time) */
+    .win-time-lbl { font-size: 0.6rem; color: var(--muted); display: block; margin-bottom: 3px; }
+    .win-time-sel { display: flex; align-items: center; gap: 4px; }
+    .win-time-sel select { flex: 1; text-align: center; padding: 7px 4px; font-size: 0.82rem; font-weight: 700; }
+    .win-colon { color: var(--cyan); font-weight: 800; }
     
     /* NAVEGAÇÃO DE ABAS */
     .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
@@ -247,16 +327,44 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
   <!-- CONTAINER DE TOASTS VISUAIS -->
   <div id="toast-box"></div>
 
-  <!-- CABEÇALHO COM ESTADO DO SISTEMA E INDICADOR FIXO DE CONEXÃO -->
+  <!-- CABEÇALHO: TÍTULO + DIA/HORA + MODO · ESTADO DO SISTEMA · SINAL WI-FI -->
   <div class="top">
     <div>
       <div class="title">Ionizador <span>Smart V1</span></div>
-      <div style="font-size:0.65rem; color:var(--muted);" id="device-id">ESP32 &bull; DRV8871 + INA226</div>
+      <div class="top-sub">
+        <span id="top-dia-hora">--/-- --:--</span>
+        <span class="top-dot">•</span>
+        <span id="top-modo-nome">Acompanha a Bomba</span>
+      </div>
     </div>
     <div class="badge-col">
       <span class="badge" id="st-badge">INICIANDO</span>
-      <span class="badge conn-ok" id="conn-badge">● Conectado</span>
-      <span class="badge" id="pol-badge">POL: DIRETA</span>
+      <div class="wifi-signal" id="wifi-signal" title="Wi-Fi">
+        <span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span><span class="bar b4"></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- SELETOR DE MODO DE OPERAÇÃO (MANUAL · AGENDADO · ACOMPANHA A BOMBA) -->
+  <div class="modo-hint">Selecione o modo de funcionamento</div>
+  <div class="modo-bar" id="modo-bar">
+    <button class="modo-btn" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
+      <span class="modo-ico">🌀</span><span class="modo-txt">Acompanha a Bomba</span>
+    </button>
+    <button class="modo-btn" id="modo-btn-agendado" onclick="selecionarModo('AGENDADO')">
+      <span class="modo-ico">📅</span><span class="modo-txt">Agendado</span>
+    </button>
+    <button class="modo-btn" id="modo-btn-manual" onclick="selecionarModo('MANUAL')">
+      <span class="modo-ico">✋</span><span class="modo-txt">Manual</span>
+    </button>
+  </div>
+
+  <!-- FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) -->
+  <div class="status-op-box" id="status-op-box" style="display:none;">
+    <div class="status-op-content">
+      <span class="status-op-icon" id="status-op-icon">🌀</span>
+      <span class="status-op-text" id="status-op-text">Aguardando...</span>
+      <span class="status-op-detail" id="status-op-detail"></span>
     </div>
   </div>
 
@@ -271,7 +379,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <strong id="banner-falha-cod">FALHA ATIVA</strong>: <span id="banner-falha-msg">Sistema bloqueado por segurança.</span>
   </div>
   <div class="banner choque" id="banner-choque">
-    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO (corrente regulada)</strong>: Desincrustação 1:2:1 ativa. Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
+    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO</strong> — Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
 
   <!-- CARDS RÁPIDOS SUPERIORES -->
@@ -303,6 +411,13 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     <!-- CONTROLE MANUAL CONVENCIONAL -->
     <div class="section-box">
       <div class="section-title">Controle Manual de Ionização</div>
+      
+      <!-- Aviso quando modo não é MANUAL -->
+      <div id="manual-modo-aviso" style="display:none; padding:10px; background:#1e293b; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; color:var(--amber); font-size:0.7rem; line-height:1.5;">
+        <strong>⚠️ Modo incompatível:</strong> O controle manual só funciona no modo <strong>✋ Manual</strong>.<br>
+        Modo atual: <span id="manual-modo-atual" style="color:var(--cyan);"></span>.<br>
+        <button onclick="selecionarModo('MANUAL')" style="margin-top:8px; padding:6px 12px; background:var(--cyan); color:#020617; border:none; border-radius:6px; font-weight:700; font-size:0.7rem;">✋ Alternar para Modo Manual</button>
+      </div>
       
       <div class="slider-container">
         <div class="slider-header">
@@ -471,59 +586,65 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       <p id="vol-aviso" style="font-size:0.68rem; color:#fbbf24; margin-top:6px; display:none;">⚠️ Defina o volume da piscina para habilitar a dosagem.</p>
     </div>
 
+    <!-- MEDIÇÕES DE COBRE (SIMPLES PARA USUÁRIO COMUM) -->
     <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
       <div class="section-title" style="color:#67e8f9;">
-        <span>💧 Dosagem de Cobre (Calculadora PPM)</span>
-        <span class="badge" id="ppm-status-badge">DOSAGEM</span>
+        <span>💧 Medições de Cobre</span>
+        <span class="badge" id="cu-status-badge">MONITORAMENTO</span>
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
-        Insira o resultado medido na fita teste ou fotômetro. O algoritmo calcula a massa de cobre necessária e o tempo recomendado de ionização a 1.0A (1.185 g/Ah pela Lei de Faraday).
+        Registre medições do kit de teste (fita/fotômetro) para acompanhar o residual de cobre. O sistema estima o PPM atual baseado na carga aplicada e decaimento natural.
       </p>
 
-      <!-- SELETOR DE FASE: INICIAL VS MANUTENÇÃO -->
-      <div class="ppm-tabs">
-        <div class="ppm-tab active" id="tab-fase-ini" onclick="selecionarFasePPM('inicial')">
-          🚀 Fase Inicial (Frequente)
+      <!-- Status atual: PPM estimado + última medição -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">PPM Estimado Atual</div>
+          <div id="cu-ppm-estimado" style="font-size:1.4rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- ppm</div>
+          <div id="cu-status-texto" style="font-size:0.62rem; color:var(--muted); margin-top:2px;">—</div>
         </div>
-        <div class="ppm-tab" id="tab-fase-man" onclick="selecionarFasePPM('manutencao')">
-          🛡️ Fase Manutenção (Espaçada)
+        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
+          <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Última Medição</div>
+          <div id="cu-ultima-medicao" style="font-size:1.4rem; font-weight:900; font-family:monospace; color:#38bdf8;">— ppm</div>
+          <div id="cu-dias-medicao" style="font-size:0.65rem; color:var(--muted); margin-top:2px;">Nenhuma medição registrada</div>
         </div>
       </div>
 
-      <div id="ppm-orientacao-box" style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:8px; font-size:0.68rem; color:#bae6fd; margin-bottom:10px; line-height:1.4;">
-        <!-- Preenchido via JS conforme a fase selecionada -->
+      <!-- Guia de medição (estático) -->
+      <p style="color:#94a3b8; font-size:0.65rem; margin-bottom:10px; line-height:1.4;">
+        <strong style="color:#bae6fd;">Guia de medição:</strong> fase inicial — teste a cada 2 a 3 dias até o residual ficar em 0,30–0,40 ppm; manutenção — a cada 7 a 15 dias (0,20–0,40 ppm).
+      </p>
+
+      <!-- Horas estimadas para atingir o alvo (modelo Faraday, 100% de corrente) -->
+      <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; margin-bottom:10px;">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <span style="font-size:0.68rem; color:#bae6fd;">Horas p/ atingir o alvo (0,30 ppm)</span>
+          <span id="cu-horas-alvo" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">-- h</span>
+        </div>
+        <div style="font-size:0.6rem; color:#7dd3fc; margin-top:3px; line-height:1.35;">Estimativa pelo modelo de Faraday, assumindo 100% de corrente nominal. Faixa segura: 0,20–0,40 ppm.</div>
       </div>
 
+      <!-- Input nova medição -->
+      <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
+        <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit de teste" style="text-align:center; font-size:1rem;">
+        <button class="btn-act" onclick="registrarMedicaoCobre()" style="background:#10b981; color:#020617; font-weight:800; padding:10px 16px;">
+          📥 Registrar
+        </button>
+      </div>
+
+      <!-- Ações: histórico + exportar -->
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-        <div>
-          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Medido (Atual):</span>
-          <input type="number" id="inp-ppm-atual" step="0.05" min="0" max="2.0" value="0.05">
-        </div>
-        <div>
-          <span style="font-size:0.65rem; color:var(--muted); display:block; margin-bottom:3px;">PPM Alvo (0.20 a 0.40):</span>
-          <input type="number" id="inp-ppm-alvo" step="0.05" min="0.20" max="0.40" value="0.30">
-        </div>
+        <button class="btn-act" onclick="toggleHistoricoCobre()" id="btn-cu-historico" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border);">
+          📋 Ver Histórico
+        </button>
+        <a href="/api/cobre/exportar.csv" download="historico_cobre.csv" class="btn-act" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; text-align:center; text-decoration:none; display:flex; align-items:center; justify-content:center; gap:6px;">
+          ⬇️ Exportar CSV
+        </a>
       </div>
 
-      <button class="btn-act btn-start" id="btn-calc-ppm" onclick="calcularDosagemPPM()" style="margin-bottom:10px; background:var(--cyan); color:#020617; font-weight:800;">
-        📊 Calcular Dosagem &amp; Horas
-      </button>
-
-      <!-- RESULTADO DO CÁLCULO DE TEMPO E MASSA -->
-      <div style="background:#082f49; border:1px solid #0284c7; border-radius:8px; padding:10px; text-align:center;">
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:4px;">
-          <div>
-            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Massa de Cobre</div>
-            <div id="ppm-resultado-massa" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- g</div>
-          </div>
-          <div>
-            <div style="font-size:0.62rem; color:#7dd3fc; text-transform:uppercase; font-weight:700;">Horas Recomendadas</div>
-            <div id="ppm-resultado-horas" style="font-size:1.3rem; font-weight:900; font-family:monospace; color:#38bdf8;">--.- h</div>
-          </div>
-        </div>
-        <div id="ppm-recomendacao-txt" style="font-size:0.68rem; color:#e0f2fe; margin-top:4px; line-height:1.35;">
-          Clique em "Calcular Dosagem" para consultar o algoritmo do ESP32.
-        </div>
+      <!-- Histórico expansível -->
+      <div id="cu-historico-box" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #1a2436;">
+        <div style="font-size:0.65rem; color:#94a3b8; line-height:1.5; max-height:200px; overflow-y:auto;" id="cu-historico-lista"></div>
       </div>
     </div>
 
@@ -607,10 +728,9 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     let diaAtivo = 1; // Segunda
     let modoChoqueAtivo = false;
     let manualAtivoUI = false; // estado do controle manual informado pelo ESP32
+    let ionizandoUI = false;   // true quando ionizando em QUALQUER modo (atualizado pelo polling)
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
-    let fasePpmAtual = 'inicial';
-
     // Rastreamento resiliente de conexão e heartbeat com o ESP32
     let ultimaAtualizacaoSucesso = Date.now();
     let atualizacaoEmAndamento = false;
@@ -668,26 +788,194 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // =========================================================================
-    // INDICADOR DE CONEXÃO FIXO COM CONTADOR DE TEMPO E WATCHDOG VISUAL
+    // INDICADOR DE CONEXÃO (HEARTBEAT) + SINAL WI-FI (ÍCONE ESTILO CELULAR)
     // =========================================================================
     function atualizarIndicadorConexao() {
-      const badge = document.getElementById('conn-badge');
-      if (!badge) return;
-      const agora = Date.now();
-      const segPassados = Math.floor((agora - ultimaAtualizacaoSucesso) / 1000);
+      const icon = document.getElementById('wifi-signal');
+      if (!icon) return;
+      const segPassados = Math.floor((Date.now() - ultimaAtualizacaoSucesso) / 1000);
+      icon.classList.toggle('stale', segPassados >= 5);
+    }
 
-      if (segPassados < 3) {
-        badge.className = "badge conn-ok";
-        badge.textContent = "● Conectado";
-      } else if (segPassados < 5) {
-        badge.className = "badge conn-warn";
-        badge.textContent = `● Reconectando... há ${segPassados}s`;
-      } else {
-        badge.className = "badge conn-err";
-        badge.textContent = `● Desconectado — última atualização há ${segPassados}s`;
+    // Atualiza as barras do ícone de Wi-Fi conforme o RSSI (limiares de mercado)
+    function atualizarWifiIcon(rssiDbm, conectado) {
+      const icon = document.getElementById('wifi-signal');
+      if (!icon) return;
+      let n = 0;
+      if (conectado) {
+        if (rssiDbm >= -50) n = 4;
+        else if (rssiDbm >= -60) n = 3;
+        else if (rssiDbm >= -70) n = 2;
+        else if (rssiDbm >= -80) n = 1;
+        else n = 0;
+      }
+      ['b1','b2','b3','b4'].forEach((c, i) => {
+        const b = icon.querySelector('.' + c);
+        if (b) b.classList.toggle('on', i < n);
+      });
+      icon.title = conectado ? ('Wi-Fi conectado \u00b7 ' + rssiDbm + ' dBm') : 'Sem Wi-Fi (AP ativo)';
+    }
+
+    // Relógio local do topo (dia da semana + hora)
+    function atualizarDiaHora() {
+      const el = document.getElementById('top-dia-hora');
+      if (!el) return;
+      const d = new Date();
+      const dias = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+      el.textContent = dias[d.getDay()] + ' ' +
+        String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    }
+
+    // =========================================================================
+    // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
+    // =========================================================================
+    const MODO_NOMES = { ACOMPANHA_BOMBA: 'Acompanha a Bomba', AGENDADO: 'Agendado', MANUAL: 'Manual' };
+    const MODO_DESC = {
+      ACOMPANHA_BOMBA: 'O ionizador segue a energização (junto com a bomba, por timer externo).',
+      AGENDADO: 'Opera apenas nas janelas semanais programadas.',
+      MANUAL: 'Liga somente por comando manual.'
+    };
+    const ESTADO_LABEL = {
+      BOOT: 'INICIANDO', OFF: 'EM ESPERA', PRE_BOMBA: 'PREPARANDO',
+      SONDAGEM: 'VERIFICANDO', ESTABILIZANDO: 'AJUSTANDO',
+      RAMPA_SUBIDA: 'IONIZANDO', RUNNING: 'IONIZANDO', RAMPA_DESCIDA: 'DESLIGANDO',
+      POS_BOMBA: 'FINALIZANDO', AGUARDA_TEMP: 'ESPERA TÉRMICA', FAULT: 'FALHA'
+    };
+    let modoUsuarioUI = 'ACOMPANHA_BOMBA';
+
+    function atualizarModoUI(modo) {
+      if (!modo || !MODO_NOMES[modo]) return;
+      modoUsuarioUI = modo;
+      const map = { ACOMPANHA_BOMBA: 'modo-btn-acompanha', AGENDADO: 'modo-btn-agendado', MANUAL: 'modo-btn-manual' };
+      Object.keys(map).forEach(k => { const el = document.getElementById(map[k]); if (el) el.classList.remove('active'); });
+      const ativo = document.getElementById(map[modo]);
+      if (ativo) ativo.classList.add('active');
+      const nomeEl = document.getElementById('top-modo-nome');
+      if (nomeEl) nomeEl.textContent = MODO_NOMES[modo];
+      
+      // Atualiza aviso de modo incompatível na aba Manual
+      const avisoEl = document.getElementById('manual-modo-aviso');
+      const modoAtualEl = document.getElementById('manual-modo-atual');
+      if (avisoEl && modoAtualEl) {
+        if (modo === 'MANUAL') {
+          avisoEl.style.display = 'none';
+        } else {
+          avisoEl.style.display = 'block';
+          modoAtualEl.textContent = MODO_NOMES[modo];
+        }
       }
     }
 
+    async function selecionarModo(modo) {
+      if (modo === modoUsuarioUI) return;
+      
+      // Se o modo manual estiver ativo (ionizando), pará-lo antes de trocar de modo
+      if (manualAtivoUI) {
+        if (!confirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) {
+          return;
+        }
+        // Para o modo manual antes de trocar
+        await pararManual();
+        // Pequeno delay para garantir que o comando foi processado
+        await new Promise(r => setTimeout(r, 300));
+      } else {
+        if (!confirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || ''))) return;
+      }
+      
+      try {
+        const res = await fetch('/api/modo', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ modo: modo })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
+        atualizarModoUI(d.modo || modo);
+        
+        // Auto-navegação para aba correspondente ao modo
+        const abaPorModo = { MANUAL: 'manual', AGENDADO: 'semanal' };
+        if (abaPorModo[modo]) {
+          trocarAba(abaPorModo[modo]);
+        }
+        
+        exibirToast('Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
+        setTimeout(atualizarDados, 400);
+      } catch (e) {
+        exibirToast('Sem comunicação com o ESP32.', 'erro');
+      }
+    }
+
+    // =========================================================================
+    // FAIXA DE STATUS DE OPERAÇÃO - Mostra se está ionizando em QUALQUER modo
+    // =========================================================================
+    function atualizarStatusOperacao(d) {
+      const box = document.getElementById('status-op-box');
+      const iconEl = document.getElementById('status-op-icon');
+      const textEl = document.getElementById('status-op-text');
+      const detailEl = document.getElementById('status-op-detail');
+      if (!box || !iconEl || !textEl || !detailEl) return;
+
+      const estado = d.estado || 'OFF';
+      const modo = modoUsuarioUI || 'ACOMPANHA_BOMBA';
+      const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
+      const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+      const modoAcompPct = d.modo_acompanha_pct !== undefined ? d.modo_acompanha_pct : 100;
+
+      // Critério de ionização: PWM > 0 OU estado em rampa/running
+      const ionizando = (pwmAtual > 0) || ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(estado);
+
+      // Sempre mostra a faixa
+      box.style.display = 'block';
+      box.classList.toggle('ionizando', ionizando);
+
+      // Configuração por modo
+      let icon = '🌀';
+      let text = '';
+      let detail = '';
+
+      if (modo === 'MANUAL') {
+        icon = '✋';
+        if (ionizando) {
+          text = 'Manual ativo · IONIZANDO';
+          detail = pwmAtual + '%';
+        } else {
+          text = 'Manual · parado';
+          detail = 'Aguardando comando';
+        }
+      } else if (modo === 'AGENDADO') {
+        icon = '📅';
+        // Se firmware expõe agenda_rodando, usa; senão calcula localmente
+        const agendaRodando = d.agenda_rodando === true;
+        const agendaDia = d.agenda_dia;
+        const agendaJanela = d.agenda_janela;
+        
+        if (ionizando && agendaRodando && agendaDia !== undefined && agendaJanela !== undefined) {
+          const dias = ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'];
+          const janela = agenda[agendaDia]?.[agendaJanela];
+          text = 'Janela em curso · IONIZANDO';
+          detail = (janela ? (dias[agendaDia] + ' ' + janela.ini + '–' + janela.fim) : 'Janela ' + (agendaJanela + 1)) + ' · ' + pwmAtual + '%';
+        } else if (ionizando) {
+          text = 'Agendado · IONIZANDO';
+          detail = pwmAtual + '%';
+        } else {
+          text = 'Agendado · aguardando janela';
+          detail = 'Próxima janela habilitada';
+        }
+      } else { // ACOMPANHA_BOMBA
+        icon = '🌀';
+        if (ionizando) {
+          text = 'Acompanha Bomba · IONIZANDO';
+          detail = 'Bomba LIGADA · alvo ' + modoAcompPct + '%';
+        } else {
+          text = 'Acompanha Bomba · aguardando';
+          detail = bombaLig ? 'Bomba LIGADA (preparando...)' : 'Aguardando bomba...';
+        }
+      }
+
+      iconEl.textContent = icon;
+      textEl.textContent = text;
+      detailEl.textContent = detail;
+    }
+    
     function formatarTempoHHMMSS(segundos) {
       const sTotal = Math.max(0, Math.floor(segundos));
       const h = String(Math.floor(sTotal / 3600)).padStart(2, '0');
@@ -735,6 +1023,17 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
         return;
       }
+      
+      // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
+      if (modoUsuarioUI !== 'MANUAL') {
+        if (!confirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?')) {
+          return;
+        }
+        await selecionarModo('MANUAL');
+        // Aguarda a troca de modo ser processada
+        await new Promise(r => setTimeout(r, 500));
+      }
+      
       const pwm = parseInt(document.getElementById('pwm-slider').value);
       if (!(pwm > 0)) {
         exibirToast("Ajuste a potência (slider) antes de ligar.", "aviso");
@@ -868,11 +1167,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // Bloqueios mútuos Manual x Modo Choque + aparência do botão de controle manual
+    // Também desabilita controles manuais quando o modo NÃO é MANUAL
     function atualizarBloqueiosModo() {
       const btnLigar = document.getElementById('btn-manual-ligar');
       const btnParar = document.getElementById('btn-manual-parar');
       const btnChoque = document.getElementById('btn-choque-toggle');
       const slider = document.getElementById('pwm-slider');
+
+      const modoNaoManual = modoUsuarioUI !== 'MANUAL';
+      const desabilitarManual = modoChoqueAtivo || modoNaoManual;
 
       // Manual ativo -> inibe o Modo Choque
       if (btnChoque) {
@@ -880,15 +1183,23 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
         btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
       }
-      // Limpeza ativa -> inibe o controle Manual (slider e ambos os botões esmaecem)
-      if (slider) slider.disabled = modoChoqueAtivo;
+      // Limpeza ativa OU modo não-Manual -> inibe o controle Manual
+      if (slider) slider.disabled = desabilitarManual;
       if (btnLigar) {
-        btnLigar.disabled = modoChoqueAtivo;
-        btnLigar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+        btnLigar.disabled = desabilitarManual;
+        btnLigar.style.opacity = desabilitarManual ? '0.45' : '1';
+        if (modoNaoManual) {
+          btnLigar.title = 'Selecione o modo ✋ Manual para usar este controle';
+        } else if (modoChoqueAtivo) {
+          btnLigar.title = 'Indisponível durante Limpeza de Eletrodos';
+        } else {
+          btnLigar.title = '';
+        }
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
         btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
       }
       if (btnParar) {
+        // Parar sempre disponível se manual ativo (segurança), exceto durante choque
         btnParar.disabled = !manualAtivoUI || modoChoqueAtivo;
         btnParar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
       }
@@ -966,98 +1277,8 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       } catch (e) {}
     }
 
-    // =========================================================================
-    // BLOCO 3A: MEDIÇÃO E CALCULADORA DE DOSAGEM DE COBRE (PPM)
-    // =========================================================================
-    function selecionarFasePPM(fase) {
-      fasePpmAtual = fase;
-      document.getElementById('tab-fase-ini').classList.toggle('active', fase === 'inicial');
-      document.getElementById('tab-fase-man').classList.toggle('active', fase === 'manutencao');
-
-      const orientacao = document.getElementById('ppm-orientacao-box');
-      const badge = document.getElementById('ppm-status-badge');
-      const inpAlvo = document.getElementById('inp-ppm-alvo');
-
-      if (fase === 'inicial') {
-        badge.textContent = "DOSAGEM ELEVADA";
-        badge.style.background = "#0e3a53";
-        inpAlvo.value = "0.40"; // Teto da faixa segura (0.20 a 0.40 ppm)
-        orientacao.innerHTML = "<strong>Fase Inicial (Tratamento Rápido)</strong>: Realize testes com fita/fotômetro <strong>a cada 2 a 3 dias</strong> até que o residual atinja entre 0.30 e 0.40 PPM.";
-      } else {
-        badge.textContent = "ESTABILIDADE";
-        badge.style.background = "#064e3b";
-        inpAlvo.value = "0.30"; // Alvo ótimo de fábrica
-        orientacao.innerHTML = "<strong>Fase de Manutenção</strong>: Medições <strong>espaçadas a cada 7 a 15 dias</strong> para garantir residual estável de 0.20 a 0.40 PPM sem risco de manchas.";
-      }
-      calcularDosagemPPM();
-    }
-
-    async function calcularDosagemPPM() {
-      const medido = parseFloat(document.getElementById('inp-ppm-atual').value) || 0;
-      const alvo = parseFloat(document.getElementById('inp-ppm-alvo').value) || 0.30;
-      const fase = fasePpmAtual;
-
-      if (alvo < 0.20 || alvo > 0.40) {
-        exibirToast("Alvo PPM deve estar entre 0.20 e 0.40 (faixa segura de cobre)", "aviso");
-      }
-
-      const btn = document.getElementById('btn-calc-ppm');
-      if (btn) {
-        btn.disabled = true;
-        btn.textContent = '⏳ Calculando via ESP32...';
-      }
-
-      try {
-        const res = await fetch('/api/ppm/calcular', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ppm_atual: medido, ppm_alvo: alvo, fase: fase})
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = await res.json();
-
-        const massaG = Number(d.massa_cu_g || 0);
-        const horasH = Number(d.horas_recomendadas || 0);
-
-        document.getElementById('ppm-resultado-massa').textContent = `${massaG.toFixed(2)} g`;
-        document.getElementById('ppm-resultado-horas').textContent = `${horasH.toFixed(1)} h`;
-
-        if (horasH <= 0.05) {
-          document.getElementById('ppm-recomendacao-txt').textContent = 
-            `PPM medido (${medido.toFixed(2)}) já atingiu o alvo (${alvo.toFixed(2)}). Nenhuma dosagem necessária no momento.`;
-          exibirToast("Nível de cobre já adequado. Nenhuma dosagem necessária.", "sucesso");
-        } else {
-          document.getElementById('ppm-recomendacao-txt').textContent = 
-            `Necessário dosar ${massaG.toFixed(2)}g de cobre puro (${horasH.toFixed(1)}h a 1.0A). Indicado aplicar via Modo Choque ou janelas semanais.`;
-          exibirToast(`Cálculo concluído: ${horasH.toFixed(1)}h necessárias (${massaG.toFixed(2)}g Cu)`, "sucesso");
-        }
-      } catch (e) {
-        console.warn("[PPM] Fallback local de cálculo:", e);
-        const vol = lerMilhar('inp-piscina-vol');
-        const delta = Math.max(0, alvo - medido);
-        const massa = (delta * vol) / 1000.0;
-        const horas = massa / 1.185; // Lei de Faraday a 1.0A
-
-        document.getElementById('ppm-resultado-massa').textContent = `${massa.toFixed(2)} g`;
-        document.getElementById('ppm-resultado-horas').textContent = `${horas.toFixed(1)} h`;
-        document.getElementById('ppm-recomendacao-txt').textContent = 
-          `Cálculo local: ${massa.toFixed(2)}g de Cu (~${horas.toFixed(1)}h a 1.0A para ${vol.toLocaleString('pt-BR')} L).`;
-        exibirToast(`Cálculo local estimado: ${horas.toFixed(1)}h de ionização`, "info");
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          btn.textContent = '📊 Calcular Dosagem & Horas';
-        }
-      }
-    }
-
-    function aplicarTempoCalculado() {
-      const texto = document.getElementById('ppm-resultado-horas').textContent;
-      const horas = Math.max(1, Math.min(6, Math.round(parseFloat(texto) || 2)));
-      document.getElementById('sel-choque-horas').value = horas;
-      trocarAba('manual');
-      exibirToast(`Tempo de ${horas}h configurado para o Modo Choque!`, "sucesso");
-    }
+    // BLOCO 3A: DOSAGEM DE COBRE — a antiga calculadora foi removida; o card de
+    // medições exibe diretamente as horas estimadas para atingir o alvo (0,30 ppm).
 
     // Formata o campo com separador de milhar (ex.: 40.000)
     function formatarMilhar(el) {
@@ -1165,17 +1386,21 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             </label>
           </div>
           <div class="win-fields">
-            <div>
-              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Início</span>
-              <input type="time" value="${j.ini}" 
-                oninput="atualizarHorarioJanela(${idx}, 'ini', this.value)" 
-                onchange="atualizarHorarioJanela(${idx}, 'ini', this.value)">
+            <div class="win-time">
+              <span class="win-time-lbl">Início</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'ini','h',this.value)">${opcoesHora(j.ini)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'ini','m',this.value)">${opcoesMinuto(j.ini)}</select>
+              </div>
             </div>
-            <div>
-              <span style="font-size:0.6rem; color:var(--muted); display:block; margin-bottom:2px;">Fim</span>
-              <input type="time" value="${j.fim}" 
-                oninput="atualizarHorarioJanela(${idx}, 'fim', this.value)" 
-                onchange="atualizarHorarioJanela(${idx}, 'fim', this.value)">
+            <div class="win-time">
+              <span class="win-time-lbl">Fim</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'fim','h',this.value)">${opcoesHora(j.fim)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'fim','m',this.value)">${opcoesMinuto(j.fim)}</select>
+              </div>
             </div>
           </div>
           <div class="win-slider-box">
@@ -1206,6 +1431,28 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
     function atualizarHorarioJanela(idx, campo, valor) {
       agenda[diaAtivo][idx][campo] = valor;
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+    }
+
+    // Constrói as opções de hora (00-23) e minuto (00-55, passo 5) para os selects das janelas
+    function opcoesHora(hhmm) {
+      const h = (hhmm || '00:00').split(':')[0];
+      let s = '';
+      for (let i = 0; i < 24; i++) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === h ? ' selected' : ''}>${v}h</option>`; }
+      return s;
+    }
+    function opcoesMinuto(hhmm) {
+      const m = (hhmm || '00:00').split(':')[1] || '00';
+      let s = '';
+      for (let i = 0; i < 60; i += 5) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === m ? ' selected' : ''}>${v}</option>`; }
+      return s;
+    }
+    function atualizarHoraJanela(idx, campo, parte, valor) {
+      const cur = (agenda[diaAtivo][idx][campo] || '00:00').split(':');
+      const h = (parte === 'h') ? valor : cur[0];
+      const m = (parte === 'm') ? valor : (cur[1] || '00');
+      agenda[diaAtivo][idx][campo] = h + ':' + m;
       agendaModificada = true;
       verificarEExibirAlertaConflito();
     }
@@ -1410,9 +1657,19 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         const horasAtivas = d.horas_ativas || 0;
 
         // Atualização dos elementos
-        document.getElementById('st-badge').textContent = d.estado || 'OFF';
-        const polBadge = document.getElementById('pol-badge');
-        if (polBadge) polBadge.textContent = polDireta ? 'POL: DIRETA' : 'POL: REVERSA';
+        document.getElementById('st-badge').textContent = ESTADO_LABEL[d.estado] || d.estado || 'EM ESPERA';
+        if (d.modo) atualizarModoUI(d.modo);
+        
+        // ---- FAIXA DE STATUS DE OPERAÇÃO (todos os modos) ----
+        atualizarStatusOperacao(d);
+        
+        // ---- IONIZANDO GLOBAL (para badge no topo) ----
+        ionizandoUI = (pwmAtual > 0) ||
+          ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(d.estado || 'OFF');
+        
+        atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
+                          d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
+        atualizarDiaHora();
         document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
         document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
@@ -1550,12 +1807,15 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // Inicialização da interface
-    selecionarFasePPM('inicial');
+    // Calculadora de dosagem PPM removida: o card de medições exibe diretamente
+    // as horas estimadas para atingir o alvo (0,30 ppm). Atualização em carregarStatusCobre().
     renderizarJanelas();
     carregarAgendaServidor();
 
     // Timer de 1s para o badge de conexão com contador regressivo/progressivo
     setInterval(atualizarIndicadorConexao, 1000);
+    setInterval(atualizarDiaHora, 10000);
+    atualizarDiaHora();
     // Polling contínuo de dados
     setInterval(atualizarDados, 1000);
     atualizarDados();
@@ -1600,15 +1860,14 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
       });
 
       // Enhanced button state management with visual feedback
+      // NOTA: title é controlado por atualizarBloqueiosModo() (respeita modo/choque)
       function atualizarEstadoBotaoManual() {
         if (manualAtivoUI) {
           btnManualLigar.classList.add('manual-on', 'press-effect');
           btnManualLigar.textContent = '● MANUAL ATIVO';
-          btnManualLigar.title = 'Modo Manual Ativo - slider ajusta a potência';
         } else {
           btnManualLigar.classList.remove('manual-on', 'press-effect');
           btnManualLigar.textContent = '▶ Ligar Manual';
-          btnManualLigar.title = 'Iniciar controle manual de ionização';
         }
       }
 
@@ -1619,7 +1878,7 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     }
 
     // ========================================================================
-    // STATUS INDICATORS - SYSTEM STATUS BADGES
+    // STATUS INDICATORS - SYSTEM STATUS BADGES (mostra TODOS os modos)
     // ========================================================================
     function initStatusIndicators() {
       const topbar = document.querySelector('.top');
@@ -1640,12 +1899,47 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
             0%, 100% { opacity: 0.8; transform: scale(1); }
             50% { opacity: 1; transform: scale(1.02); }
           }
+          @keyframes modePulse {
+            0%, 100% { opacity: 0.9; }
+            50% { opacity: 1; }
+          }
           .status-indicator {
             transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            border-radius: 999px;
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            border: 1px solid;
+            animation: modePulse 2s ease-in-out infinite;
           }
           .status-indicator:hover {
             transform: translateY(-1px);
             box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          }
+          .status-indicator.manual-active {
+            background: var(--cyan-glow);
+            color: var(--cyan);
+            border-color: var(--cyan);
+          }
+          .status-indicator.agendado-active {
+            background: #172554;
+            color: #60a5fa;
+            border-color: #1e40af;
+          }
+          .status-indicator.acompanha-active {
+            background: #064e3b;
+            color: #a7f3d0;
+            border-color: #059669;
+          }
+          .status-indicator.fault {
+            background: #450a0a;
+            color: #fca5a5;
+            border-color: #dc2626;
+            animation: faultPulse 1s ease-in-out infinite;
           }
         `;
         document.head.appendChild(style);
@@ -1657,18 +1951,45 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
 
         const badges = [];
 
-        // Manual mode indicator
-        if (manualAtivoUI) {
+        // Indicador do MODO DE OPERAÇÃO ATUAL (sempre visível)
+        const modoIcons = {
+          'MANUAL': '✋',
+          'AGENDADO': '📅',
+          'ACOMPANHA_BOMBA': '🌀'
+        };
+        const modoLabels = {
+          'MANUAL': 'MANUAL',
+          'AGENDADO': 'AGENDADO',
+          'ACOMPANHA_BOMBA': 'ACOMPANHA'
+        };
+        const modoClasses = {
+          'MANUAL': 'manual-active',
+          'AGENDADO': 'agendado-active',
+          'ACOMPANHA_BOMBA': 'acompanha-active'
+        };
+
+        const modoAtual = modoUsuarioUI || 'ACOMPANHA_BOMBA';
+        badges.push(`
+          <div class="status-indicator ${modoClasses[modoAtual] || ''}">
+            <span>${modoIcons[modoAtual] || '🌀'}</span>
+            <span>${modoLabels[modoAtual] || 'ACOMPANHA'}</span>
+          </div>
+        `);
+
+        // Indicador IONIZANDO - aparece em QUALQUER modo quando está ionizando
+        // ionizandoUI é atualizado pelo polling em atualizarDados()
+        if (typeof ionizandoUI === 'boolean' && ionizandoUI) {
           badges.push(`
-            <div class="status-indicator manual-active">
-              <span>⚡</span>
-              <span>MANUAL</span>
+            <div class="status-indicator manual-active" style="animation: none; background: var(--green); color: #020617; border-color: var(--green);">
+              <span>●</span>
+              <span>IONIZANDO</span>
             </div>
           `);
         }
 
-        // Fault indicator - checked via estadoSistema
-        if (typeof estadoSistema !== 'undefined' && estadoSistema === 'FAULT') {
+        // Fault indicator
+        const estadoAtual = document.getElementById('st-badge')?.textContent || '';
+        if (estadoAtual === 'FALHA') {
           badges.push(`
             <div class="status-indicator fault">
               <span>⚠️</span>
@@ -1680,14 +2001,182 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         container.innerHTML = badges.join('');
       }
 
-      // Update status indicators every 2 seconds
-      setInterval(atualizarStatusIndicators, 2000);
+      // Update status indicators every 1 second (mais responsivo)
+      setInterval(atualizarStatusIndicators, 1000);
       atualizarStatusIndicators();
     }
 
     // Initialize enhancements
     initManualButtonPressEffects();
     initStatusIndicators();
+
+    // ========================================================================
+    // MEDIÇÕES DE COBRE (INTERFACE SIMPLES PARA USUÁRIO COMUM)
+    // ========================================================================
+    let cuHistoricoVisivel = false;
+
+    async function carregarStatusCobre() {
+      try {
+        const res = await fetch('/api/cobre/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+
+        const ppmEst = d.ppm_estimado !== undefined ? Number(d.ppm_estimado) : null;
+        const elEst = document.getElementById('cu-ppm-estimado');
+        const elStatus = document.getElementById('cu-status-texto');
+        if (ppmEst !== null) {
+          elEst.textContent = ppmEst.toFixed(2) + ' ppm';
+          if (ppmEst < 0.20) {
+            elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#f59e0b';
+          } else if (ppmEst > 0.40) {
+            elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#ef4444';
+          } else {
+            elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#10b981';
+          }
+        } else {
+          elEst.textContent = '--.- ppm';
+          elStatus.textContent = 'Volume da piscina não definido';
+          elStatus.style.color = 'var(--muted)';
+        }
+
+        // Horas estimadas para atingir o alvo (0,30 ppm) — modelo Faraday a 100% de corrente
+        const elHoras = document.getElementById('cu-horas-alvo');
+        if (elHoras) {
+          const vol = lerMilhar('inp-piscina-vol');
+          if (ppmEst === null || !(vol > 0)) {
+            elHoras.textContent = '-- h';
+          } else if (ppmEst >= 0.30) {
+            elHoras.textContent = '0,0 h';
+          } else {
+            const massa = ((0.30 - ppmEst) * vol) / 1000.0; // g de Cu (1 ppm = 1 mg/L)
+            const horas = massa / 1.185;                    // Lei de Faraday a 1,0 A
+            elHoras.textContent = horas.toFixed(1).replace('.', ',') + ' h';
+          }
+        }
+
+        if (d.tem_medicao) {
+          document.getElementById('cu-ultima-medicao').textContent = Number(d.ppm_ultima_medida).toFixed(2) + ' ppm';
+          const dias = Number(d.dias_desde_medida || 0);
+          if (dias < 1) {
+            document.getElementById('cu-dias-medicao').textContent = 'Há menos de 1 dia';
+          } else {
+            document.getElementById('cu-dias-medicao').textContent = 'Há ' + dias.toFixed(1) + ' dias';
+          }
+        } else {
+          document.getElementById('cu-ultima-medicao').textContent = '— ppm';
+          document.getElementById('cu-dias-medicao').textContent = 'Nenhuma medição registrada';
+        }
+
+        const badge = document.getElementById('cu-status-badge');
+        if (badge) {
+          if (d.tem_medicao && ppmEst !== null && ppmEst >= 0.20 && ppmEst <= 0.40) {
+            badge.textContent = 'OK';
+            badge.style.background = '#064e3b';
+            badge.style.color = '#6ee7b7';
+            badge.style.borderColor = '#059669';
+          } else if (!d.tem_medicao) {
+            badge.textContent = 'SEM MEDIÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          } else {
+            badge.textContent = 'ATENÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          }
+        }
+      } catch (e) {
+        console.warn('[COBRE] Falha ao carregar status:', e);
+      }
+    }
+
+    async function registrarMedicaoCobre() {
+      const input = document.getElementById('inp-cu-medicao');
+      const ppm = parseFloat(input.value);
+      if (!(ppm >= 0 && ppm <= 5)) {
+        exibirToast('Informe um valor válido (0 a 5 ppm).', 'aviso');
+        return;
+      }
+
+      const btn = event?.target?.closest('button') || document.querySelector('button[onclick="registrarMedicaoCobre()"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Registrando...';
+      }
+
+      try {
+        const res = await fetch('/api/cobre/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ppm_medido: ppm })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+
+        input.value = '';
+        exibirToast('Medição registrada: ' + ppm.toFixed(2) + ' ppm. Modelo atualizado.', 'sucesso');
+        await carregarStatusCobre();
+      } catch (e) {
+        console.error('[COBRE] Erro ao registrar:', e);
+        exibirToast('Falha ao registrar medição.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '📥 Registrar';
+        }
+      }
+    }
+
+    function toggleHistoricoCobre() {
+      const box = document.getElementById('cu-historico-box');
+      const btn = document.getElementById('btn-cu-historico');
+      cuHistoricoVisivel = !cuHistoricoVisivel;
+      box.style.display = cuHistoricoVisivel ? 'block' : 'none';
+      if (cuHistoricoVisivel) {
+        btn.textContent = '📋 Ocultar Histórico';
+        carregarHistoricoCobre();
+      } else {
+        btn.textContent = '📋 Ver Histórico';
+      }
+    }
+
+    async function carregarHistoricoCobre() {
+      const lista = document.getElementById('cu-historico-lista');
+      lista.textContent = 'Carregando...';
+      try {
+        const res = await fetch('/api/cobre/historico', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const h = await res.json();
+        if (!h || !h.length) {
+          lista.textContent = 'Nenhuma medição registrada.';
+          return;
+        }
+        lista.innerHTML = h.slice(-20).reverse().map(function(m) {
+          const data = m.epoch > 0
+            ? new Date(m.epoch * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : ('boot +' + Math.round(m.uptime_s || 0) + 's');
+          const ppm = Number(m.ppm_medido || 0).toFixed(2);
+          const est = Number(m.ppm_estimado || 0).toFixed(2);
+          const massa = Number(m.massa_acum_g || 0).toFixed(2);
+          return '<div style="margin-bottom:6px; padding:6px 8px; background:#0a0f1b; border-radius:6px; border:1px solid #1a2436;">'
+            + '<div style="font-weight:700; color:#e2e8f0;">' + data + '</div>'
+            + '<div style="font-size:0.6rem; color:#94a3b8; margin-top:2px;">'
+            + 'Medido: <b>' + ppm + '</b> ppm | Modelo: ' + est + ' ppm | Cu acumulado: ' + massa + ' g'
+            + '</div>'
+            + '</div>';
+        }).join('');
+      } catch (e) {
+        console.error('[COBRE] Erro ao carregar histórico:', e);
+        lista.textContent = 'Falha ao carregar histórico.';
+      }
+    }
+
+    carregarStatusCobre();
+    setInterval(carregarStatusCobre, 30000);
   </script>
 )rawliteral";
 
@@ -1883,6 +2372,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         </select>
       </div>
     </div>
+    <div class="row"><span>Limpeza periódica (h ionizadas):</span><div style="width:110px;"><input type="number" id="lim-int-h" min="0" max="100" step="1"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarLimpeza(false)">💾 Salvar</button>
       <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
@@ -1898,6 +2388,17 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       <div class="row"><span>Restante:</span><strong class="kv"><span id="lim-rest">—</span> s</strong></div>
     </div>
     <div class="aviso">⚠️ A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
+  </div>
+
+  <div class="box">
+    <h3>Modo "Acompanha a Bomba"</h3>
+    <p class="det" style="margin-bottom:8px;">Modo default: o ionizador segue a energização (timer externo em paralelo com a bomba). Corrente alvo aplicada ao iniciar.</p>
+    <div class="row"><span>Corrente do modo (%):</span><div style="width:110px;"><input type="number" id="modo-ac-pct" min="0" max="100" step="5"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarModoEng()">💾 Salvar</button>
+      <button class="act" onclick="lerEstado()">↻ Atualizar</button>
+    </div>
+    <div class="aviso">ℹ️ A limpeza periódica (intervalo em horas ionizadas, na seção acima) vale para este modo. 0 = desativada.</div>
   </div>
 
   <div class="box">
@@ -2176,7 +2677,8 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         inom_a: parseFloat($('lim-inom').value)||0,
         duracao_min: parseInt($('lim-min').value)||0,
         purga_janela_min: parseInt($('purg-min').value)||0,
-        purga_modo: parseInt($('purg-modo').value)||0
+        purga_modo: parseInt($('purg-modo').value)||0,
+        intervalo_h: parseFloat($('lim-int-h').value)||0
       };
       await jpost('/api/eng/limpeza', corpo);
       alert(padrao ? 'Padrões de limpeza restaurados.' : 'Parâmetros de limpeza salvos!');
@@ -2189,6 +2691,11 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     }
     async function cancelarLimpezaUI(){
       await jpost('/api/eng/limpeza', {cancelar: true});
+      lerEstado();
+    }
+    async function salvarModoEng(){
+      await jpost('/api/eng/modo', { acompanha_corrente_pct: parseInt($('modo-ac-pct').value)||0 });
+      alert('Corrente do modo “Acompanha a Bomba” salva!');
       lerEstado();
     }
 
@@ -2351,7 +2858,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
       } catch(e){}
       try {
         const l = await jget('/api/eng/limpeza');
-        [['lim-inom','inom_a'],['lim-min','duracao_min'],['purg-min','purga_janela_min']]
+        [['lim-inom','inom_a'],['lim-min','duracao_min'],['purg-min','purga_janela_min'],['lim-int-h','intervalo_h']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && l[k]!=null) c.value = l[k]; });
         const selM = $('purg-modo');
         if (selM && !selM.matches(':focus') && l.purga_modo != null) selM.value = String(l.purga_modo);
@@ -2365,6 +2872,11 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
         if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = '#6ee7b7'; }
         else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = '#f59e0b'; }
         $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
+      } catch(e){}
+      try {
+        const m = await jget('/api/eng/modo');
+        const mp = $('modo-ac-pct');
+        if (mp && !mp.matches(':focus') && m.acompanha_corrente_pct != null) mp.value = m.acompanha_corrente_pct;
       } catch(e){}
       try {
         const c = await jget('/api/eng/cobre');

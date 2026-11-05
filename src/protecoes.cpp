@@ -1,0 +1,152 @@
+#include "protecoes.h"
+#include "estado.h"
+#include "hw_potencia.h"
+#include "limpeza.h"
+
+// ============================================================================
+// Proteções e auditoria — movidas de src/main.cpp na Fase A3 (mecânica).
+// ============================================================================
+
+void verificarProtecoes() {
+    if (millis() - msUltimoLoopProtecoes < 100) return;
+    msUltimoLoopProtecoes = millis();
+
+    if (estadoSistema == SystemState::FAULT) {
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+        return;
+    }
+
+    // Estado de espera térmica: potência já cortada; aguarda resfriamento (rearme automático)
+    if (estadoSistema == SystemState::OVERTEMP_HOLD) {
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+        return;
+    }
+
+    // 1-3. Proteções elétricas (sobrecorrente, sobre/subtensão) — só avaliadas
+    // com leitura do INA226 confirmada como confiável; dados obsoletos/fallback
+    // não devem mascarar nem disparar falsos positivos.
+    if (leituraSensorValida) {
+        if (sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
+            registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
+            return;
+        }
+
+        if (sensorTensaoV > IonizadorConfig::TENSAO_MAX_V_PADRAO) {
+            registrarFalha("E_OVERVOLTAGE", "Sobretensão de barramento (>13.8V)");
+            return;
+        }
+
+        // Subtensão avaliada em qualquer estado que aplique potência (inclui rampas)
+        bool emOperacaoAtiva = (estadoSistema == SystemState::RUNNING ||
+                                estadoSistema == SystemState::RAMP_UP ||
+                                estadoSistema == SystemState::RAMP_DOWN);
+        if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && emOperacaoAtiva) {
+            registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
+            return;
+        }
+    }
+
+    // 4. Proteção Térmica (se sensor de temperatura estiver habilitado)
+    // 4a. Sensor fora da faixa plausível (aberto/curto): não é seguro operar às cegas
+    if (sensorTempHabilitado && sensorTempInvalido) {
+        registrarFalha("E_TEMP_SENSOR", "Sensor de temperatura fora da faixa plausivel");
+        return;
+    }
+    // 4b. Sobretemperatura: entra em espera térmica com rearme automático (histerese).
+    // Não é uma falha latcheada: ao esfriar abaixo de TEMP_AUTO_RESET_C_PADRAO, retoma sozinho.
+    if (sensorTempHabilitado && sensorTemperaturaC > IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO) {
+        Serial.println("[TEMP] Sobretemperatura. Potencia cortada; aguardando resfriamento (rearme automatico).");
+        correnteAtualPct = 0;
+        aplicarSaidaPotencia(0);
+        estadoSistema = SystemState::OVERTEMP_HOLD;
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+        return;
+    }
+
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+}
+
+void registrarFalha(const char* codigo, const char* motivo) {
+    estadoSistema = SystemState::FAULT;
+    codigoFalhaAtiva = codigo;
+    mensagemFalhaAtiva = motivo;
+
+    // Intertravamento de Segurança: Modo Choque desativado imediatamente em caso de qualquer falha
+    if (modoLimpezaAtivo) {
+        cancelarLimpeza(true);
+        Serial.println("[LIMPEZA INTERTRAVAMENTO] Limpeza cancelada por registro de falha.");
+    }
+
+    // Corte imediato de potência
+    correnteTargetPct = 0;
+    correnteAtualPct = 0;
+    modoManualAtivo = false;
+    emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
+    aplicarSaidaPotencia(0);
+    // Desliga a bomba auxiliar em qualquer falha
+    bombaLigada = false;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
+
+    // Grava registro na tabela circular de auditoria (até 50 na SRAM)
+    RegistroFalhaAuditoria &reg = historicoFalhas[indiceHistoricoFalhas];
+    reg.timestamp_s = (uint32_t)(millis() / 1000);
+    snprintf(reg.codigo, sizeof(reg.codigo), "%s", codigo);
+    snprintf(reg.motivo, sizeof(reg.motivo), "%s", motivo);
+    reg.tensao_v = sensorTensaoV;
+    reg.corrente_a = sensorCorrenteA;
+    reg.temperatura_c = sensorTemperaturaC;
+    reg.resistividade_ohm = resistividadeOhm;
+    reg.fluxo_detectado = true; // fluxostato removido: campo mantido por compatibilidade
+    reg.modo_operacao = (uint8_t)modoAtivo;
+
+    indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
+    if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) {
+        totalFalhasRegistradas++;
+    }
+
+    Serial.printf("[FALHA DISPARADA] %s: %s (V=%.1f, A=%.2f, T=%.1f, R=%.1f, Modo=%d)\n",
+                  codigo, motivo, sensorTensaoV, sensorCorrenteA, sensorTemperaturaC, resistividadeOhm,
+                  reg.modo_operacao);
+}
+
+void aplicarResetFalha() {
+    if (estadoSistema != SystemState::FAULT) return;
+
+    // Reset seguro: exige LEITURA VÁLIDA (não apenas valores em cache) e
+    // condições elétricas/térmicas confirmadas com histerese.
+    bool eletricoOk = leituraSensorValida &&
+                      sensorCorrenteA <= IonizadorConfig::CORRENTE_MAX_A_PADRAO &&
+                      sensorTensaoV >= IonizadorConfig::TENSAO_MIN_V_PADRAO &&
+                      sensorTensaoV <= IonizadorConfig::TENSAO_MAX_V_PADRAO;
+    bool termicoOk = !sensorTempHabilitado ||
+                     (!sensorTempInvalido && sensorTemperaturaC < IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO);
+
+    if (eletricoOk && termicoOk) {
+        estadoSistema = SystemState::OFF;
+        codigoFalhaAtiva = nullptr;
+        mensagemFalhaAtiva = nullptr;
+        digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+        Serial.println("[RESET] Falha limpa com sucesso. Sistema em Standby.");
+    } else {
+        Serial.println("[RESET RECUSADO] Confirmacao de seguranca ausente (sensor I2C/temperatura).");
+    }
+}
+
+// Registra evento informativo no histórico circular de auditoria (SEM alterar o estado;
+// ao contrário de registrarFalha, não latcheia FAULT nem corta potência)
+void registrarEventoAuditoria(const char* codigo, const char* motivo) {
+    RegistroFalhaAuditoria &reg = historicoFalhas[indiceHistoricoFalhas];
+    reg.timestamp_s = (uint32_t)(millis() / 1000);
+    snprintf(reg.codigo, sizeof(reg.codigo), "%s", codigo);
+    snprintf(reg.motivo, sizeof(reg.motivo), "%s", motivo);
+    reg.tensao_v = sensorTensaoV;
+    reg.corrente_a = sensorCorrenteA;
+    reg.temperatura_c = sensorTemperaturaC;
+    reg.resistividade_ohm = resistividadeOhm;
+    reg.fluxo_detectado = true; // fluxostato removido: campo mantido por compatibilidade
+    reg.modo_operacao = (uint8_t)modoAtivo;
+    indiceHistoricoFalhas = (indiceHistoricoFalhas + 1) % IonizadorConfig::MAX_HISTORICO_FALHAS;
+    if (totalFalhasRegistradas < IonizadorConfig::MAX_HISTORICO_FALHAS) totalFalhasRegistradas++;
+}
