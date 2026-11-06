@@ -470,53 +470,7 @@ static const char PAGE_INDEX[] PROGMEM =
     let agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(JANELAS_PADRAO)));
 
     // =========================================================================
-    // BLOCO 3C: FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
-    // =========================================================================
-    function exibirToast(msg, tipo = 'info') {
-      const box = document.getElementById('toast-box');
-      if (!box) return;
-
-      const t = document.createElement('div');
-      const cls = {
-        sucesso: 'toast-ok',
-        erro: 'toast-err',
-        aviso: 'toast-warn',
-        info: 'toast-info'
-      }[tipo] || 'toast-info';
-
-      const icone = {
-        sucesso: '✅',
-        erro: '❌',
-        aviso: '⚠️',
-        info: 'ℹ️'
-      }[tipo] || 'ℹ️';
-
-      t.className = `toast ${cls}`;
-      t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
-      box.appendChild(t);
-
-      requestAnimationFrame(() => t.classList.add('show'));
-
-      setTimeout(() => {
-        t.classList.remove('show');
-        setTimeout(() => {
-          if (t.parentNode) t.parentNode.removeChild(t);
-        }, 220);
-      }, 2200);
-    }
-
-    // =========================================================================
-    // INDICADOR DE CONEXÃO (HEARTBEAT) + SINAL WI-FI (ÍCONE ESTILO CELULAR)
-    // =========================================================================
-    function atualizarIndicadorConexao() {
-      const icon = document.getElementById('wifi-signal');
-      if (!icon) return;
-      const segPassados = Math.floor((Date.now() - ultimaAtualizacaoSucesso) / 1000);
-      icon.classList.toggle('stale', segPassados >= 5);
-    }
-
-    // Atualiza as barras do ícone de Wi-Fi conforme o RSSI (limiares de mercado)
-    function atualizarWifiIcon(rssiDbm, conectado) {
+    // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
       const icon = document.getElementById('wifi-signal');
       if (!icon) return;
       let n = 0;
