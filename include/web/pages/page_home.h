@@ -452,9 +452,6 @@ static const char PAGE_INDEX[] PROGMEM =
     let ionizandoUI = false;   // true quando ionizando em QUALQUER modo (atualizado pelo polling)
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
-    // Rastreamento resiliente de conexão e heartbeat com o ESP32
-    let ultimaAtualizacaoSucesso = Date.now();
-    let atualizacaoEmAndamento = false;
 
     // Flag de controle de alterações pendentes na programação semanal
     let agendaModificada = false;
