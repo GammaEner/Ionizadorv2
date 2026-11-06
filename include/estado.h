@@ -141,6 +141,12 @@ extern bool engStrobeFase;
 extern unsigned long msUltimoStrobe;
 #endif
 
+// Parâmetros de resistência da célula (ajustáveis em Engenharia, persistidos na NVS)
+extern float resistenciaAlphaMedia;
+extern float resistenciaLimiarDivPct;
+extern float resistenciaLimiarDeltaPolPct;
+extern float resistenciaTempoCalibH;
+
 // --- Limpeza de eletrodos (1:2:1) ---
 extern bool modoLimpezaAtivo;
 extern bool modoManualAtivo;
