@@ -199,6 +199,7 @@ void setup() {
     limpezaIntervaloHoras = constrain(limpezaIntervaloHoras,
         IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
     horasDesdeLimpeza = prefs.getFloat("lim_h_acum", 0.0f);
+    proximoEletrodoLimpezaDireta = prefs.getBool("lim_pol_dir", true);
 
     // Dosagem de Cobre: modelo + histórico de medições (NVS)
     massaCuAcumuladaG = prefs.getFloat("cu_massa", 0.0f);
