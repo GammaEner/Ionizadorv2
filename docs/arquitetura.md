@@ -267,6 +267,8 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 | `/api/estado` | GET | Basic | Snapshot completo (sensores, estado, config, agenda) |
 | `/api/manual/pwm` | POST | Basic | `{pwm, acao?}` — controla Manual |
 | `/api/choque` | POST | Basic | `{ativo, duracao_min?, origem?}` — limpeza 1:2:1 |
+| `/api/limpeza/balanceamento` | GET | Basic | Consulta eletrodo devido e polaridade atual |
+| `/api/limpeza/balanceamento` | POST | Basic | `{"eletrodo":"direta"|"reversa"}` — define eletrodo devido (comissionamento/ajuste manual) |
 | `/api/perifericos` | POST | Basic | `{temp, bomba}` — comum Manual/Semanal |
 | `/api/wifi/config` | POST | Basic | `{ssid, senha}` ou `{esquecer:true}` |
 | `/api/wifi/scan` | GET | Basic | Lista redes (RSSI, criptografia) |
