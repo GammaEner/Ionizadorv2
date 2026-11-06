@@ -643,7 +643,60 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
-    // 27b. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
+    // 27b. Parâmetros de Resistência da Célula por Polaridade (ajustáveis em Engenharia)
+    server.on("/api/eng/resistencia", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"alpha_media\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
+            resistenciaAlphaMedia, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/resistencia", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                resistenciaAlphaMedia = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+                resistenciaLimiarDivPct = IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT;
+                resistenciaLimiarDeltaPolPct = IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT;
+                resistenciaTempoCalibH = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H;
+                prefs.remove("res_alpha"); prefs.remove("res_lim_div");
+                prefs.remove("res_lim_dp"); prefs.remove("res_calib_h");
+                Serial.println("[ENG] Parametros de resistencia restaurados para os padroes de fabrica.");
+            } else {
+                float f = jsonDecimal(corpo, "alpha_media", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaAlphaMedia = constrain(f, 0.001f, 1.0f);
+                    prefs.putFloat("res_alpha", resistenciaAlphaMedia);
+                }
+                f = jsonDecimal(corpo, "limiar_div_pct", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaLimiarDivPct = constrain(f, 1.0f, 200.0f);
+                    prefs.putFloat("res_lim_div", resistenciaLimiarDivPct);
+                }
+                f = jsonDecimal(corpo, "limiar_delta_pol_pct", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaLimiarDeltaPolPct = constrain(f, 1.0f, 200.0f);
+                    prefs.putFloat("res_lim_dp", resistenciaLimiarDeltaPolPct);
+                }
+                f = jsonDecimal(corpo, "tempo_calib_h", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaTempoCalibH = constrain(f, 0.1f, 24.0f);
+                    prefs.putFloat("res_calib_h", resistenciaTempoCalibH);
+                }
+                Serial.printf("[ENG] Resistencia: alpha=%.3f limDiv=%.1f limDP=%.1f tempoCalib=%.1fh\n",
+                              resistenciaAlphaMedia, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"alpha_media\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
+            resistenciaAlphaMedia, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // 27c. Modo "Acompanha a Bomba": corrente alvo (ajustável na Engenharia)
     server.on("/api/eng/modo", HTTP_GET, []() {
         if (!autenticado()) return;
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
