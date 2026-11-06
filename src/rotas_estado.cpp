@@ -79,7 +79,7 @@ void registrarRotasEstado() {
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
             "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
-            "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,"
+            "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"resistencia_media_direta_ohm\":%.1f,\"resistencia_media_reversa_ohm\":%.1f,\"delta_polaridade_pct\":%.1f,\"alarme_polaridade_divergente\":%s,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,\"resistencia_calibrado\":%s,\"ms_ionizacao_calibracao\":%lu,"
             "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
             "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
             "\"sensor_temp_hab\":%s,"
