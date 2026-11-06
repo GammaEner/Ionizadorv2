@@ -201,6 +201,7 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 | `rampa_inc_sub/des/passo` | Parâmetros rampa |
 | `inversao_int/carga` | Intervalo inversão + carga alvo |
 | `limpeza_dur/inom/purga_janela/modo` | Limpeza + purga semanal |
+| `lim_pol_dir` | Eletrodo devido na próxima limpeza (balanceamento; `true`=direta/A, `false`=reversa/B) |
 | `cu_eficiencia/decay/historico` | Modelo cobre |
 | `falha_*` | Limites proteções |
 | `horas_ativas` | Horímetro |
