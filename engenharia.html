@@ -1088,9 +1088,19 @@
 
     if (D.corrente >= 0.1 && D.tensao > 3) {
       D.resist = D.tensao / D.corrente;
-      D.resistMed = D.resistMed * 0.95 + D.resist * 0.05;
+      if (D.polDireta) {
+        D.resMediaDireta = D.resMediaDireta * (1 - D.resAlpha) + D.resist * D.resAlpha;
+        D.resistMed = D.resMediaDireta;
+      } else {
+        D.resMediaReversa = D.resMediaReversa * (1 - D.resAlpha) + D.resist * D.resAlpha;
+        D.resistMed = D.resMediaReversa;
+      }
       D.div = Math.abs(D.resist - D.resistMed) / D.resistMed * 100;
-      D.alarmeDiv = D.div > 50;
+      D.alarmeDiv = D.div > D.resLimDiv;
+      if (!D.resCalibrado) {
+        D.msCalib += 1000;
+        if (D.msCalib >= D.resCalibH * 3600 * 1000) { D.resCalibrado = true; }
+      }
     } else { D.resist = 0; D.div = 0; }
 
     if (D.estado === 'RUNNING' && D.corrente > 0.1 && !D.deadTime) {
