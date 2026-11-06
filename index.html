@@ -1654,15 +1654,17 @@
       }
     }
 
-    async function resetarRMedia() {
+    async function resetarReferenciaEletrodos() {
+      if (!(await showConfirm('Reiniciar a referência dos eletrodos?\n\nIsto apaga a linha de tendência de resistência e o sistema vai recalibrar automaticamente após nova ionização. Use apenas após limpar ou trocar os eletrodos.'))) return;
       try {
-        await fetch('/api/diagnostico/config', {
+        const res = await fetch('/api/eng/reset_resistencia', {
           method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({reset_rmedia: true})
+          headers: {'Content-Type': 'application/json'}
         });
-        exibirToast("Média de resistividade recalibrada!", "sucesso");
-      } catch (e) { console.error(e); }
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        exibirToast("Referência dos eletrodos reiniciada!", "sucesso");
+        await atualizarDados();
+      } catch (e) { console.error(e); exibirToast("Falha ao reiniciar referência.", "erro"); }
     }
 
     // =========================================================================
