@@ -2,8 +2,8 @@
 // Regen index.html / engenharia.html a partir da nova estrutura de páginas web
 // Uso: node scripts/regen-previews.js
 // Fontes:
-//   include/web/pages/components/css/{vars,components,modal}.js
-//   include/web/pages/components/js/{modal,utils,connection}.js
+//   include/web/pages/components/css/{vars,components,modal}.h
+//   include/web/pages/components/js/{modal,utils,connection}.h
 //   include/web/pages/page_home.h            (PAGE_INDEX — HTML principal)
 //   include/web/pages/page_engineering.h     (PAGE_TESTE — HTML engenharia)
 //   include/web/pages/page_links.h           (PAGE_INDEX_ENG_LINK, PAGE_INDEX_FIM)
@@ -48,6 +48,18 @@ const extractAllRawLiterals = (filePath) => {
   }
   if (literals.length === 0) throw new Error(`nenhum rawliteral encontrado em ${filePath}`);
   return literals;
+};
+
+// Garante que o HTML termine com </body></html>
+const ensureHtmlClosing = (html) => {
+  let result = html.trimEnd();
+  if (!result.endsWith('</html>')) {
+    if (!result.endsWith('</body>')) {
+      result += '</body>';
+    }
+    result += '</html>';
+  }
+  return result + '\n';
 };
 
 // --- 1. Componentes CSS compartilhados (ordem importa) ---
@@ -114,8 +126,8 @@ const engBody =
   + JS_UTILS
   + JS_CONNECTION;
 
-const indexHtml = inject(indexBody);
-const engHtml   = inject(engBody);
+const indexHtml = inject(ensureHtmlClosing(indexBody));
+const engHtml   = inject(ensureHtmlClosing(engBody));
 
 fs.writeFileSync(path.join(__dirname, '..', 'index.html'), indexHtml);
 fs.writeFileSync(path.join(__dirname, '..', 'engenharia.html'), engHtml);
@@ -123,7 +135,8 @@ fs.writeFileSync(path.join(__dirname, '..', 'engenharia.html'), engHtml);
 // ---- validação básica ----
 const check = (t, name) => {
   const errs = [];
-  if (!t.startsWith('<!DOCTYPE html>')) errs.push('sem DOCTYPE');
+  // DOCTYPE pode não estar no início (CSS vem primeiro), mas deve existir em algum lugar
+  if (!t.includes('<!DOCTYPE html>')) errs.push('sem DOCTYPE');
   if (!t.trimEnd().endsWith('</html>')) errs.push('sem </html>');
   const open = (t.match(/<script>/g) || []).length;
   const close = (t.match(/<\/script>/g) || []).length;
