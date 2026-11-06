@@ -85,12 +85,14 @@ RUNNING ──┬──► RAMP_DOWN (alvo 0%) ──► WAIT_PUMP_POST ──�
 
 ## 5. Limpeza de Eletrodos (Substitui "Modo Choque")
 
+### 5.1 Sessão 1:2:1
+
 ```
 Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 ├── Fase 1 (25%): polaridade original, corrente LIMPEZA_INOM_A
-├── Dead-time 500 ms
+├── Dead-time 2000 ms
 ├── Fase 2 (50%): polaridade INVERTIDA, mesma corrente
-├── Dead-time 500 ms
+├── Dead-time 2000 ms
 ├── Fase 3 (25%): polaridade original, mesma corrente
 └── FIM: garante polaridade original (mesmo se abortada no meio)
 ```
@@ -99,6 +101,33 @@ Sessão 1:2:1 (duração total configurável 1–30 min, padrão 10 min)
 - **Mutuamente exclusiva** com controle Manual
 - **A partir do repouso**: sequência completa bomba→sondagem→estabilização→rampa→limpeza→desliga
 - **Durante operação**: injeta sessão, retoma corrente normal ao final
+
+### 5.2 Balanceamento de Limpeza entre Eletrodos
+
+O equipamento inverte a polaridade a cada ciclo operacional, e a limpeza só pode iniciar no primeiro ciclo do dia (dentro de janelas semanais). Isso fazia o eletrodo limpo depender do número de ciclos por dia (par/ímpar) e da sorte da janela semanal, resultando em um eletrodo sempre limpo e outro nunca limpo.
+
+Para garantir **balanceamento determinístico e independente de ciclos/dia ou janela semanal**, o firmware mantém um estado próprio de limpeza:
+
+| Variável | Significado | Persistência |
+|----------|-------------|--------------|
+| `proximoEletrodoLimpezaDireta` | Qual eletrodo está devido na próxima limpeza **bem-sucedida** (`true` = direta/A, `false` = reversa/B) | **NVS** (chave `lim_pol_dir`), sobrevive a reinício e queda de energia |
+
+**Lógica:**
+
+1. **Antes de cada purga da agenda** (`iniciarJanelaAgenda`): se `polaridadeDireta` não corresponder ao eletrodo devido (`proximoEletrodoLimpezaDireta`), a polaridade é **forçada** para o eletrodo devido antes de armar a limpeza. A agenda só inicia a partir do repouso (`OFF`), portanto é seguro definir `polaridadeDireta` diretamente; a FSM aplica ao energizar.
+2. **Ao concluir uma limpeza com sucesso** (`encerrarSessaoLimpeza(false)`): alterna `proximoEletrodoLimpezaDireta` (A → B → A …) e grava na NVS.
+3. **Se a limpeza for abortada/interrompida** (`encerrarSessaoLimpeza(true)`): o estado **não** é alterado. O mesmo eletrodo permanece devido até que uma limpeza seja concluída com sucesso.
+4. **Boot / queda de energia**: o estado é restaurado da NVS. Se a chave não existir (primeiro boot / NVS apagada), o default é eletrodo A (direta).
+
+**Resultado:** ao longo do tempo, a diferença entre o número de limpezas dos dois eletrodos é sempre de no máximo 1, determinística e não depende de coincidência entre a polaridade vigente e o horário de início da limpeza.
+
+### 5.3 API de Balanceamento
+
+| Rota | Método | Auth | Descrição |
+|------|--------|------|-----------|
+| `/api/limpeza/balanceamento` | GET | Basic | Retorna o eletrodo devido (`direta`/`reversa`), a polaridade atual e se há limpeza ativa |
+| `/api/limpeza/balanceamento` | POST | Basic | Define o eletrodo devido: `{"eletrodo":"direta"|"reversa"}`. Útil para comissionamento ou ajuste manual |
+
 
 ---
 
