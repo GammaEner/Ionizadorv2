@@ -65,14 +65,14 @@ void atualizarLeiturasSensores() {
     if (potenciaValidaParaResistencia) {
         resistividadeOhm = sensorTensaoV / sensorCorrenteA;
 
-        // Atualiza a EMA da polaridade em uso
+        // Atualiza a EMA da polaridade em uso (alpha ajustável em Engenharia)
         if (polaridadeDireta) {
-            resistividadeMediaDiretaOhm = (resistividadeMediaDiretaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
-                                          (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+            resistividadeMediaDiretaOhm = (resistividadeMediaDiretaOhm * (1.0f - resistenciaAlphaMedia)) +
+                                          (resistividadeOhm * resistenciaAlphaMedia);
             resistividadeMediaOhm = resistividadeMediaDiretaOhm; // compatibilidade com relatórios existentes
         } else {
-            resistividadeMediaReversaOhm = (resistividadeMediaReversaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
-                                           (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+            resistividadeMediaReversaOhm = (resistividadeMediaReversaOhm * (1.0f - resistenciaAlphaMedia)) +
+                                           (resistividadeOhm * resistenciaAlphaMedia);
             resistividadeMediaOhm = resistividadeMediaReversaOhm; // compatibilidade com relatórios existentes
         }
 
