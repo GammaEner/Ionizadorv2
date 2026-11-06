@@ -3253,4 +3253,11 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
     window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
   </script>
 )rawliteral";
-#endif
+
+static const char PAGE_INDEX_FIM[] PROGMEM = R"rawliteral(
+</body>
+</html>
+)rawliteral";
+
+#if FIRMWARE_ENGENHARIA
+static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
