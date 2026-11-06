@@ -2,8 +2,22 @@
 
 #include <Arduino.h>
 
+// Componentes CSS compartilhados
+#include "components/css/vars.h"
+#include "components/css/components.h"
+#include "components/css/modal.h"
+
+// Componentes JS compartilhados
+#include "components/js/modal.h"
+#include "components/js/utils.h"
+#include "components/js/connection.h"
+
 #if FIRMWARE_ENGENHARIA
-static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
+static const char PAGE_TESTE[] PROGMEM =
+    CSS_VARS
+    CSS_COMPONENTS
+    CSS_MODAL
+    R"rawliteral(
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -11,7 +25,6 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Engenharia - Ionizador Smart V1</title>
   <style>
-    body { background: #090d16; color: #e2e8f0; font-family: sans-serif; padding: 12px; }
     .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
     .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 6px; cursor: pointer; }
     .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
