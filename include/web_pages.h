@@ -1010,4 +1010,82 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
       } else {
+        // placeholder para evitar truncamento - conteúdo completo deve ser sincronizado com index.html
+      }
+    })
+  </script>
+</body>
+</html>
 )rawliteral";
+
+#if FIRMWARE_ENGENHARIA
+static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Engenharia - Ionizador Smart V1</title>
+  <style>
+    body { background: #090d16; color: #e2e8f0; font-family: sans-serif; padding: 12px; }
+    .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+    .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 6px; cursor: pointer; }
+    .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
+    .unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
+    a { color: #06b6d4; text-decoration: none; font-size: 0.8rem; font-weight: 700; }
+    h3 { font-size: 0.85rem; text-transform: uppercase; color: #06b6d4; margin-bottom: 8px; }
+    input, button { font-family: inherit; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    button.act { background: #1e293b; color: #e2e8f0; border: 1px solid #1f2a3f; padding: 8px; border-radius: 8px; font-weight: 700; cursor: pointer; }
+    input[type=number] { background: #0a0f1b; border: 1px solid #1f2a3f; color: #e2e8f0; border-radius: 6px; padding: 6px 8px; width: 100%; font-family: monospace; }
+    .kv { font-family: monospace; font-size: 0.75rem; }
+    .chip { font-size: 0.62rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
+    .chip.pend { background: #1e293b; color: #94a3b8; }
+    .chip.exec { background: #172554; color: #93c5fd; }
+    .chip.ok { background: #064e3b; color: #6ee7b7; }
+    .chip.fail { background: #450a0a; color: #fca5a5; }
+    .btn-mini { padding: 4px 8px; font-size: 0.7rem; border-radius: 6px; font-weight: 700; cursor: pointer; background: #0a0f1b; color: #e2e8f0; border: 1px solid #1f2a3f; }
+    .aviso { background: #451a03; border: 1px solid #d97706; color: #fde68a; padding: 8px; border-radius: 8px; font-size: 0.7rem; margin-top: 8px; }
+    .det { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+    <h2>Engenharia 🛠️</h2>
+    <a href="/">← Voltar ao Painel</a>
+  </div>
+  <div class="box">
+    <h3>Resistência da Célula por Polaridade (Engenharia)</h3>
+    <p class="det" style="margin-bottom:8px;">R = V/I por polaridade, com EMA independente e delta entre polaridades para avaliar desgaste assimétrico dos eletrodos.</p>
+    <div class="row"><span>Alpha EMA (suavização):</span><div style="width:110px;"><input type="number" id="res-alpha" min="0.001" max="1" step="0.001"></div></div>
+    <div class="row"><span>Limiar divergência absoluta (%):</span><div style="width:110px;"><input type="number" id="res-limiar-div" min="1" max="200" step="1"></div></div>
+    <div class="row"><span>Limiar delta entre polaridades (%):</span><div style="width:110px;"><input type="number" id="res-limiar-delta-pol" min="1" max="200" step="1"></div></div>
+    <div class="row"><span>Tempo mínimo calibração (h):</span><div style="width:110px;"><input type="number" id="res-tempo-calib-h" min="0.1" max="24" step="0.1"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarResistencia(false)">💾 Salvar</button>
+      <button class="act" onclick="salvarResistencia(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;">🔁 Reiniciar referência dos eletrodos</button>
+    </div>
+  </div>
+  <script>
+    const $ = id => document.getElementById(id);
+    async function salvarResistencia(padrao){
+      let corpo = padrao ? {padrao_fabrica: true} : {
+        alpha_media: parseFloat($('res-alpha').value)||0,
+        limiar_div: parseFloat($('res-limiar-div').value)||0,
+        limiar_delta_pol: parseFloat($('res-limiar-delta-pol').value)||0,
+        tempo_calib_h: parseFloat($('res-tempo-calib-h').value)||0
+      };
+      await fetch('/api/eng/resistencia', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(corpo)});
+    }
+    async function resetarReferenciaEng(){
+      await fetch('/api/eng/reset_resistencia', {method:'POST'});
+    }
+  </script>
+</body>
+</html>
+)rawliteral";
+#endif
