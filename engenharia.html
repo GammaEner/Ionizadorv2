@@ -287,31 +287,6 @@
   </div>
 
   <div class="box">
-    <h3>Resistência da Célula por Polaridade (Engenharia)</h3>
-    <p class="det" style="margin-bottom:8px;">R = V/I por polaridade, com EMA independente e delta entre polaridades para avaliar desgaste assimétrico dos eletrodos. Parâmetros gravados na NVS.</p>
-    <div class="row"><span>Alpha EMA (suavização):</span><div style="width:110px;"><input type="number" id="res-alpha" min="0.001" max="1" step="0.001"></div></div>
-    <div class="row"><span>Limiar divergência absoluta (%):</span><div style="width:110px;"><input type="number" id="res-limiar-div" min="1" max="200" step="1"></div></div>
-    <div class="row"><span>Limiar delta entre polaridades (%):</span><div style="width:110px;"><input type="number" id="res-limiar-delta-pol" min="1" max="200" step="1"></div></div>
-    <div class="row"><span>Tempo mínimo calibração (h):</span><div style="width:110px;"><input type="number" id="res-tempo-calib-h" min="0.1" max="24" step="0.1"></div></div>
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarResistencia(false)">💾 Salvar</button>
-      <button class="act" onclick="salvarResistencia(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
-    </div>
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;">🔁 Reiniciar referência dos eletrodos</button>
-    </div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
-      <div class="row"><span>Alpha (direta/reversa):</span><strong class="kv" id="res-alpha-atual">—</strong></div>
-      <div class="row"><span>R média direta:</span><strong class="kv" id="res-media-direta">—</strong> Ω</div>
-      <div class="row"><span>R média reversa:</span><strong class="kv" id="res-media-reversa">—</strong> Ω</div>
-      <div class="row"><span>Delta entre polaridades:</span><strong class="kv" id="res-delta-pol">—</strong> %</div>
-      <div class="row"><span>Calibrado:</span><strong class="kv" id="res-calibrado">—</strong></div>
-      <div class="row"><span>ms ionização p/ calibração:</span><strong class="kv" id="res-ms-calib">—</strong></div>
-    </div>
-    <div class="aviso">⚠️ Alterar alpha/limiares afeta a detecção de incrustação e o alarme de desgaste assimétrico. Valide em bancada antes de usar em produção.</div>
-  </div>
-
-  <div class="box">
     <h3>Recuperação do Barramento I2C</h3>
     <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Utilize após <code>E_I2C_FAILURE</code> (INA226, SDA=21/SCL=22). Dispara 9 pulsos de clock.</p>
     <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Executar Reset I2C</button>
