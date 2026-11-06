@@ -151,6 +151,16 @@ void setup() {
     rampaIncDescidaPct = constrain(rampaIncDescidaPct, IonizadorConfig::RAMPA_INC_MIN_PCT, IonizadorConfig::RAMPA_INC_MAX_PCT);
     rampaPassoMs = constrain(rampaPassoMs, IonizadorConfig::RAMPA_PASSO_MIN_MS, IonizadorConfig::RAMPA_PASSO_MAX_MS);
 
+    // Parâmetros de resistência da célula (NVS em Engenharia)
+    resistenciaAlphaMedia = prefs.getFloat("res_alpha", IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+    resistenciaLimiarDivPct = prefs.getFloat("res_lim_div", IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT);
+    resistenciaLimiarDeltaPolPct = prefs.getFloat("res_lim_dp", IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT);
+    resistenciaTempoCalibH = prefs.getFloat("res_calib_h", IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H);
+    resistenciaAlphaMedia = constrain(resistenciaAlphaMedia, 0.001f, 1.0f);
+    resistenciaLimiarDivPct = constrain(resistenciaLimiarDivPct, 1.0f, 200.0f);
+    resistenciaLimiarDeltaPolPct = constrain(resistenciaLimiarDeltaPolPct, 1.0f, 200.0f);
+    resistenciaTempoCalibH = constrain(resistenciaTempoCalibH, 0.1f, 24.0f);
+
 #endif
 
     // Controlador PID de corrente — loop de controle NORMAL (produção + bancada
