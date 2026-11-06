@@ -80,6 +80,12 @@ uint32_t deadTimeInversaoMs   = IonizadorConfig::DRV8871_DEAD_TIME_MS;
 
 // Parâmetros de rampa ajustáveis na bancada (NVS no firmware de Engenharia;
 // no firmware de produção ficam nos padrões de fábrica de config.h)
+// Parâmetros de resistência da célula (ajustáveis em Engenharia, NVS)
+float resistenciaAlphaMedia        = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+float resistenciaLimiarDivPct      = IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT;
+float resistenciaLimiarDeltaPolPct = IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT;
+float resistenciaTempoCalibH       = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H;
+
 uint8_t  rampaIncSubidaPct  = IonizadorConfig::RAMP_INC_PERCENT;
 uint8_t  rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
 uint16_t rampaPassoMs       = IonizadorConfig::RAMP_STEP_MS;
