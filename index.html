@@ -1883,6 +1883,12 @@
     renderizarJanelas();
     carregarAgendaServidor();
 
+    // Botão "Reiniciar referência dos eletrodos"
+    const btnResetEletrodos = document.getElementById('btn-reset-eletrodos');
+    if (btnResetEletrodos) {
+      btnResetEletrodos.addEventListener('click', resetarReferenciaEletrodos);
+    }
+
     // Timer de 1s para o badge de conexão com contador regressivo/progressivo
     setInterval(atualizarIndicadorConexao, 1000);
     setInterval(atualizarDiaHora, 10000);
