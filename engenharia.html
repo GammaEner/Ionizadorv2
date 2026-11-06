@@ -1,3 +1,354 @@
+<style>
+  :root {
+    --bg: #090d16;
+    --card: #121927;
+    --border: #1f2a3f;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --cyan: #06b6d4;
+    --cyan-glow: #06b6d433;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+    --purple: #a855f7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: 12px; }
+</style>
+<style>
+  /* TOPBAR & STATUS DE CONEXÃO */
+  .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
+  .title { font-size: 1.1rem; font-weight: 800; }
+  .title span { color: var(--cyan); }
+  .badge-col { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+  .badge { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: #083344; color: #67e8f9; border: 1px solid #155e75; white-space: nowrap; }
+
+  /* CORES DINÂMICAS DO INDICADOR DE CONEXÃO */
+  .conn-ok { background: #064e3b !important; color: #a7f3d0 !important; border: 1px solid #059669 !important; }
+  .conn-warn { background: #451a03 !important; color: #fde68a !important; border: 1px solid #d97706 !important; }
+  .conn-err { background: #450a0a !important; color: #fca5a5 !important; border: 1px solid #dc2626 !important; }
+
+  /* TOPBAR: SUBTÍTULO (DIA/HORA + MODO) */
+  .top-sub { display: flex; align-items: center; gap: 6px; font-size: 0.68rem; color: var(--muted); font-weight: 600; }
+  .top-sub #top-modo-nome { color: var(--cyan); }
+  .top-dot { color: #334155; }
+
+  /* ÍCONE DE SINAL WI-FI (ESTILO CELULAR, 4 BARRAS) */
+  .wifi-signal { display: flex; align-items: flex-end; gap: 2px; height: 18px; padding: 2px 4px; opacity: 0.4; transition: opacity 0.2s; }
+  .wifi-signal .bar { width: 4px; border-radius: 1px; background: #334155; }
+  .wifi-signal .bar.b1 { height: 5px; }
+  .wifi-signal .bar.b2 { height: 8px; }
+  .wifi-signal .bar.b3 { height: 12px; }
+  .wifi-signal .bar.b4 { height: 16px; }
+  .wifi-signal .bar.on { background: var(--green); box-shadow: 0 0 4px rgba(16,185,129,0.6); }
+  .wifi-signal.stale .bar.on { background: var(--red); box-shadow: none; }
+
+  /* SELETOR DE MODO DE OPERAÇÃO (LINHA DESTACADA) */
+  .modo-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+  .modo-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; transition: 0.15s; }
+  .modo-btn .modo-ico { font-size: 1.15rem; line-height: 1; }
+  .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
+  .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
+  .modo-btn:active { transform: scale(0.97); }
+
+  /* DICA ACIMA DO SELETOR DE MODO */
+  .modo-hint { font-size: 0.66rem; color: var(--muted); text-transform: uppercase; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 6px; }
+
+  /* FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) */
+  .status-op-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 10px;
+    transition: all 0.3s ease;
+  }
+  .status-op-box.ionizando {
+    border-color: var(--green);
+    box-shadow: 0 0 12px rgba(16,185,129,0.25);
+  }
+  .status-op-box.ionizando .status-op-icon {
+    animation: statusPulse 1.5s ease-in-out infinite;
+  }
+  @keyframes statusPulse {
+    0%, 100% { opacity: 0.8; transform: scale(1); }
+    50% { opacity: 1; transform: scale(1.1); }
+  }
+  .status-op-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .status-op-icon {
+    font-size: 1.1rem;
+    line-height: 1;
+  }
+  .status-op-text {
+    flex: 1;
+    min-width: 120px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .status-op-detail {
+    font-size: 0.65rem;
+    color: var(--muted);
+    font-family: monospace;
+    white-space: nowrap;
+  }
+  .status-op-box.ionizando .status-op-text { color: var(--green); }
+  .status-op-box.ionizando .status-op-detail { color: var(--green); }
+
+  /* SELETOR DE HORA/MINUTO DAS JANELAS (substitui o input nativo type=time) */
+  .win-time-lbl { font-size: 0.6rem; color: var(--muted); display: block; margin-bottom: 3px; }
+  .win-time-sel { display: flex; align-items: center; gap: 4px; }
+  .win-time-sel select { flex: 1; text-align: center; padding: 7px 4px; font-size: 0.82rem; font-weight: 700; }
+  .win-colon { color: var(--cyan); font-weight: 800; }
+
+  /* NAVEGAÇÃO DE ABAS */
+  .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .nav-tab { padding: 8px 12px; font-size: 0.75rem; font-weight: 700; border-radius: 8px; background: var(--card); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; cursor: pointer; }
+  .nav-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); box-shadow: 0 0 10px var(--cyan-glow); }
+
+  .tab-content { display: none; }
+  .tab-content.active { display: block; }
+
+  /* BANNERS */
+  .banner { padding: 10px; border-radius: 10px; font-size: 0.75rem; margin-bottom: 10px; display: none; line-height: 1.35; }
+  .banner.alert { background: #451a03; border: 1px solid #b45309; color: #fde68a; }
+  .banner.warn { background: #4c0519; border: 1px solid #be123c; color: #fecdd3; }
+  .banner.info { background: #172554; border: 1px solid #1e40af; color: #bfdbfe; }
+  .banner.choque { background: #3b0764; border: 1px solid #9333ea; color: #f3e8ff; display: none; }
+
+  /* CARDS SUPERIORES */
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 10px; }
+  .card-label { font-size: 0.65rem; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .card-val { font-size: 1.1rem; font-weight: 800; font-family: monospace; margin-top: 2px; }
+  .card-val span { font-size: 0.7rem; color: var(--cyan); margin-left: 2px; }
+
+  /* SEÇÕES E ELEMENTOS */
+  .section-box { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 12px; margin-bottom: 10px; font-size: 0.75rem; }
+  .section-title { font-weight: 800; font-size: 0.75rem; text-transform: uppercase; color: var(--cyan); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+
+  .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .row:last-child { margin-bottom: 0; }
+
+  button { font-family: inherit; border: none; cursor: pointer; border-radius: 8px; font-weight: 700; transition: 0.15s; }
+  .btn-act { padding: 11px; font-size: 0.85rem; border-radius: 10px; width: 100%; }
+  .btn-start { background: var(--green); color: #020617; }
+  .btn-start.manual-on { background: linear-gradient(135deg, #06b6d4, #0ea5e9); color: #020617; box-shadow: 0 0 14px rgba(6,182,212,0.6); }
+  .btn-stop { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+  .btn-reset { background: var(--amber); color: #020617; }
+  .btn-choque-start { background: linear-gradient(135deg, #a855f7, #7c3aed); color: #fff; box-shadow: 0 0 12px rgba(168,85,247,0.35); }
+  .btn-choque-stop { background: #881337; border: 1px solid #f43f5e; color: #ffe4e6; }
+  .btn-export { background: #1e1b4b; color: #c7d2fe; border: 1px solid #4338ca; padding: 8px 12px; font-size: 0.75rem; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; }
+
+  /* SLIDERS E PROGRESSO */
+  .slider-container { margin: 12px 0; }
+  .slider-header { display: flex; justify-content: space-between; font-size: 0.75rem; font-weight: 700; margin-bottom: 6px; }
+  input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 10px var(--cyan-glow); }
+
+  .ramp-bar-box { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 8px; margin-top: 8px; }
+  .ramp-progress { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+  .ramp-fill { height: 100%; background: linear-gradient(90deg, var(--cyan), var(--green)); width: 0%; transition: width 0.1s; }
+
+  /* SWITCH */
+  .switch { position: relative; width: 38px; height: 22px; display: inline-block; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #334155; transition: .2s; border-radius: 22px; }
+  .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 3px; bottom: 3px; background: white; transition: .2s; border-radius: 50%; }
+  input:checked + .slider { background: var(--cyan); }
+  input:checked + .slider:before { transform: translateX(16px); }
+
+  /* PILHAS DE FASE PPM */
+  .ppm-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+  .ppm-tab { padding: 8px; text-align: center; border-radius: 8px; background: #0a0f1b; border: 1px solid var(--border); color: var(--muted); cursor: pointer; font-weight: 700; font-size: 0.72rem; }
+  .ppm-tab.active { background: #0e2b3d; border-color: var(--cyan); color: var(--cyan); }
+
+  /* CAMPOS NUMÉRICOS E DE HORAS */
+  input[type="number"], input[type="text"], input[type="time"], select {
+    background: #0a0f1b; border: 1px solid var(--border); color: var(--text); border-radius: 6px; padding: 6px 8px; font-size: 0.75rem; width: 100%; font-family: monospace;
+  }
+
+  /* JANELAS SEMANAIS */
+  .day-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
+  .day-tab { padding: 6px 10px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; background: #0a0f1b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
+  .day-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); }
+  .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; transition: border-color 0.2s; }
+  .win-item.active-window { border-color: #0e7490; background: #0a1424; }
+  .win-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .win-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .win-slider-box { background: #121927; border: 1px solid var(--border); border-radius: 6px; padding: 8px; }
+  .win-slider-header { display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; font-weight: 700; margin-bottom: 4px; }
+
+  /* AUDITORIA */
+  .audit-table-box { overflow-x: auto; margin-top: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.65rem; font-family: monospace; }
+  th { text-align: left; color: var(--muted); border-bottom: 1px solid var(--border); padding: 6px 4px; }
+  td { padding: 6px 4px; border-bottom: 1px solid #1a2538; white-space: nowrap; }
+
+  /* BOTÃO PERMANENTE DE TESTE */
+  .btn-perm-lock { padding: 12px; border-radius: 10px; font-weight: 800; font-size: 0.85rem; width: 100%; margin-bottom: 10px; }
+  .lock-active { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
+  .lock-unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
+
+  /* ENHANCED MANUAL BUTTON - PRESS STATE ANIMATIONS */
+  .btn-start.manual-on {
+      background: linear-gradient(135deg, #06b6d4, #0ea5e9);
+      color: #020617;
+      box-shadow: 0 0 14px rgba(6,182,212,0.6);
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      opacity: 1;
+      transform: translateY(0);
+      position: relative;
+      overflow: hidden;
+  }
+
+  .btn-start.manual-on::before {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.5);
+      transform: translate(-50%, -50%);
+      transition: width 0.6s, height 0.6s;
+  }
+
+  .btn-start.manual-on:active::before {
+      width: 300px;
+      height: 300px;
+      opacity: 0;
+  }
+
+  .btn-start.manual-on:active {
+      transform: translateY(2px) scale(0.98);
+      box-shadow: 0 0 8px rgba(6,182,212,0.4);
+  }
+
+  .btn-start.manual-on:hover {
+      opacity: 0.9;
+      transform: translateY(-2px);
+      box-shadow: 0 0 20px rgba(6,182,212,0.8);
+      background: linear-gradient(135deg, #0ea5e9, #06b6d4);
+  }
+
+  @keyframes buttonPressFadeIn {
+      0% { opacity: 0.7; transform: scale(0.95) translateY(5px); box-shadow: 0 0 8px rgba(6,182,212,0.3); }
+      50% { opacity: 1; transform: scale(1.02) translateY(-2px); box-shadow: 0 0 20px rgba(6,182,212,0.7); }
+      100% { opacity: 1; transform: scale(1) translateY(0); box-shadow: 0 0 14px rgba(6,182,212,0.6); }
+  }
+
+  .btn-start.manual-on.press-effect {
+      animation: buttonPressFadeIn 0.4s ease-out;
+  }
+
+  .btn-start.manual-on { -webkit-tap-highlight-color: transparent; }
+
+  .btn-start.manual-on.touch-ripple { position: relative; overflow: hidden; }
+
+  .touch-ripple::after {
+      content: '';
+      position: absolute;
+      width: 5px;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.6);
+      border-radius: 50%;
+      transform: scale(0);
+      animation: rippleEffect 0.6s ease-out;
+      pointer-events: none;
+  }
+
+  @keyframes rippleEffect {
+      to { transform: scale(400); opacity: 0; }
+  }
+
+  /* TOASTS FLUTUANTES NÃO-BLOQUEANTES */
+  #toast-box {
+    position: fixed;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 24px);
+    max-width: 420px;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    pointer-events: none;
+  }
+  .toast {
+    padding: 10px 14px;
+    border-radius: 8px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.6);
+    opacity: 0;
+    transform: translateY(-8px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    pointer-events: auto;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast-ok { background: #064e3b; border: 1px solid var(--green); color: #a7f3d0; }
+  .toast-err { background: #450a0a; border: 1px solid var(--red); color: #fca5a5; }
+  .toast-warn { background: #451a03; border: 1px solid var(--amber); color: #fde68a; }
+  .toast-info { background: #083344; border: 1px solid var(--cyan); color: #cffafe; }
+</style>
+<style>
+  #modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    z-index: 100000; display: none; align-items: center; justify-content: center;
+    padding: 16px; opacity: 0; transition: opacity 0.22s ease;
+  }
+  #modal-backdrop.open { display: flex; opacity: 1; }
+  #modal-box {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    width: 100%; max-width: 380px; max-height: 85vh; overflow: hidden;
+    box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+    transform: translateY(20px) scale(0.96); opacity: 0;
+    transition: transform 0.24s ease, opacity 0.22s ease;
+  }
+  #modal-backdrop.open #modal-box { transform: translateY(0) scale(1); opacity: 1; }
+  #modal-header {
+    padding: 14px 16px 10px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 10px;
+  }
+  #modal-title { margin: 0; font-size: 0.85rem; font-weight: 800; color: var(--text); flex: 1; }
+  #modal-close {
+    background: transparent; border: none; color: var(--muted); font-size: 1.15rem;
+    cursor: pointer; padding: 4px; border-radius: 8px; line-height: 1;
+  }
+  #modal-close:hover { background: #1e293b; color: var(--text); }
+  #modal-body { padding: 16px; font-size: 0.82rem; color: var(--text); line-height: 1.45; word-break: break-word; }
+  #modal-input {
+    width: 100%; margin-top: 10px; padding: 10px; border: 1px solid var(--border);
+    border-radius: 10px; background: #0a0f1b; color: var(--text); font-size: 0.85rem; box-sizing: border-box; display: none;
+  }
+  #modal-input:focus { outline: 2px solid var(--cyan); }
+  #modal-footer {
+    display: flex; gap: 8px; padding: 10px 16px 16px; border-top: 1px solid var(--border);
+  }
+  #modal-btn-cancel, #modal-btn-ok {
+    flex: 1; border: none; border-radius: 10px; padding: 11px; font-size: 0.82rem;
+    font-weight: 800; cursor: pointer; transition: 0.15s; min-height: 44px;
+  }
+  #modal-btn-cancel { background: #1e293b; color: var(--text); border: 1px solid var(--border); }
+  #modal-btn-cancel:active { background: #334155; }
+  #modal-btn-ok { background: var(--cyan); color: #020617; box-shadow: 0 0 12px var(--cyan-glow); }
+  #modal-btn-ok:active { background: #0891b2; }
+</style>
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -5,7 +356,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Engenharia - Ionizador Smart V1</title>
   <style>
-    body { background: #090d16; color: #e2e8f0; font-family: sans-serif; padding: 12px; }
     .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
     .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 6px; cursor: pointer; }
     .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
@@ -28,53 +378,6 @@
     .det { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
     input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
     input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #06b6d4; cursor: pointer; box-shadow: 0 0 10px rgba(6,182,212,0.3); }
-  </style>
-
-  <!-- MODAL CUSTOMIZADO (CSS) — substitui alert/confirm nativos -->
-  <style>
-    #modal-backdrop {
-      position: fixed; inset: 0;
-      background: rgba(2, 6, 23, 0.55);
-      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-      z-index: 100000; display: none; align-items: center; justify-content: center;
-      padding: 16px; opacity: 0; transition: opacity 0.22s ease;
-    }
-    #modal-backdrop.open { display: flex; opacity: 1; }
-    #modal-box {
-      background: #121927; border: 1px solid #1f2a3f; border-radius: 16px;
-      width: 100%; max-width: 380px; max-height: 85vh; overflow: hidden;
-      box-shadow: 0 20px 40px rgba(0,0,0,0.45);
-      transform: translateY(20px) scale(0.96); opacity: 0;
-      transition: transform 0.24s ease, opacity 0.22s ease;
-    }
-    #modal-backdrop.open #modal-box { transform: translateY(0) scale(1); opacity: 1; }
-    #modal-header {
-      padding: 14px 16px 10px; border-bottom: 1px solid #1f2a3f;
-      display: flex; align-items: center; gap: 10px;
-    }
-    #modal-title { margin: 0; font-size: 0.85rem; font-weight: 800; color: #e2e8f0; flex: 1; }
-    #modal-close {
-      background: transparent; border: none; color: #94a3b8; font-size: 1.15rem;
-      cursor: pointer; padding: 4px; border-radius: 8px; line-height: 1;
-    }
-    #modal-close:hover { background: #1e293b; color: #e2e8f0; }
-    #modal-body { padding: 16px; font-size: 0.82rem; color: #e2e8f0; line-height: 1.45; word-break: break-word; }
-    #modal-input {
-      width: 100%; margin-top: 10px; padding: 10px; border: 1px solid #1f2a3f;
-      border-radius: 10px; background: #0a0f1b; color: #e2e8f0; font-size: 0.85rem; box-sizing: border-box; display: none;
-    }
-    #modal-input:focus { outline: 2px solid #06b6d4; }
-    #modal-footer {
-      display: flex; gap: 8px; padding: 10px 16px 16px; border-top: 1px solid #1f2a3f;
-    }
-    #modal-btn-cancel, #modal-btn-ok {
-      flex: 1; border: none; border-radius: 10px; padding: 11px; font-size: 0.82rem;
-      font-weight: 800; cursor: pointer; transition: 0.15s; min-height: 44px;
-    }
-    #modal-btn-cancel { background: #1e293b; color: #e2e8f0; border: 1px solid #1f2a3f; }
-    #modal-btn-cancel:active { background: #334155; }
-    #modal-btn-ok { background: #06b6d4; color: #020617; box-shadow: 0 0 12px rgba(6,182,212,0.3); }
-    #modal-btn-ok:active { background: #0891b2; }
   </style>
 </head>
 <body>
@@ -757,8 +1060,6 @@
         const bm = $('btn-malha');
         if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
         else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = '#94a3b8'; }
-        // Não sobrescreve o valor do slider: comportamento idêntico à aba Manual.
-        // O valor só é gravado no servidor quando o usuário clica em Iniciar.
         [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}
@@ -821,76 +1122,177 @@
     renderChk();
     lerEstado();
     setInterval(lerEstado, 2000);
-
-    // =========================================================================
-    // MODAL CUSTOMIZADO — substitui alert/confirm nativos (mobile-first, dark/light)
-    // =========================================================================
-    const $m = id => document.getElementById(id);
-    let modalResolve = null;
-
-    function modalShow({title = 'Atenção', message = '', type = 'alert', input = false, okText = 'OK', cancelText = 'Cancelar'}){
-      return new Promise((resolve) => {
-        modalResolve = resolve;
-        const backdrop = $m('modal-backdrop');
-        const titleEl = $m('modal-title');
-        const bodyEl = $m('modal-message');
-        const inputEl = $m('modal-input');
-        const btnCancel = $m('modal-btn-cancel');
-        const btnOk = $m('modal-btn-ok');
-        const btnClose = $m('modal-close');
-
-        titleEl.textContent = title;
-        bodyEl.textContent = message;
-        inputEl.style.display = input ? 'block' : 'none';
-        inputEl.value = '';
-        btnOk.textContent = okText;
-        btnCancel.textContent = cancelText;
-
-        btnCancel.style.display = type === 'confirm' ? 'block' : 'none';
-
-        const novoOk = btnOk.cloneNode(true);
-        const novoCancel = btnCancel.cloneNode(true);
-        const novoClose = btnClose.cloneNode(true);
-        btnOk.parentNode.replaceChild(novoOk, btnOk);
-        btnCancel.parentNode.replaceChild(novoCancel, btnCancel);
-        btnClose.parentNode.replaceChild(novoClose, btnClose);
-
-        const cleanup = () => {
-          backdrop.classList.remove('open');
-          document.removeEventListener('keydown', onKey);
-          modalResolve = null;
-        };
-
-        const onKey = (e) => { if (e.key === 'Escape') { cleanup(); resolve(type === 'confirm' ? false : null); } };
-
-        novoOk.onclick = (e) => { e.preventDefault(); const val = input ? inputEl.value : null; cleanup(); resolve(type === 'prompt' ? val : true); };
-        novoCancel.onclick = (e) => { e.preventDefault(); cleanup(); resolve(false); };
-        novoClose.onclick = (e) => { e.preventDefault(); cleanup(); resolve(type === 'confirm' ? false : null); };
-        backdrop.onclick = (e) => { if (e.target === backdrop) { cleanup(); resolve(type === 'confirm' ? false : null); } };
-
-        backdrop.classList.add('open');
-        document.addEventListener('keydown', onKey);
-        if (input) setTimeout(() => inputEl.focus(), 150);
-
-        // Timeout automático de 60 segundos — fecha o modal sem fazer nada
-        const timerId = setTimeout(() => {
-          cleanup();
-          resolve(type === 'confirm' ? false : null);
-        }, 60000);
-
-        // Se o usuário interagir antes, cancela o timer
-        const _origResolve = resolve;
-        resolve = (val) => {
-          clearTimeout(timerId);
-          _origResolve(val);
-        };
-      });
-    }
-
-    window.showAlert = (msg, title = 'Atenção') => modalShow({title, message: msg, type: 'alert'});
-    window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
-    window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
   </script>
+<script>
+  const $m = id => document.getElementById(id);
+  let modalResolve = null;
+
+  function modalShow({title = 'Atenção', message = '', type = 'alert', input = false, okText = 'OK', cancelText = 'Cancelar'}){
+    return new Promise((resolve) => {
+      modalResolve = resolve;
+      const backdrop = $m('modal-backdrop');
+      const box = $m('modal-box');
+      const titleEl = $m('modal-title');
+      const bodyEl = $m('modal-message');
+      const inputEl = $m('modal-input');
+      const btnCancel = $m('modal-btn-cancel');
+      const btnOk = $m('modal-btn-ok');
+      const btnClose = $m('modal-close');
+
+      titleEl.textContent = title;
+      bodyEl.textContent = message;
+      inputEl.style.display = input ? 'block' : 'none';
+      inputEl.value = '';
+      btnOk.textContent = okText;
+      btnCancel.textContent = cancelText;
+
+      btnCancel.style.display = type === 'confirm' ? 'block' : 'none';
+
+      // remover listeners antigos clonando os botões
+      const novoOk = btnOk.cloneNode(true);
+      const novoCancel = btnCancel.cloneNode(true);
+      const novoClose = btnClose.cloneNode(true);
+      btnOk.parentNode.replaceChild(novoOk, btnOk);
+      btnCancel.parentNode.replaceChild(novoCancel, btnCancel);
+      btnClose.parentNode.replaceChild(novoClose, btnClose);
+
+      const cleanup = () => {
+        backdrop.classList.remove('open');
+        document.removeEventListener('keydown', onKey);
+        modalResolve = null;
+      };
+
+      const onKey = (e) => { if (e.key === 'Escape') { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+      novoOk.onclick = (e) => { e.preventDefault(); const val = input ? inputEl.value : null; cleanup(); resolve(type === 'prompt' ? val : true); };
+      novoCancel.onclick = (e) => { e.preventDefault(); cleanup(); resolve(false); };
+      novoClose.onclick = (e) => { e.preventDefault(); cleanup(); resolve(type === 'confirm' ? false : null); };
+      backdrop.onclick = (e) => { if (e.target === backdrop) { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+      backdrop.classList.add('open');
+      document.addEventListener('keydown', onKey);
+      if (input) setTimeout(() => inputEl.focus(), 150);
+
+      // Timeout automático de 60 segundos — fecha o modal sem fazer nada
+      const timerId = setTimeout(() => {
+        cleanup();
+        resolve(type === 'confirm' ? false : null);
+      }, 60000);
+
+      // Se o usuário interagir antes, cancela o timer
+      const _origResolve = resolve;
+      resolve = (val) => {
+        clearTimeout(timerId);
+        _origResolve(val);
+      };
+    });
+  }
+
+  window.showAlert = (msg, title = 'Atenção') => modalShow({title, message: msg, type: 'alert'});
+  window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
+  window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
+</script>
+<script>
+  // =========================================================================
+  // FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
+  // =========================================================================
+  function exibirToast(msg, tipo = 'info') {
+    const box = document.getElementById('toast-box');
+    if (!box) return;
+
+    const t = document.createElement('div');
+    const cls = {
+      sucesso: 'toast-ok',
+      erro: 'toast-err',
+      aviso: 'toast-warn',
+      info: 'toast-info'
+    }[tipo] || 'toast-info';
+
+    const icone = {
+      sucesso: '✅',
+      erro: '❌',
+      aviso: '⚠️',
+      info: 'ℹ️'
+    }[tipo] || 'ℹ️';
+
+    t.className = `toast ${cls}`;
+    t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
+    box.appendChild(t);
+
+    requestAnimationFrame(() => t.classList.add('show'));
+
+    setTimeout(() => {
+      t.classList.remove('show');
+      setTimeout(() => {
+        if (t.parentNode) t.parentNode.removeChild(t);
+      }, 220);
+    }, 2200);
+  }
+
+  function formatarTempoHHMMSS(segundos) {
+    const sTotal = Math.max(0, Math.floor(segundos));
+    const h = String(Math.floor(sTotal / 3600)).padStart(2, '0');
+    const m = String(Math.floor((sTotal % 3600) / 60)).padStart(2, '0');
+    const s = String(sTotal % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }
+
+  // Formata o campo com separador de milhar (ex.: 40.000)
+  function formatarMilhar(el) {
+    const digitos = (el.value || '').replace(/\D/g, '');
+    el.value = digitos ? parseInt(digitos, 10).toLocaleString('pt-BR') : '';
+  }
+  function lerMilhar(id) {
+    const el = document.getElementById(id);
+    if (!el) return 0;
+    const digitos = (el.value || '').replace(/\D/g, '');
+    return digitos ? parseInt(digitos, 10) : 0;
+  }
+</script>
+<script>
+  // Rastreamento resiliente de conexão e heartbeat com o ESP32
+  let ultimaAtualizacaoSucesso = Date.now();
+  let atualizacaoEmAndamento = false;
+
+  // =========================================================================
+  // INDICADOR DE CONEXÃO (HEARTBEAT) + SINAL WI-FI (ÍCONE ESTILO CELULAR)
+  // =========================================================================
+  function atualizarIndicadorConexao() {
+    const icon = document.getElementById('wifi-signal');
+    if (!icon) return;
+    const segPassados = Math.floor((Date.now() - ultimaAtualizacaoSucesso) / 1000);
+    icon.classList.toggle('stale', segPassados >= 5);
+  }
+
+  // Atualiza as barras do ícone de Wi-Fi conforme o RSSI (limiares de mercado)
+  function atualizarWifiIcon(rssiDbm, conectado) {
+    const icon = document.getElementById('wifi-signal');
+    if (!icon) return;
+    let n = 0;
+    if (conectado) {
+      if (rssiDbm >= -50) n = 4;
+      else if (rssiDbm >= -60) n = 3;
+      else if (rssiDbm >= -70) n = 2;
+      else if (rssiDbm >= -80) n = 1;
+      else n = 0;
+    }
+    ['b1','b2','b3','b4'].forEach((c, i) => {
+      const b = icon.querySelector('.' + c);
+      if (b) b.classList.toggle('on', i < n);
+    });
+    icon.title = conectado ? ('Wi-Fi conectado \u00b7 ' + rssiDbm + ' dBm') : 'Sem Wi-Fi (AP ativo)';
+  }
+
+  // Relógio local do topo (dia da semana + hora)
+  function atualizarDiaHora() {
+    const el = document.getElementById('top-dia-hora');
+    if (!el) return;
+    const d = new Date();
+    const dias = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb'];
+    el.textContent = dias[d.getDay()] + ' ' +
+      String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+</script>
 <script>
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
 // Simula a API REST do firmware para testar a interface offline.
@@ -906,8 +1308,6 @@
     choque: false, choqueInicio: 0, choqueDurMin: 10, limOrigemRepouso: false,
     temp: 25.0, tempHab: true, bombaHab: true,
     resist: 24.0, resistMed: 24.0, div: 0, alarmeDiv: false,
-    resMediaDireta: 24.0, resMediaReversa: 24.0, resCalibrado: false, msCalib: 0,
-    resAlpha: 0.05, resLimDiv: 50, resLimDp: 25, resCalibH: 1,
     falha: null, volume: 40000, corrente: 0, correnteEst: 0,
     uptime: 754, heap: 182340,
     wifi: { con: true, ssid: 'MinhaRede_5G', ip: '192.168.0.42', rssi: -52, ap: false },
@@ -917,7 +1317,6 @@
     inv: { intervalo: 3600, cargaAlvoMah: 1000, cargaAtual: 230, tempoIon: 840 },
     pid: { kp: 40, ki: 10, kd: 0, inom: 1.2, integ: 0, malhaAberta: false },
     lim: { inom: 1.5, durMin: 10, purgaMin: 5, purgaModo: 1, sesAtiva: false, fase: 0, t0: 0, totalMs: 0 },
-    modo: 'ACOMPANHA_BOMBA', modoAcPct: 100,
     cu: { ef: 0.9, dec: 10, massa: 0, carga: 0, medPpm: -1, medEp: 0, medUp: 0, hist: [] },
     sim: { tensao: null, corrente: null, temp: null },
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, modo: 'Manual' } ],
@@ -959,12 +1358,8 @@
       tensao_v: r2(D.tensao), corrente_a: r3(D.corrente), temperatura_c: r1(D.temp),
       corrente_target_pct: D.target, corrente_atual_pct: D.atual,
       resistividade_ohm: r1(D.resist), resistividade_media_ohm: r1(D.resistMed),
-      resistencia_media_direta_ohm: r1(D.resMediaDireta), resistencia_media_reversa_ohm: r1(D.resMediaReversa),
-      delta_polaridade_pct: r1(Math.abs(D.resMediaDireta - D.resMediaReversa) / ((D.resMediaDireta + D.resMediaReversa) / 2) * 100),
-      alarme_polaridade_divergente: Math.abs(D.resMediaDireta - D.resMediaReversa) / ((D.resMediaDireta + D.resMediaReversa) / 2) * 100 > D.resLimDp,
       divergencia_pct: r1(D.div), alarme_divergencia: D.alarmeDiv,
       falha_codigo: D.falha ? D.falha.codigo : '', falha_msg: D.falha ? D.falha.msg : '',
-      resistencia_calibrado: D.resCalibrado !== false, ms_ionizacao_calibracao: D.msCalib || 0,
       potencia_habilitada: D.potencia,
       horas_ativas: 12.42, volume_litros: D.volume,
       sensor_temp_hab: D.tempHab,
@@ -1090,19 +1485,9 @@
 
     if (D.corrente >= 0.1 && D.tensao > 3) {
       D.resist = D.tensao / D.corrente;
-      if (D.polDireta) {
-        D.resMediaDireta = D.resMediaDireta * (1 - D.resAlpha) + D.resist * D.resAlpha;
-        D.resistMed = D.resMediaDireta;
-      } else {
-        D.resMediaReversa = D.resMediaReversa * (1 - D.resAlpha) + D.resist * D.resAlpha;
-        D.resistMed = D.resMediaReversa;
-      }
+      D.resistMed = D.resistMed * 0.95 + D.resist * 0.05;
       D.div = Math.abs(D.resist - D.resistMed) / D.resistMed * 100;
-      D.alarmeDiv = D.div > D.resLimDiv;
-      if (!D.resCalibrado) {
-        D.msCalib += 1000;
-        if (D.msCalib >= D.resCalibH * 3600 * 1000) { D.resCalibrado = true; }
-      }
+      D.alarmeDiv = D.div > 50;
     } else { D.resist = 0; D.div = 0; }
 
     if (D.estado === 'RUNNING' && D.corrente > 0.1 && !D.deadTime) {
@@ -1205,25 +1590,6 @@
       return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/eng/leds') { D.strobe = (body.ativo !== false); return resp({ status: 'ok', strobe_ativo: D.strobe }); }
-    if (u === '/api/eng/resistencia') {
-      if (body.padrao_fabrica === true) {
-        D.resAlpha = 0.05; D.resLimDiv = 50; D.resLimDp = 25; D.resCalibH = 1;
-      } else {
-        if (body.alpha_media >= 0) D.resAlpha = Math.max(0.001, Math.min(1, parseFloat(body.alpha_media)||0.05));
-        if (body.limiar_div_pct >= 0) D.resLimDiv = Math.max(1, Math.min(200, parseFloat(body.limiar_div_pct)||50));
-        if (body.limiar_delta_pol_pct >= 0) D.resLimDp = Math.max(1, Math.min(200, parseFloat(body.limiar_delta_pol_pct)||25));
-        if (body.tempo_calib_h >= 0) D.resCalibH = Math.max(0.1, Math.min(24, parseFloat(body.tempo_calib_h)||1));
-      }
-      return resp({ status: 'ok', alpha_media: D.resAlpha, limiar_div_pct: D.resLimDiv, limiar_delta_pol_pct: D.resLimDp, tempo_calib_h: D.resCalibH });
-    }
-    if (u === '/api/eng/reset_resistencia') {
-      D.resCalibrado = false; D.msCalib = 0; D.resMediaDireta = 24; D.resMediaReversa = 24;
-      return resp({ status: 'ok', resistencia_calibrado: false });
-    }
-    if (u === '/api/eng/modo') {
-      if (body.acompanha_corrente_pct >= 0) D.modoAcPct = Math.max(0, Math.min(100, parseInt(body.acompanha_corrente_pct)||0));
-      return resp({ modo: D.modo || 'ACOMPANHA_BOMBA', acompanha_corrente_pct: (D.modoAcPct == null ? 100 : D.modoAcPct) });
-    }
     if (u === '/api/eng/tempos') {
       if (body.padrao_fabrica === true) { D.tempos = { pre:30, pos:30, probe:3000, estab:2000, dead:500, rup:1, rdn:1, rms:50 }; }
       else {

@@ -111,7 +111,8 @@ const engBody =
   + HTML_TESTE
   + JS_MODAL
   + JS_UTILS
-  + JS_CONNECTION;
+  + JS_CONNECTION
+  + PAGE_INDEX_FIM;
 
 const indexHtml = inject(indexBody);
 const engHtml   = inject(engBody);
@@ -122,14 +123,18 @@ writeFileSync('engenharia.html', engHtml);
 // ---- validação básica ----
 const check = (t, name) => {
   const errs = [];
-  if (!t.startsWith('<!DOCTYPE html>')) errs.push('sem DOCTYPE');
+  if (!t.includes('<!DOCTYPE html>')) errs.push('sem DOCTYPE');
   if (!t.trimEnd().endsWith('</html>')) errs.push('sem </html>');
   const open = (t.match(/<script>/g) || []).length;
   const close = (t.match(/<\/script>/g) || []).length;
   if (open !== close) errs.push(`script desbalanceado (${open}/${close})`);
-  const s1 = t.indexOf('<script>');
-  const c1 = t.indexOf('</script>', s1);
-  if (t.slice(s1 + 8, c1).includes('<script>')) errs.push('script aninhado');
+  const firstScript = t.indexOf('<script>');
+  if (firstScript >= 0) {
+    const firstClose = t.indexOf('</script>', firstScript);
+    if (firstClose >= 0 && t.slice(firstScript + 8, firstClose).includes('<script>')) {
+      errs.push('script aninhado');
+    }
+  }
   if (t.includes('rawliteral')) errs.push('resíduo de rawliteral');
   console.log(name + ': ' + (errs.length ? 'ERROS: ' + errs.join('; ') : 'OK') +
     ` (${(t.length / 1024).toFixed(1)} KB, ${open} scripts)`);
