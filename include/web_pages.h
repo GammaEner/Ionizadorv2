@@ -1018,6 +1018,1338 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
       } else {
+        if (!(await showConfirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) return;
+      }
+      
+      try {
+        const res = await fetch('/api/modo', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ modo: modo })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
+        atualizarModoUI(d.modo || modo);
+        
+        // Auto-navegação para aba correspondente ao modo
+        const abaPorModo = { MANUAL: 'manual', AGENDADO: 'semanal' };
+        if (abaPorModo[modo]) {
+          trocarAba(abaPorModo[modo]);
+        }
+        
+        exibirToast('Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
+        setTimeout(atualizarDados, 400);
+      } catch (e) {
+        exibirToast('Sem comunicação com o ESP32.', 'erro');
+      }
+    }
+
+    function formatarTempoHHMMSS(segundos) {
+      const sTotal = Math.max(0, Math.floor(segundos));
+      const h = String(Math.floor(sTotal / 3600)).padStart(2, '0');
+      const m = String(Math.floor((sTotal % 3600) / 60)).padStart(2, '0');
+      const s = String(sTotal % 60).padStart(2, '0');
+      return `${h}:${m}:${s}`;
+    }
+
+    function trocarAba(nome) {
+      document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      const btn = Array.from(document.querySelectorAll('.nav-tab')).find(b => {
+        const t = b.textContent.toLowerCase();
+        return t.includes(nome) || (nome === 'configuracao' && (t.includes('config') || t.includes('diagnóst')));
+      });
+      if (btn) btn.classList.add('active');
+      const tela = document.getElementById('tab-' + nome) || 
+                   (nome === 'diagnostico' ? document.getElementById('tab-configuracao') : null);
+      if (tela) tela.classList.add('active');
+    }
+
+    function atualizarSliderPWM(v) {
+      document.getElementById('pwm-slider-val').textContent = v + '%';
+    }
+
+    async function enviarPWM(v) {
+      try {
+        await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: parseInt(v)})
+        });
+      } catch (e) { console.error(e); }
+    }
+
+    // Slider só envia ao servidor quando o manual JÁ está em operação;
+    // parado, o valor fica apenas "armado" — a saída liga pelo botão ▶ Ligar
+    function mudarSliderPWM(v) {
+      atualizarSliderPWM(v);
+      if (manualAtivoUI) enviarPWM(v);
+    }
+
+    async function iniciarManual() {
+      if (modoChoqueAtivo) {
+        exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
+        return;
+      }
+      
+      // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
+      if (modoUsuarioUI !== 'MANUAL') {
+        if (!(await showConfirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?'))) {
+          return;
+        }
+        await selecionarModo('MANUAL');
+        // Aguarda a troca de modo ser processada
+        await new Promise(r => setTimeout(r, 500));
+      }
+      
+      const pwm = parseInt(document.getElementById('pwm-slider').value);
+      if (!(pwm > 0)) {
+        exibirToast("Ajuste a potência (slider) antes de ligar.", "aviso");
+        return;
+      }
+      try {
+        const res = await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: pwm, acao: "iniciar"})
+        });
+        let dados = {};
+        try { dados = await res.json(); } catch (e) {}
+        if (!res.ok) {
+          exibirToast(dados.mensagem || ("Falha ao ligar o manual (HTTP " + res.status + ")"), "erro");
+          return;
+        }
+        manualAtivoUI = true;
+        atualizarBloqueiosModo();
+        exibirToast("Ionização manual ligada", "sucesso");
+      } catch (e) {
+        exibirToast("Sem comunicação com o ESP32 (a pré-visualização não controla o hardware).", "erro");
+      }
+    }
+
+    async function pararManual() {
+      try {
+        await fetch('/api/manual/pwm', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({pwm: 0, acao: "parar"})
+        });
+        document.getElementById('pwm-slider').value = 0;
+        document.getElementById('pwm-slider-val').textContent = '0%';
+        manualAtivoUI = false;
+        atualizarBloqueiosModo();
+        exibirToast("Ionização manual desligada", "info");
+      } catch (e) { console.error(e); }
+    }
+
+    // =========================================================================
+    // BLOCO 1A: MODO CHOQUE INTERTRAVADO (1-6H, 100% PWM, CONTAGEM REGRESSIVA)
+    // =========================================================================
+    async function toggleModoChoque() {
+      const novoEstado = !modoChoqueAtivo;
+      if (novoEstado && manualAtivoUI) {
+        exibirToast("Desligue o controle Manual antes de ativar o Modo Choque.", "aviso");
+        return;
+      }
+      const minutos = parseInt(document.getElementById('sel-limpeza-min').value) || 10;
+      
+      const payload = novoEstado 
+        ? { ativo: true, duracao_min: minutos, origem: "manual" }
+        : { ativo: false };
+
+      try {
+        const res = await fetch('/api/choque', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify(payload)
+        });
+        const d = await res.json();
+        const ativoResp = (typeof d.choque_ativo === 'boolean') ? d.choque_ativo : novoEstado;
+        const restanteResp = (typeof d.tempo_restante_s === 'number') ? d.tempo_restante_s : (horas * 3600);
+        atualizarUIModoChoque(ativoResp, restanteResp);
+        exibirToast(ativoResp ? `Limpeza de eletrodos iniciada (${minutos} min, corrente regulada)` : "Limpeza cancelada", ativoResp ? "sucesso" : "info");
+      } catch (e) {
+        console.warn("[LIMPEZA] Comunicação offline, aplicando estado local:", e);
+        atualizarUIModoChoque(novoEstado, minutos * 60);
+        exibirToast(novoEstado ? `Limpeza local iniciada (${minutos} min)` : "Limpeza desativada", "aviso");
+      }
+    }
+
+    function atualizarUIModoChoque(ativo, segundosRestantes) {
+      modoChoqueAtivo = ativo;
+      tempoRestanteChoqueSeg = segundosRestantes;
+      
+      const badge = document.getElementById('choque-badge');
+      const timerBox = document.getElementById('choque-timer-box');
+      const btn = document.getElementById('btn-choque-toggle');
+      const banner = document.getElementById('banner-choque');
+      const selMin = document.getElementById('sel-limpeza-min');
+
+      if (ativo) {
+        badge.textContent = "EM EXECUÇÃO";
+        badge.style.background = "#7e22ce";
+        timerBox.style.display = "block";
+        banner.style.display = "block";
+        if (selMin) selMin.disabled = true;
+        btn.className = "btn-act btn-choque-stop";
+        btn.textContent = "⏹ Cancelar Limpeza";
+
+        const str = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
+        document.getElementById('choque-countdown').textContent = str;
+        document.getElementById('banner-choque-timer').textContent = str;
+
+        if (intervaloChoqueLocal) clearInterval(intervaloChoqueLocal);
+        intervaloChoqueLocal = setInterval(() => {
+          if (tempoRestanteChoqueSeg > 0) {
+            tempoRestanteChoqueSeg--;
+            const relStr = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
+            document.getElementById('choque-countdown').textContent = relStr;
+            document.getElementById('banner-choque-timer').textContent = relStr;
+          } else {
+            console.log("[LIMPEZA] Tempo esgotado. Desativando a limpeza automaticamente.");
+            clearInterval(intervaloChoqueLocal);
+            intervaloChoqueLocal = null;
+            atualizarUIModoChoque(false, 0);
+            exibirToast("Tempo da Limpeza finalizado!", "info");
+            fetch('/api/choque', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({ativo: false})
+            }).catch(() => {});
+          }
+        }, 1000);
+      } else {
+        badge.textContent = "DESATIVADO";
+        badge.style.background = "#581c87";
+        timerBox.style.display = "none";
+        banner.style.display = "none";
+        if (selMin) selMin.disabled = false;
+        btn.className = "btn-act btn-choque-start";
+        btn.textContent = "🧹 Iniciar Limpeza";
+        if (intervaloChoqueLocal) {
+          clearInterval(intervaloChoqueLocal);
+          intervaloChoqueLocal = null;
+        }
+      }
+      atualizarBloqueiosModo();
+    }
+
+    // Bloqueios mútuos Manual x Modo Choque + aparência do botão de controle manual
+    // Também desabilita controles manuais quando o modo NÃO é MANUAL
+    function atualizarBloqueiosModo() {
+      const btnLigar = document.getElementById('btn-manual-ligar');
+      const btnParar = document.getElementById('btn-manual-parar');
+      const btnChoque = document.getElementById('btn-choque-toggle');
+      const slider = document.getElementById('pwm-slider');
+
+      const modoNaoManual = modoUsuarioUI !== 'MANUAL';
+      const desabilitarManual = modoChoqueAtivo || modoNaoManual;
+
+      // Manual ativo -> inibe o Modo Choque
+      if (btnChoque) {
+        btnChoque.disabled = manualAtivoUI;
+        btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
+        btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
+      }
+      // Limpeza ativa OU modo não-Manual -> inibe o controle Manual
+      if (slider) slider.disabled = desabilitarManual;
+      if (btnLigar) {
+        btnLigar.disabled = desabilitarManual;
+        btnLigar.style.opacity = desabilitarManual ? '0.45' : '1';
+        if (modoNaoManual) {
+          btnLigar.title = 'Selecione o modo ✋ Manual para usar este controle';
+        } else if (modoChoqueAtivo) {
+          btnLigar.title = 'Indisponível durante Limpeza de Eletrodos';
+        } else {
+          btnLigar.title = '';
+        }
+        btnLigar.classList.toggle('manual-on', manualAtivoUI);
+        btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
+      }
+      if (btnParar) {
+        // Parar sempre disponível se manual ativo (segurança), exceto durante choque
+        btnParar.disabled = !manualAtivoUI || modoChoqueAtivo;
+        btnParar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+      }
+    }
+
+    // =========================================================================
+    // PERIFÉRICOS INDEPENDENTES (MANUAL & SEMANAL)
+    // =========================================================================
+    async function salvarPerifericos() {
+      const tp = document.getElementById('chk-temp').checked;
+      const bm = document.getElementById('chk-bomba').checked;
+      try {
+        await fetch('/api/perifericos', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({temp: tp, bomba: bm})
+        });
+        exibirToast("Periféricos atualizados (Manual e Semanal)", "sucesso");
+      } catch (e) {
+        exibirToast("Erro ao atualizar periféricos", "erro");
+      }
+    }
+
+    // =========================================================================
+    // REDE WI-FI DO CLIENTE (STA) E SENHA DO PONTO DE ACESSO
+    // =========================================================================
+    async function buscarRedesWifi() {
+      const box = document.getElementById('wifi-lista');
+      box.innerHTML = '<span style="font-size:0.7rem;color:var(--muted);">Buscando redes (pode levar alguns segundos)...</span>';
+      try {
+        const res = await fetch('/api/wifi/scan', { cache: 'no-store' });
+        const redes = await res.json();
+        if (!Array.isArray(redes) || redes.length === 0) {
+          box.innerHTML = '<span style="font-size:0.7rem;color:var(--muted);">Nenhuma rede encontrada.</span>';
+          return;
+        }
+        box.innerHTML = redes.map(r => {
+          const nome = (r.ssid || '(sem nome)').replace(/</g, '&lt;');
+          return `<div onclick="selecionarRede(this.dataset.s)" data-s="${(r.ssid || '').replace(/"/g, '&quot;')}" style="padding:6px 8px;margin-bottom:4px;background:#0a0f1b;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:0.72rem;">${nome} <span style="color:var(--muted);">${r.rssi} dBm${r.enc ? ' 🔒' : ''}</span></div>`;
+        }).join('');
+      } catch (e) {
+        box.innerHTML = '<span style="font-size:0.7rem;color:#fca5a5;">Falha ao buscar redes.</span>';
+      }
+    }
+    function selecionarRede(ssid) {
+      document.getElementById('wifi-ssid').value = ssid;
+      document.getElementById('wifi-senha').focus();
+    }
+    async function conectarWifi() {
+      const ssid = document.getElementById('wifi-ssid').value.trim();
+      const senha = document.getElementById('wifi-senha').value;
+      if (!ssid) { exibirToast('Informe o nome da rede (SSID).', 'aviso'); return; }
+      try {
+        const res = await fetch('/api/wifi/config', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ssid: ssid, senha: senha})
+        });
+        const d = await res.json();
+        exibirToast(d.mensagem || 'Conectando...', res.ok ? 'sucesso' : 'erro');
+      } catch (e) { exibirToast('Falha ao conectar.', 'erro'); }
+    }
+    async function esquecerWifi() {
+      try {
+        await fetch('/api/wifi/config', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({esquecer:true}) });
+        exibirToast('Rede esquecida.', 'info');
+      } catch (e) {}
+    }
+    async function salvarSenhaAP() {
+      const senha = document.getElementById('ap-senha').value;
+      try {
+        const res = await fetch('/api/wifi/ap', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({senha: senha}) });
+        const d = await res.json();
+        exibirToast(d.mensagem || 'Senha atualizada', res.ok ? 'sucesso' : 'erro');
+      } catch (e) {}
+    }
+
+    // BLOCO 3A: DOSAGEM DE COBRE — a antiga calculadora foi removida; o card de
+    // medições exibe diretamente as horas estimadas para atingir o alvo (0,30 ppm).
+
+    // Formata o campo com separador de milhar (ex.: 40.000)
+    function formatarMilhar(el) {
+      const digitos = (el.value || '').replace(/\D/g, '');
+      el.value = digitos ? parseInt(digitos, 10).toLocaleString('pt-BR') : '';
+    }
+    function lerMilhar(id) {
+      const el = document.getElementById(id);
+      if (!el) return 0;
+      const digitos = (el.value || '').replace(/\D/g, '');
+      return digitos ? parseInt(digitos, 10) : 0;
+    }
+    async function salvarVolumePiscina() {
+      const vol = lerMilhar('inp-piscina-vol');
+      if (!(vol >= 1000 && vol <= 1000000)) {
+        exibirToast('Informe um volume válido (1.000 a 1.000.000 litros).', 'aviso');
+        return;
+      }
+      try {
+        const res = await fetch('/api/volume', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({volume_litros: vol})
+        });
+        if (res.ok) exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo!`, 'sucesso');
+        else exibirToast('Falha ao salvar o volume.', 'erro');
+      } catch (e) {
+        exibirToast('Falha ao salvar o volume.', 'erro');
+      }
+    }
+
+    // =========================================================================
+    // BLOCO 2: VALIDAÇÃO ANTI-SOBREPOSIÇÃO DE HORÁRIOS & GESTÃO DA AGENDA
+    // =========================================================================
+    function converterMinutos(hhmm) {
+      if (!hhmm || typeof hhmm !== 'string' || !hhmm.includes(':')) return 0;
+      const [h, m] = hhmm.split(':').map(Number);
+      return (h || 0) * 60 + (m || 0);
+    }
+
+    function validarJanelasDia(janelas) {
+      const erros = {};
+      let msgGeral = null;
+
+      // 1. Validar que o término de cada janela habilitada é estritamente posterior ao início
+      for (let i = 0; i < janelas.length; i++) {
+        if (!janelas[i].hab) continue;
+        const iniMin = converterMinutos(janelas[i].ini);
+        const fimMin = converterMinutos(janelas[i].fim);
+
+        if (fimMin <= iniMin) {
+          erros[i] = `Fim (${janelas[i].fim}) deve ser posterior ao início (${janelas[i].ini})`;
+          if (!msgGeral) {
+            msgGeral = `Janela ${i + 1} (${janelas[i].ini} às ${janelas[i].fim}): Horário de término deve ser posterior ao início.`;
+          }
+        }
+      }
+
+      // 2. Validar que não há sobreposição temporal entre janelas habilitadas do mesmo dia
+      for (let i = 0; i < janelas.length; i++) {
+        if (!janelas[i].hab) continue;
+        const iniA = converterMinutos(janelas[i].ini);
+        const fimA = converterMinutos(janelas[i].fim);
+        if (fimA <= iniA) continue; // Inversão de horário já registrada
+
+        for (let j = i + 1; j < janelas.length; j++) {
+          if (!janelas[j].hab) continue;
+          const iniB = converterMinutos(janelas[j].ini);
+          const fimB = converterMinutos(janelas[j].fim);
+          if (fimB <= iniB) continue;
+
+          // Sobreposição temporal estrita: max(iniA, iniB) < min(fimA, fimB)
+          if (Math.max(iniA, iniB) < Math.min(fimA, fimB)) {
+            erros[i] = `Sobreposição com Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})`;
+            erros[j] = `Sobreposição com Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim})`;
+            if (!msgGeral) {
+              msgGeral = `Sobreposição detectada entre Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim}) e Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})!`;
+            }
+          }
+        }
+      }
+
+      return {
+        temErro: Object.keys(erros).length > 0,
+        mensagemGeral: msgGeral,
+        errosPorJanela: erros
+      };
+    }
+
+    function renderizarJanelas() {
+      const cont = document.getElementById('janelas-container');
+      cont.innerHTML = '';
+      const dia = agenda[diaAtivo];
+
+      dia.forEach((j, idx) => {
+        const d = document.createElement('div');
+        d.id = `win-card-${idx}`;
+        d.className = `win-item ${j.hab ? 'active-window' : ''}`;
+        d.innerHTML = `
+          <div class="win-header">
+            <strong>Janela ${idx + 1}</strong>
+            <label class="switch">
+              <input type="checkbox" ${j.hab ? 'checked' : ''} onchange="atualizarHabJanela(${idx}, this.checked)">
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="win-fields">
+            <div class="win-time">
+              <span class="win-time-lbl">Início</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'ini','h',this.value)">${opcoesHora(j.ini)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'ini','m',this.value)">${opcoesMinuto(j.ini)}</select>
+              </div>
+            </div>
+            <div class="win-time">
+              <span class="win-time-lbl">Fim</span>
+              <div class="win-time-sel">
+                <select onchange="atualizarHoraJanela(${idx},'fim','h',this.value)">${opcoesHora(j.fim)}</select>
+                <span class="win-colon">:</span>
+                <select onchange="atualizarHoraJanela(${idx},'fim','m',this.value)">${opcoesMinuto(j.fim)}</select>
+              </div>
+            </div>
+          </div>
+          <div class="win-slider-box">
+            <div class="win-slider-header">
+              <span style="color:var(--muted);">Potência da Janela</span>
+              <span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-${idx}">${j.pwm}%</span>
+            </div>
+            <input type="range" min="0" max="100" value="${j.pwm}" 
+              oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
+          </div>
+          <div id="win-err-${idx}" style="display:none; color:#fca5a5; font-size:0.65rem; font-weight:700; margin-top:6px; padding:4px 6px; background:#450a0a; border-radius:6px; border:1px solid #dc2626;"></div>
+        `;
+        cont.appendChild(d);
+      });
+
+      verificarEExibirAlertaConflito();
+    }
+
+    function atualizarHabJanela(idx, hab) {
+      agenda[diaAtivo][idx].hab = hab;
+      agendaModificada = true;
+      const card = document.getElementById(`win-card-${idx}`);
+      if (card) {
+        card.classList.toggle('active-window', hab);
+      }
+      verificarEExibirAlertaConflito();
+    }
+
+    function atualizarHorarioJanela(idx, campo, valor) {
+      agenda[diaAtivo][idx][campo] = valor;
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+    }
+
+    // Constrói as opções de hora (00-23) e minuto (00-55, passo 5) para os selects das janelas
+    function opcoesHora(hhmm) {
+      const h = (hhmm || '00:00').split(':')[0];
+      let s = '';
+      for (let i = 0; i < 24; i++) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === h ? ' selected' : ''}>${v}h</option>`; }
+      return s;
+    }
+    function opcoesMinuto(hhmm) {
+      const m = (hhmm || '00:00').split(':')[1] || '00';
+      let s = '';
+      for (let i = 0; i < 60; i += 5) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === m ? ' selected' : ''}>${v}</option>`; }
+      return s;
+    }
+    function atualizarHoraJanela(idx, campo, parte, valor) {
+      const cur = (agenda[diaAtivo][idx][campo] || '00:00').split(':');
+      const h = (parte === 'h') ? valor : cur[0];
+      const m = (parte === 'm') ? valor : (cur[1] || '00');
+      agenda[diaAtivo][idx][campo] = h + ':' + m;
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+    }
+
+    function verificarEExibirAlertaConflito() {
+      const alertaDiv = document.getElementById('sem-alerta-conflito');
+      const btnSalvar = document.getElementById('btn-salvar-semanal');
+      const resultado = validarJanelasDia(agenda[diaAtivo]);
+
+      // Atualiza feedbacks visuais e mensagens de erro individuais nas janelas
+      for (let i = 0; i < agenda[diaAtivo].length; i++) {
+        const errDiv = document.getElementById(`win-err-${i}`);
+        const card = document.getElementById(`win-card-${i}`);
+        const erroJanela = resultado.errosPorJanela[i];
+        if (errDiv && card) {
+          if (erroJanela) {
+            errDiv.style.display = 'block';
+            errDiv.textContent = '⚠️ ' + erroJanela;
+            card.style.borderColor = '#dc2626';
+          } else {
+            errDiv.style.display = 'none';
+            errDiv.textContent = '';
+            card.style.borderColor = agenda[diaAtivo][i].hab ? '#0e7490' : 'var(--border)';
+          }
+        }
+      }
+
+      if (resultado.temErro) {
+        if (alertaDiv) {
+          alertaDiv.style.display = 'block';
+          alertaDiv.className = 'banner warn';
+          alertaDiv.innerHTML = `<strong>⚠️ Conflito de Horário:</strong> ${resultado.mensagemGeral}`;
+        }
+        if (btnSalvar) {
+          btnSalvar.disabled = true;
+          btnSalvar.style.opacity = '0.5';
+          btnSalvar.style.cursor = 'not-allowed';
+          btnSalvar.textContent = '⚠️ Horários em Conflito (Ajuste para Salvar)';
+          btnSalvar.className = 'btn-act btn-stop';
+          btnSalvar.style.color = '#94a3b8';
+          btnSalvar.style.borderColor = 'var(--border)';
+        }
+      } else {
+        if (alertaDiv) {
+          alertaDiv.style.display = 'none';
+          alertaDiv.textContent = '';
+        }
+        if (btnSalvar) {
+          if (agendaModificada) {
+            btnSalvar.disabled = false;
+            btnSalvar.style.opacity = '1';
+            btnSalvar.style.cursor = 'pointer';
+            btnSalvar.textContent = '💾 Salvar Programação Semanal';
+            btnSalvar.className = 'btn-act btn-start';
+            btnSalvar.style.color = '#020617';
+            btnSalvar.style.borderColor = 'transparent';
+          } else {
+            btnSalvar.disabled = true;
+            btnSalvar.style.opacity = '0.9';
+            btnSalvar.style.cursor = 'default';
+            btnSalvar.textContent = '✅ Programação Salva';
+            btnSalvar.className = 'btn-act btn-stop';
+            btnSalvar.style.color = '#a7f3d0';
+            btnSalvar.style.borderColor = '#059669';
+          }
+        }
+      }
+    }
+
+    function trocarDiaSemana(d) {
+      diaAtivo = d;
+      document.querySelectorAll('.day-tab').forEach((b, i) => b.classList.toggle('active', i === d));
+      renderizarJanelas();
+    }
+
+    function copiarDiaTodaSemana(btn) {
+      const res = validarJanelasDia(agenda[diaAtivo]);
+      if (res.temErro) {
+        exibirToast("Erro ao copiar: o dia atual possui horários em conflito!", "erro");
+        if (btn) {
+          const t0 = btn.textContent;
+          btn.textContent = "⚠️ Conflito!";
+          btn.style.background = "#450a0a";
+          setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; }, 1500);
+        }
+        return;
+      }
+      const modelo = JSON.parse(JSON.stringify(agenda[diaAtivo]));
+      agenda = Array.from({length: 7}, () => JSON.parse(JSON.stringify(modelo)));
+      agendaModificada = true;
+      verificarEExibirAlertaConflito();
+      exibirToast("Configuração do dia copiada para toda a semana!", "sucesso");
+      if (btn) {
+        const t0 = btn.textContent;
+        btn.textContent = "✅ Copiado!";
+        btn.style.background = "#064e3b";
+        btn.style.color = "#a7f3d0";
+        setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; btn.style.color = "var(--cyan)"; }, 1500);
+      }
+    }
+
+    async function salvarProgramacaoSemanal() {
+      const NOMES_DIAS = ['DOMINGO', 'SEGUNDA', 'TERÇA', 'QUARTA', 'QUINTA', 'SEXTA', 'SÁBADO'];
+      for (let d = 0; d < 7; d++) {
+        const res = validarJanelasDia(agenda[d]);
+        if (res.temErro) {
+          trocarDiaSemana(d);
+          exibirToast(`Corrija o conflito em ${NOMES_DIAS[d]} antes de salvar!`, "aviso");
+          return;
+        }
+      }
+
+      const btnSalvar = document.getElementById('btn-salvar-semanal');
+      if (btnSalvar) {
+        btnSalvar.disabled = true;
+        btnSalvar.textContent = '⏳ Salvando na memória flash...';
+      }
+
+      try {
+        const res = await fetch('/api/semanal', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({agenda})
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        
+        agendaModificada = false;
+        verificarEExibirAlertaConflito();
+        exibirToast("Programação semanal salva com sucesso na NVS!", "sucesso");
+        console.log("[NVS] Programação semanal consistente salva com sucesso.");
+      } catch (e) {
+        console.error(e);
+        exibirToast("Falha ao salvar programação: " + (e.message || e), "erro");
+        if (btnSalvar) {
+          btnSalvar.disabled = false;
+          btnSalvar.textContent = '💾 Tentar Salvar Novamente';
+          btnSalvar.className = 'btn-act btn-start';
+        }
+      }
+    }
+
+    async function resetarFalha() {
+      try {
+        await fetch('/api/reset', {method: 'POST'});
+        exibirToast("Comando de reset de falha enviado!", "info");
+      } catch (e) { console.error(e); }
+    }
+
+    async function resetarFalhaUI() {
+      if (!(await showConfirm('Confirmar reset de falha e reativar o sistema?'))) return;
+      try {
+        await fetch('/api/reset', { method: 'POST' });
+        await atualizarDados();
+      } catch (e) {
+        await showAlert('Falha ao enviar reset: ' + (e.message || e));
+      }
+    }
+
+    async function resetarReferenciaEletrodos() {
+      if (!(await showConfirm('Reiniciar a referência dos eletrodos?\n\nIsto apaga a linha de tendência de resistência e o sistema vai recalibrar automaticamente após nova ionização. Use apenas após limpar ou trocar os eletrodos.'))) return;
+      try {
+        const res = await fetch('/api/eng/reset_resistencia', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'}
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        exibirToast("Referência dos eletrodos reiniciada!", "sucesso");
+        await atualizarDados();
+      } catch (e) { console.error(e); exibirToast("Falha ao reiniciar referência.", "erro"); }
+    }
+
+    // =========================================================================
+    // BLOCO 1B: POLLING RESILIENTE COM CONTROLE DE TIMEOUT E ANTI-TRAVAMENTO
+    // =========================================================================
+    async function atualizarDados() {
+      if (atualizacaoEmAndamento) return; // Evita empilhamento de requisições
+      atualizacaoEmAndamento = true;
+
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2800);
+
+        const res = await fetch('/api/estado', {
+          cache: 'no-store',
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status}`);
+        }
+
+        const d = await res.json();
+        
+        // Marca timestamp de sucesso para o indicador de conexão
+        ultimaAtualizacaoSucesso = Date.now();
+        atualizarIndicadorConexao();
+
+        // Extração compatível tanto com payload flat do ESP32 quanto simulador
+        const tensao = d.tensao_v !== undefined ? d.tensao_v : (d.sensores ? d.sensores.tensao_v : 0);
+        const corrente = d.corrente_a !== undefined ? d.corrente_a : (d.sensores ? d.sensores.corrente_a : 0);
+        const rVal = d.resistividade_ohm !== undefined ? d.resistividade_ohm : (d.sensores ? d.sensores.resistividade_ohm : 0);
+        const rMedia = d.resistividade_media_ohm !== undefined ? d.resistividade_media_ohm : (d.sensores ? d.sensores.r_media_ohm : 0);
+        const devPct = d.divergencia_pct !== undefined ? d.divergencia_pct : (d.sensores ? d.sensores.divergencia_pct : 0);
+        const alarmeR = d.alarme_divergencia !== undefined ? d.alarme_divergencia : (d.sensores ? d.sensores.alarme_resistividade : false);
+        const deltaPolPct = d.delta_polaridade_pct !== undefined ? d.delta_polaridade_pct : 0;
+        const alarmePol = d.alarme_polaridade_divergente !== undefined ? d.alarme_polaridade_divergente : false;
+        const resCalibrado = d.resistencia_calibrado !== undefined ? d.resistencia_calibrado : false;
+        const msCalib = d.ms_ionizacao_calibracao !== undefined ? d.ms_ionizacao_calibracao : 0;
+        const temFalha = (d.estado === 'FAULT') || (d.falha_codigo && d.falha_codigo.length > 0) || (d.falha && d.falha.ativa);
+        const codFalha = d.falha_codigo || (d.falha ? d.falha.codigo : 'FAULT');
+        const msgFalha = d.falha_msg || (d.falha ? d.falha.mensagem : 'Falha ativa');
+        const potHab = d.potencia_habilitada !== undefined ? d.potencia_habilitada : (d.potencia ? d.potencia.habilitada : false);
+        const tempAtiva = d.sensor_temp_hab !== undefined ? d.sensor_temp_hab : d.temp_ativa;
+        const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+        const polDireta = d.polaridade_direta !== undefined ? d.polaridade_direta : true;
+        const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
+        const horasAtivas = d.horas_ativas || 0;
+
+        // Atualização dos elementos
+        document.getElementById('st-badge').textContent = ESTADO_LABEL[d.estado] || d.estado || 'EM ESPERA';
+        if (d.modo) atualizarModoUI(d.modo);
+        
+        // ---- FAIXA DE STATUS DE OPERAÇÃO (todos os modos) ----
+        atualizarStatusOperacao(d);
+        
+        // ---- IONIZANDO GLOBAL (para badge no topo) ----
+        ionizandoUI = (pwmAtual > 0) ||
+          ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(d.estado || 'OFF');
+        
+        atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
+                          d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
+        atualizarDiaHora();
+        document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
+        document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
+        
+        // Status da célula para o usuário final (sem expor Ω bruto)
+        const statusEl = document.getElementById('diag-r-status');
+        const calibEl = document.getElementById('diag-r-calib');
+        if (statusEl) {
+          const temAlarme = alarmeR || alarmePol;
+          if (temAlarme) {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#4c0519';
+            statusEl.textContent = 'VERIFICAR ELETRODOS';
+          } else if (!resCalibrado) {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#1e293b';
+            statusEl.textContent = 'CALIBRANDO…';
+          } else {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#064e3b';
+            statusEl.textContent = 'NORMAL';
+          }
+        }
+        if (calibEl) {
+          if (!resCalibrado) {
+            const h = Math.floor(msCalib / 3600000);
+            const m = Math.floor((msCalib % 3600000) / 60000);
+            calibEl.textContent = h + 'h ' + m + 'min de ionização (calibrando…)';
+          } else {
+            calibEl.textContent = 'Referência estabilizada';
+          }
+        }
+
+        // Falhas Ativas & Intertravamento Imediato do Modo Choque
+        const bFalha = document.getElementById('banner-falha');
+        const bReset = document.getElementById('btn-reset-box');
+        const btnResetFalha = document.getElementById('btn-reset-falha');
+        if (temFalha) {
+          bFalha.style.display = 'block';
+          bReset.style.display = 'block';
+          if (btnResetFalha) btnResetFalha.style.display = 'block';
+          document.getElementById('banner-falha-cod').textContent = codFalha;
+          document.getElementById('banner-falha-msg').textContent = msgFalha;
+          
+          if (modoChoqueAtivo) {
+            console.warn("[INTERTRAVAMENTO] Falha do sistema detectada! Modo Choque desativado.");
+            atualizarUIModoChoque(false, 0);
+          }
+        } else {
+          bFalha.style.display = 'none';
+          bReset.style.display = 'none';
+          if (btnResetFalha) btnResetFalha.style.display = 'none';
+        }
+
+        // Sincronização do status do Modo Choque retornado pelo ESP32 (/api/estado)
+        const choqueAtivoSrv = (typeof d.modo_choque === 'boolean') ? d.modo_choque : (d.choque && d.choque.ativo);
+        const choqueRestanteSrv = (typeof d.choque_restante_s === 'number') ? d.choque_restante_s : (d.choque ? d.choque.tempo_restante_s : 0);
+
+        if (choqueAtivoSrv !== undefined) {
+          if (choqueAtivoSrv) {
+            tempoRestanteChoqueSeg = choqueRestanteSrv;
+            if (!modoChoqueAtivo) {
+              atualizarUIModoChoque(true, tempoRestanteChoqueSeg);
+            }
+          } else {
+            if (modoChoqueAtivo) {
+              atualizarUIModoChoque(false, 0);
+            }
+          }
+        }
+
+        // Rampa e PWM
+        document.getElementById('ramp-fill').style.width = pwmAtual + '%';
+        document.getElementById('ramp-txt').textContent = d.em_rampa ? `Rampa em curso: ${pwmAtual}%` : `Estável em ${pwmAtual}%`;
+
+        // Horímetro
+        document.getElementById('diag-horas-ativas').textContent = Number(horasAtivas).toFixed(1) + ' h';
+
+        // Estado dos Switches (periféricos comuns)
+        if (document.getElementById('chk-temp')) document.getElementById('chk-temp').checked = tempAtiva;
+        const bombaHab = d.bomba_hab !== undefined ? d.bomba_hab : false;
+        if (document.getElementById('chk-bomba')) document.getElementById('chk-bomba').checked = bombaHab;
+
+        // Status da rede Wi-Fi (STA)
+        const wst = document.getElementById('wifi-status');
+        if (wst) wst.textContent = d.wifi_conectado ? ('Conectado: ' + (d.wifi_ssid || '') + ' (' + (d.wifi_ip || '') + ')') : 'Não conectado (AP ativo)';
+
+        // Volume da piscina: só mostra o valor percebido se já foi definido pelo usuário
+        const volEl = document.getElementById('inp-piscina-vol');
+        if (volEl && !volEl.matches(':focus') && d.volume_definido) {
+          volEl.value = Number(d.volume_litros || 0).toLocaleString('pt-BR');
+        }
+        const volAviso = document.getElementById('vol-aviso');
+        if (volAviso) volAviso.style.display = d.volume_definido ? 'none' : 'block';
+
+        // Exclusão mútua Manual x Choque (estado vindo do ESP32)
+        manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
+        atualizarBloqueiosModo();
+      } catch (erro) {
+        console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
+        atualizarIndicadorConexao();
+      } finally {
+        atualizacaoEmAndamento = false;
+      }
+
+      // Atualiza tabela de auditoria sem bloquear fluxo principal
+      try {
+        const resAud = await fetch('/api/auditoria/falhas', { cache: 'no-store' });
+        if (resAud.ok) {
+          const fa = await resAud.json();
+          const tbody = document.getElementById('audit-table-body');
+          if (fa && Array.isArray(fa) && fa.length > 0) {
+            tbody.innerHTML = fa.map(f => `
+              <tr>
+                <td>${f.data || '--'}</td>
+                <td style="color:var(--red); font-weight:700;">${f.codigo || 'FALHA'}</td>
+                <td>${f.motivo || '--'}</td>
+                <td>${Number(f.v || 0).toFixed(1)}V</td>
+                <td>${Number(f.a || 0).toFixed(2)}A</td>
+                <td>${Number(f.t || 0).toFixed(1)}°C</td>
+                <td>${Number(f.r || 0).toFixed(1)}Ω</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (e) {
+        // Falha tolerada na auditoria
+      }
+    }
+
+    // Hidrata a agenda salva no ESP32 (sobrevive a recarregamentos da página)
+    async function carregarAgendaServidor() {
+      try {
+        const res = await fetch('/api/semanal', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d && Array.isArray(d.agenda) && d.agenda.length === 7) {
+          agenda = d.agenda.map(dia => dia.map(j => ({
+            hab: !!j.hab,
+            ini: j.ini || "00:00",
+            fim: j.fim || "00:00",
+            pwm: (typeof j.pwm === 'number') ? j.pwm : 100
+          })));
+          agendaModificada = false;
+          renderizarJanelas();
+        }
+      } catch (e) { /* mantém os padrões locais */ }
+    }
+
+    // Inicialização da interface
+    // Calculadora de dosagem PPM removida: o card de medições exibe diretamente
+    // as horas estimadas para atingir o alvo (0,30 ppm). Atualização em carregarStatusCobre().
+    renderizarJanelas();
+    carregarAgendaServidor();
+
+    // Botão "Reiniciar referência dos eletrodos"
+    const btnResetEletrodos = document.getElementById('btn-reset-eletrodos');
+    if (btnResetEletrodos) {
+      btnResetEletrodos.addEventListener('click', resetarReferenciaEletrodos);
+    }
+
+    // Timer de 1s para o badge de conexão com contador regressivo/progressivo
+    setInterval(atualizarIndicadorConexao, 1000);
+    setInterval(atualizarDiaHora, 10000);
+    atualizarDiaHora();
+    // Polling contínuo de dados
+    setInterval(atualizarDados, 1000);
+    atualizarDados();
+
+    // ========================================================================
+    // ENHANCED MANUAL BUTTON - PRESS STATE ANIMATIONS
+    // ========================================================================
+    function initManualButtonPressEffects() {
+      const btnManualLigar = document.getElementById('btn-manual-ligar');
+      if (!btnManualLigar) return;
+
+      let pressTimeout;
+
+      // Mouse/touch press states
+      btnManualLigar.addEventListener('mousedown', function() {
+        this.classList.add('press-effect');
+        pressTimeout = setTimeout(() => {
+          this.classList.add('touch-ripple');
+        }, 150);
+      });
+
+      btnManualLigar.addEventListener('mouseup', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('mouseleave', function() {
+        clearTimeout(pressTimeout);
+        this.classList.remove('press-effect', 'touch-ripple');
+      });
+
+      // Touch device press states
+      btnManualLigar.addEventListener('touchstart', function(e) {
+        this.classList.add('press-effect', 'touch-ripple');
+      });
+
+      btnManualLigar.addEventListener('touchend', function(e) {
+        this.classList.remove('touch-ripple');
+        setTimeout(() => {
+          this.classList.remove('press-effect');
+        }, 200);
+      });
+
+      // Enhanced button state management with visual feedback
+      // NOTA: title é controlado por atualizarBloqueiosModo() (respeita modo/choque)
+      function atualizarEstadoBotaoManual() {
+        if (manualAtivoUI) {
+          btnManualLigar.classList.add('manual-on', 'press-effect');
+          btnManualLigar.textContent = '● MANUAL ATIVO';
+        } else {
+          btnManualLigar.classList.remove('manual-on', 'press-effect');
+          btnManualLigar.textContent = '▶ Ligar Manual';
+        }
+      }
+
+      // Update on manual state changes every 500ms
+      setInterval(atualizarEstadoBotaoManual, 500);
+      // Initial call
+      atualizarEstadoBotaoManual();
+    }
+
+    // ========================================================================
+    // STATUS INDICATORS - SYSTEM STATUS BADGES (mostra TODOS os modos)
+    // ========================================================================
+    function initStatusIndicators() {
+      const topbar = document.querySelector('.top');
+      if (!topbar) return;
+
+      // Add status indicators container
+      const statusContainer = document.createElement('div');
+      statusContainer.className = 'system-status';
+      statusContainer.style.cssText = 'display: flex; gap: 8px; align-items: center; margin-left: auto;';
+      topbar.appendChild(statusContainer);
+
+      // Add animation styles if not already present
+      if (!document.getElementById('status-animations')) {
+        const style = document.createElement('style');
+        style.id = 'status-animations';
+        style.textContent = `
+          @keyframes faultPulse {
+            0%, 100% { opacity: 0.8; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.02); }
+          }
+          @keyframes modePulse {
+            0%, 100% { opacity: 0.9; }
+            50% { opacity: 1; }
+          }
+          .status-indicator {
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            border-radius: 999px;
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            border: 1px solid;
+            animation: modePulse 2s ease-in-out infinite;
+          }
+          .status-indicator:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+          }
+          .status-indicator.manual-active {
+            background: var(--cyan-glow);
+            color: var(--cyan);
+            border-color: var(--cyan);
+          }
+          .status-indicator.agendado-active {
+            background: #172554;
+            color: #60a5fa;
+            border-color: #1e40af;
+          }
+          .status-indicator.acompanha-active {
+            background: #064e3b;
+            color: #a7f3d0;
+            border-color: #059669;
+          }
+          .status-indicator.fault {
+            background: #450a0a;
+            color: #fca5a5;
+            border-color: #dc2626;
+            animation: faultPulse 1s ease-in-out infinite;
+          }
+        `;
+        document.head.appendChild(style);
+      }
+
+      function atualizarStatusIndicators() {
+        const container = document.querySelector('.system-status');
+        if (!container) return;
+
+        const badges = [];
+
+        // Indicador do MODO DE OPERAÇÃO ATUAL (sempre visível)
+        const modoIcons = {
+          'MANUAL': '✋',
+          'AGENDADO': '📅',
+          'ACOMPANHA_BOMBA': '🌀'
+        };
+        const modoLabels = {
+          'MANUAL': 'MANUAL',
+          'AGENDADO': 'AGENDADO',
+          'ACOMPANHA_BOMBA': 'ACOMPANHA'
+        };
+        const modoClasses = {
+          'MANUAL': 'manual-active',
+          'AGENDADO': 'agendado-active',
+          'ACOMPANHA_BOMBA': 'acompanha-active'
+        };
+
+        const modoAtual = modoUsuarioUI || 'ACOMPANHA_BOMBA';
+        badges.push(`
+          <div class="status-indicator ${modoClasses[modoAtual] || ''}">
+            <span>${modoIcons[modoAtual] || '🌀'}</span>
+            <span>${modoLabels[modoAtual] || 'ACOMPANHA'}</span>
+          </div>
+        `);
+
+        // Indicador IONIZANDO - aparece em QUALQUER modo quando está ionizando
+        // ionizandoUI é atualizado pelo polling em atualizarDados()
+        if (typeof ionizandoUI === 'boolean' && ionizandoUI) {
+          badges.push(`
+            <div class="status-indicator manual-active" style="animation: none; background: var(--green); color: #020617; border-color: var(--green);">
+              <span>●</span>
+              <span>IONIZANDO</span>
+            </div>
+          `);
+        }
+
+        // Fault indicator
+        const estadoAtual = document.getElementById('st-badge')?.textContent || '';
+        if (estadoAtual === 'FALHA') {
+          badges.push(`
+            <div class="status-indicator fault">
+              <span>⚠️</span>
+              <span>FALHA</span>
+            </div>
+          `);
+        }
+
+        container.innerHTML = badges.join('');
+      }
+
+      // Update status indicators every 1 second (mais responsivo)
+      setInterval(atualizarStatusIndicators, 1000);
+      atualizarStatusIndicators();
+    }
+
+    // Initialize enhancements
+    initManualButtonPressEffects();
+    initStatusIndicators();
+
+    // ========================================================================
+    // MEDIÇÕES DE COBRE (INTERFACE SIMPLES PARA USUÁRIO COMUM)
+    // ========================================================================
+    let cuHistoricoVisivel = false;
+
+    async function carregarStatusCobre() {
+      try {
+        const res = await fetch('/api/cobre/status', { cache: 'no-store' });
+        if (!res.ok) return;
+        const d = await res.json();
+
+        const ppmEst = d.ppm_estimado !== undefined ? Number(d.ppm_estimado) : null;
+        const elEst = document.getElementById('cu-ppm-estimado');
+        const elStatus = document.getElementById('cu-status-texto');
+        if (ppmEst !== null) {
+          elEst.textContent = ppmEst.toFixed(2) + ' ppm';
+          if (ppmEst < 0.20) {
+            elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#f59e0b';
+          } else if (ppmEst > 0.40) {
+            elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#ef4444';
+          } else {
+            elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
+            elStatus.style.color = '#10b981';
+          }
+        } else {
+          elEst.textContent = '--.- ppm';
+          elStatus.textContent = 'Volume da piscina não definido';
+          elStatus.style.color = 'var(--muted)';
+        }
+
+        // Horas estimadas para atingir o alvo (0,30 ppm) — modelo Faraday a 100% de corrente
+        const elHoras = document.getElementById('cu-horas-alvo');
+        if (elHoras) {
+          const vol = lerMilhar('inp-piscina-vol');
+          if (ppmEst === null || !(vol > 0)) {
+            elHoras.textContent = '-- h';
+          } else if (ppmEst >= 0.30) {
+            elHoras.textContent = '0,0 h';
+          } else {
+            const massa = ((0.30 - ppmEst) * vol) / 1000.0; // g de Cu (1 ppm = 1 mg/L)
+            const horas = massa / 1.185;                    // Lei de Faraday a 1,0 A
+            elHoras.textContent = horas.toFixed(1).replace('.', ',') + ' h';
+          }
+        }
+
+        if (d.tem_medicao) {
+          document.getElementById('cu-ultima-medicao').textContent = Number(d.ppm_ultima_medida).toFixed(2) + ' ppm';
+          const dias = Number(d.dias_desde_medida || 0);
+          if (dias < 1) {
+            document.getElementById('cu-dias-medicao').textContent = 'Há menos de 1 dia';
+          } else {
+            document.getElementById('cu-dias-medicao').textContent = 'Há ' + dias.toFixed(1) + ' dias';
+          }
+        } else {
+          document.getElementById('cu-ultima-medicao').textContent = '— ppm';
+          document.getElementById('cu-dias-medicao').textContent = 'Nenhuma medição registrada';
+        }
+
+        const badge = document.getElementById('cu-status-badge');
+        if (badge) {
+          if (d.tem_medicao && ppmEst !== null && ppmEst >= 0.20 && ppmEst <= 0.40) {
+            badge.textContent = 'OK';
+            badge.style.background = '#064e3b';
+            badge.style.color = '#6ee7b7';
+            badge.style.borderColor = '#059669';
+          } else if (!d.tem_medicao) {
+            badge.textContent = 'SEM MEDIÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          } else {
+            badge.textContent = 'ATENÇÃO';
+            badge.style.background = '#451a03';
+            badge.style.color = '#fde68a';
+            badge.style.borderColor = '#d97706';
+          }
+        }
+      } catch (e) {
+        console.warn('[COBRE] Falha ao carregar status:', e);
+      }
+    }
+
+    async function registrarMedicaoCobre() {
+      const input = document.getElementById('inp-cu-medicao');
+      const ppm = parseFloat(input.value);
+      if (!(ppm >= 0 && ppm <= 5)) {
+        exibirToast('Informe um valor válido (0 a 5 ppm).', 'aviso');
+        return;
+      }
+
+      const btn = event?.target?.closest('button') || document.querySelector('button[onclick="registrarMedicaoCobre()"]');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '⏳ Registrando...';
+      }
+
+      try {
+        const res = await fetch('/api/cobre/registrar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ppm_medido: ppm })
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+
+        input.value = '';
+        exibirToast('Medição registrada: ' + ppm.toFixed(2) + ' ppm. Modelo atualizado.', 'sucesso');
+        await carregarStatusCobre();
+      } catch (e) {
+        console.error('[COBRE] Erro ao registrar:', e);
+        exibirToast('Falha ao registrar medição.', 'erro');
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '📥 Registrar';
+        }
+      }
+    }
+
+    function toggleHistoricoCobre() {
+      const box = document.getElementById('cu-historico-box');
+      const btn = document.getElementById('btn-cu-historico');
+      cuHistoricoVisivel = !cuHistoricoVisivel;
+      box.style.display = cuHistoricoVisivel ? 'block' : 'none';
+      if (cuHistoricoVisivel) {
+        btn.textContent = '📋 Ocultar Histórico';
+        carregarHistoricoCobre();
+      } else {
+        btn.textContent = '📋 Ver Histórico';
+      }
+    }
+
+    async function carregarHistoricoCobre() {
+      const lista = document.getElementById('cu-historico-lista');
+      lista.textContent = 'Carregando...';
+      try {
+        const res = await fetch('/api/cobre/historico', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const h = await res.json();
+        if (!h || !h.length) {
+          lista.textContent = 'Nenhuma medição registrada.';
+          return;
+        }
+        lista.innerHTML = h.slice(-20).reverse().map(function(m) {
+          const data = m.epoch > 0
+            ? new Date(m.epoch * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+            : ('boot +' + Math.round(m.uptime_s || 0) + 's');
+          const ppm = Number(m.ppm_medido || 0).toFixed(2);
+          const est = Number(m.ppm_estimado || 0).toFixed(2);
+          const massa = Number(m.massa_acum_g || 0).toFixed(2);
+          return '<div style="margin-bottom:6px; padding:6px 8px; background:#0a0f1b; border-radius:6px; border:1px solid #1a2436;">'
+            + '<div style="font-weight:700; color:#e2e8f0;">' + data + '</div>'
+            + '<div style="font-size:0.6rem; color:#94a3b8; margin-top:2px;">'
+            + 'Medido: <b>' + ppm + '</b> ppm | Modelo: ' + est + ' ppm | Cu acumulado: ' + massa + ' g'
+            + '</div>'
+            + '</div>';
+        }).join('');
+      } catch (e) {
+        console.error('[COBRE] Erro ao carregar histórico:', e);
+        lista.textContent = 'Falha ao carregar histórico.';
+      }
+    }
+
+    carregarStatusCobre();
+    setInterval(carregarStatusCobre, 30000);
+
+    // =========================================================================
+    // MODAL CUSTOMIZADO — substitui alert/confirm nativos (mobile-first, dark/light)
+    // =========================================================================
+    const $m = id => document.getElementById(id);
+    let modalResolve = null;
+
+    function modalShow({title = 'Atenção', message = '', type = 'alert', input = false, okText = 'OK', cancelText = 'Cancelar'}){
+      return new Promise((resolve) => {
+        modalResolve = resolve;
+        const backdrop = $m('modal-backdrop');
+        const box = $m('modal-box');
+        const titleEl = $m('modal-title');
+        const bodyEl = $m('modal-message');
+        const inputEl = $m('modal-input');
+        const btnCancel = $m('modal-btn-cancel');
+        const btnOk = $m('modal-btn-ok');
+        const btnClose = $m('modal-close');
+
+        titleEl.textContent = title;
+        bodyEl.textContent = message;
+        inputEl.style.display = input ? 'block' : 'none';
+        inputEl.value = '';
+        btnOk.textContent = okText;
+        btnCancel.textContent = cancelText;
+
+        btnCancel.style.display = type === 'confirm' ? 'block' : 'none';
+
+        // remover listeners antigos clonando os botões
+        const novoOk = btnOk.cloneNode(true);
+        const novoCancel = btnCancel.cloneNode(true);
+        const novoClose = btnClose.cloneNode(true);
+        btnOk.parentNode.replaceChild(novoOk, btnOk);
+        btnCancel.parentNode.replaceChild(novoCancel, btnCancel);
+        btnClose.parentNode.replaceChild(novoClose, btnClose);
+
+        const cleanup = () => {
+          backdrop.classList.remove('open');
+          document.removeEventListener('keydown', onKey);
+          modalResolve = null;
+        };
+
+        const onKey = (e) => { if (e.key === 'Escape') { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+        novoOk.onclick = (e) => { e.preventDefault(); const val = input ? inputEl.value : null; cleanup(); resolve(type === 'prompt' ? val : true); };
+        novoCancel.onclick = (e) => { e.preventDefault(); cleanup(); resolve(false); };
+        novoClose.onclick = (e) => { e.preventDefault(); cleanup(); resolve(type === 'confirm' ? false : null); };
+        backdrop.onclick = (e) => { if (e.target === backdrop) { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+        backdrop.classList.add('open');
+        document.addEventListener('keydown', onKey);
+        if (input) setTimeout(() => inputEl.focus(), 150);
+
+        // Timeout automático de 60 segundos — fecha o modal sem fazer nada
+        const timerId = setTimeout(() => {
+          cleanup();
+          resolve(type === 'confirm' ? false : null);
+        }, 60000);
+
+        // Se o usuário interagir antes, cancela o timer
+        const _origResolve = resolve;
+        resolve = (val) => {
+          clearTimeout(timerId);
+          _origResolve(val);
+        };
+      });
+    }
+
+    window.showAlert = (msg, title = 'Atenção') => modalShow({title, message: msg, type: 'alert'});
+    window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
+    window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
+  </script>
 )rawliteral";
 
 static const char PAGE_INDEX_FIM[] PROGMEM = R"rawliteral(
@@ -1839,5 +3171,86 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
           .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && r[k]!=null) el.value = r[k]; });
         $('res-alpha-atual').textContent = (r && r.alpha_media != null) ? r.alpha_media.toFixed(3) : '—';
         $('res-media-direta').textContent = (est && est.resistencia_media_direta_ohm != null) ? est.resistencia_media_direta_ohm.toFixed(1) + ' Ω' : '—';
+        $('res-media-reversa').textContent = (est && est.resistencia_media_reversa_ohm != null) ? est.resistencia_media_reversa_ohm.toFixed(1) + ' Ω' : '—';
+        $('res-delta-pol').textContent = (est && est.delta_polaridade_pct != null) ? est.delta_polaridade_pct.toFixed(1) + ' %' : '—';
+        $('res-calibrado').textContent = (est && est.resistencia_calibrado !== undefined) ? (est.resistencia_calibrado ? 'SIM' : 'NÃO') : '—';
+        $('res-ms-calib').textContent = (est && est.ms_ionizacao_calibracao != null) ? est.ms_ionizacao_calibracao.toLocaleString('pt-BR') + ' ms' : '—';
+      } catch(e){}
+      autoCheck();
+    }
+
+    renderChk();
+    lerEstado();
+    setInterval(lerEstado, 2000);
+
+    // =========================================================================
+    // MODAL CUSTOMIZADO — substitui alert/confirm nativos (mobile-first, dark/light)
+    // =========================================================================
+    const $m = id => document.getElementById(id);
+    let modalResolve = null;
+
+    function modalShow({title = 'Atenção', message = '', type = 'alert', input = false, okText = 'OK', cancelText = 'Cancelar'}){
+      return new Promise((resolve) => {
+        modalResolve = resolve;
+        const backdrop = $m('modal-backdrop');
+        const titleEl = $m('modal-title');
+        const bodyEl = $m('modal-message');
+        const inputEl = $m('modal-input');
+        const btnCancel = $m('modal-btn-cancel');
+        const btnOk = $m('modal-btn-ok');
+        const btnClose = $m('modal-close');
+
+        titleEl.textContent = title;
+        bodyEl.textContent = message;
+        inputEl.style.display = input ? 'block' : 'none';
+        inputEl.value = '';
+        btnOk.textContent = okText;
+        btnCancel.textContent = cancelText;
+
+        btnCancel.style.display = type === 'confirm' ? 'block' : 'none';
+
+        const novoOk = btnOk.cloneNode(true);
+        const novoCancel = btnCancel.cloneNode(true);
+        const novoClose = btnClose.cloneNode(true);
+        btnOk.parentNode.replaceChild(novoOk, btnOk);
+        btnCancel.parentNode.replaceChild(novoCancel, btnCancel);
+        btnClose.parentNode.replaceChild(novoClose, btnClose);
+
+        const cleanup = () => {
+          backdrop.classList.remove('open');
+          document.removeEventListener('keydown', onKey);
+          modalResolve = null;
+        };
+
+        const onKey = (e) => { if (e.key === 'Escape') { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+        novoOk.onclick = (e) => { e.preventDefault(); const val = input ? inputEl.value : null; cleanup(); resolve(type === 'prompt' ? val : true); };
+        novoCancel.onclick = (e) => { e.preventDefault(); cleanup(); resolve(false); };
+        novoClose.onclick = (e) => { e.preventDefault(); cleanup(); resolve(type === 'confirm' ? false : null); };
+        backdrop.onclick = (e) => { if (e.target === backdrop) { cleanup(); resolve(type === 'confirm' ? false : null); } };
+
+        backdrop.classList.add('open');
+        document.addEventListener('keydown', onKey);
+        if (input) setTimeout(() => inputEl.focus(), 150);
+
+        // Timeout automático de 60 segundos — fecha o modal sem fazer nada
+        const timerId = setTimeout(() => {
+          cleanup();
+          resolve(type === 'confirm' ? false : null);
+        }, 60000);
+
+        // Se o usuário interagir antes, cancela o timer
+        const _origResolve = resolve;
+        resolve = (val) => {
+          clearTimeout(timerId);
+          _origResolve(val);
+        };
+      });
+    }
+
+    window.showAlert = (msg, title = 'Atenção') => modalShow({title, message: msg, type: 'alert'});
+    window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
+    window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
+  </script>
 )rawliteral";
 #endif
