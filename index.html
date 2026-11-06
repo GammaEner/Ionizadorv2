@@ -1699,6 +1699,10 @@
         const rMedia = d.resistividade_media_ohm !== undefined ? d.resistividade_media_ohm : (d.sensores ? d.sensores.r_media_ohm : 0);
         const devPct = d.divergencia_pct !== undefined ? d.divergencia_pct : (d.sensores ? d.sensores.divergencia_pct : 0);
         const alarmeR = d.alarme_divergencia !== undefined ? d.alarme_divergencia : (d.sensores ? d.sensores.alarme_resistividade : false);
+        const deltaPolPct = d.delta_polaridade_pct !== undefined ? d.delta_polaridade_pct : 0;
+        const alarmePol = d.alarme_polaridade_divergente !== undefined ? d.alarme_polaridade_divergente : false;
+        const resCalibrado = d.resistencia_calibrado !== undefined ? d.resistencia_calibrado : false;
+        const msCalib = d.ms_ionizacao_calibracao !== undefined ? d.ms_ionizacao_calibracao : 0;
         const temFalha = (d.estado === 'FAULT') || (d.falha_codigo && d.falha_codigo.length > 0) || (d.falha && d.falha.ativa);
         const codFalha = d.falha_codigo || (d.falha ? d.falha.codigo : 'FAULT');
         const msgFalha = d.falha_msg || (d.falha ? d.falha.mensagem : 'Falha ativa');
