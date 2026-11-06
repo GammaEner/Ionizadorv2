@@ -701,36 +701,26 @@
       </div>
     </div>
 
-    <!-- RESISTIVIDADE DA CÉLULA -->
+    <!-- RESISTÊNCIA DA CÉLULA (visão simplificada para o usuário final) -->
     <div class="section-box">
-      <div class="section-title">Resistividade da Célula &amp; Qualidade da Água</div>
+      <div class="section-title">Célula de Ionização &amp; Qualidade da Água</div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px;">
-        Monitora a resistência elétrica aparente (R = V / I) entre os eletrodos de cobre. Variações bruscas indicam incrustação ou falta de sais condutores.
+        Acompanha a saúde dos eletrodos de cobre. Se o sistema detectar variação brusca, avise o suporte ou use o botão abaixo após limpar os eletrodos.
       </p>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
-          <div style="font-size:0.65rem; color:var(--muted);">R Instantânea</div>
-          <div style="font-size:1.4rem; font-weight:900; font-family:monospace; color:var(--cyan);"><span id="diag-r-inst">--.-</span> Ω</div>
-        </div>
-        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
-          <div style="font-size:0.65rem; color:var(--muted);">R Média (Referência)</div>
-          <div style="font-size:1.4rem; font-weight:900; font-family:monospace; color:var(--green);"><span id="diag-r-med">--.-</span> Ω</div>
-        </div>
-      </div>
-
       <div class="row">
-        <span>Desvio da Linha de Base:</span>
-        <strong id="diag-r-dev" style="font-family:monospace;">0.0%</strong>
-      </div>
-      <div class="row" style="margin-top:6px;">
         <span>Status da Célula:</span>
         <span class="badge" id="diag-r-status">NORMAL</span>
       </div>
+      <div class="row" style="margin-top:6px;">
+        <span>Referência dos eletrodos:</span>
+        <span id="diag-r-calib" style="font-family:monospace; font-size:0.7rem;">Aguardando calibração…</span>
+      </div>
 
-      <button onclick="resetarRMedia()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); width:100%; padding:8px; font-size:0.75rem; border-radius:8px; margin-top:10px;">
-        🔄 Recalibrar Média de Referência
+      <button id="btn-reset-eletrodos" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); width:100%; padding:10px; font-size:0.8rem; border-radius:8px; margin-top:10px;">
+        🔁 Reiniciar referência dos eletrodos
       </button>
+      <p class="det" style="margin-top:6px;">Use apenas após limpar ou trocar os eletrodos. Isso reinicia a linha de referência do sistema.</p>
     </div>
 
     <!-- HORÍMETRO -->
