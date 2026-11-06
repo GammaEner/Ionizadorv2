@@ -22,6 +22,8 @@ bool nvsFlushSeSujo() {
     prefs.putFloat("cu_massa", massaCuAcumuladaG);       // contabilidade de cobre
     prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
     prefs.putFloat("lim_h_acum", horasDesdeLimpeza);     // intervalo da limpeza periódica
+    prefs.putBool("res_calibrado", resistividadeCalibrado);
+    prefs.putULong("res_calib_ms", msIonizacaoParaCalibracao);
     return true;
 }
 
