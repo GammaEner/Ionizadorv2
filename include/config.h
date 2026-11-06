@@ -183,7 +183,7 @@ namespace IonizadorConfig {
 
     // Dead-Time Seguro para Inversão da Ponte H DRV8871 (Sem Centelhamento)
     // (valor de FÁBRICA; em firmware de Engenharia é ajustável via NVS)
-    constexpr uint32_t DRV8871_DEAD_TIME_MS    = 500; // 500ms com LD24AJTA em zero antes de inverter
+    constexpr uint32_t DRV8871_DEAD_TIME_MS    = 2000; // 2000ms com LD24AJTA em zero antes de inverter
 
     // Monitoramento Dinâmico de Resistência da Célula (R = V / I)
     // Calculado separadamente por polaridade (direta/reversa) para detectar
