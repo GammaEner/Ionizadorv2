@@ -70,6 +70,17 @@ extern float resistividadeOhm;
 extern float resistividadeMediaOhm;
 extern float divergenciaResistividadePct;
 extern bool alarmeResistividadeDivergente;
+
+// Resistência por polaridade (EMA independente por lado do eletrodo)
+extern float resistividadeMediaDiretaOhm;
+extern float resistividadeMediaReversaOhm;
+extern float deltaPolaridadePct;
+extern bool alarmePolaridadeDivergente;
+
+// Calibração automática da linha de tendência (primeira inicialização)
+extern bool resistividadeCalibrado;
+extern unsigned long msIonizacaoParaCalibracao;
+
 extern bool leituraSensorValida;
 
 // Detecção de dados obsoletos / leitura congelada do INA226
