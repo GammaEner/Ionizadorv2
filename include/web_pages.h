@@ -1015,8 +1015,10 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
         // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
       } else {
+
 )rawliteral";
 
+#endif
 #if FIRMWARE_ENGENHARIA
 static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
@@ -1831,6 +1833,7 @@ static const char PAGE_TESTE[] PROGMEM = R"rawliteral(
           .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && r[k]!=null) el.value = r[k]; });
         $('res-media-direta').textContent = (est && est.resistencia_media_direta_ohm != null) ? est.resistencia_media_direta_ohm.toFixed(1) + ' Ω' : '—';
         $('res-media-reversa').textContent = (est && est.resistencia_media_reversa_ohm != null) ? est.resistencia_media_reversa_ohm.toFixed(1) + ' Ω' : '—';
-)rawliteral";
-#endif
 
+)rawliteral";
+
+#endif
