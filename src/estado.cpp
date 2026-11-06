@@ -31,6 +31,17 @@ float resistividadeOhm = 0.0f;
 float resistividadeMediaOhm = 24.0f; // Linha de base de referência (~12V / 0.5A)
 float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
+
+// Resistência por polaridade (EMA independente por lado do eletrodo)
+float resistividadeMediaDiretaOhm = 24.0f;
+float resistividadeMediaReversaOhm = 24.0f;
+float deltaPolaridadePct = 0.0f;
+bool alarmePolaridadeDivergente = false;
+
+// Calibração automática da linha de tendência (primeira inicialização)
+bool resistividadeCalibrado = false;
+unsigned long msIonizacaoParaCalibracao = 0;
+
 bool leituraSensorValida = true; // false enquanto INA226 estiver com leitura não confiável
 
 // Detecção de dados obsoletos / leitura congelada do INA226
