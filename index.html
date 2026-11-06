@@ -1730,24 +1730,33 @@
         document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
         document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
-        document.getElementById('val-res-top').textContent = rVal > 0 ? Number(rVal).toFixed(1) : '--.-';
-        document.getElementById('diag-r-inst').textContent = rVal > 0 ? Number(rVal).toFixed(1) : '--.-';
-        document.getElementById('diag-r-med').textContent = rMedia > 0 ? Number(rMedia).toFixed(1) : '--.-';
-        document.getElementById('diag-r-dev').textContent = Number(devPct || 0).toFixed(1) + '%';
-        
-        // Alerta de Resistividade Divergente
-        const alertDiv = document.getElementById('banner-resistividade');
-        if (alarmeR) {
-          alertDiv.style.display = 'block';
-          document.getElementById('warn-dev-pct').textContent = Number(devPct || 0).toFixed(1);
-          document.getElementById('diag-r-status').className = 'badge';
-          document.getElementById('diag-r-status').style.background = '#4c0519';
-          document.getElementById('diag-r-status').textContent = 'DIVERGENTE';
-        } else {
-          alertDiv.style.display = 'none';
-          document.getElementById('diag-r-status').className = 'badge';
-          document.getElementById('diag-r-status').style.background = '#064e3b';
-          document.getElementById('diag-r-status').textContent = 'ESTÁVEL';
+        // Status da célula para o usuário final (sem expor Ω bruto)
+        const statusEl = document.getElementById('diag-r-status');
+        const calibEl = document.getElementById('diag-r-calib');
+        if (statusEl) {
+          const temAlarme = alarmeR || alarmePol;
+          if (temAlarme) {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#4c0519';
+            statusEl.textContent = 'VERIFICAR ELETRODOS';
+          } else if (!resCalibrado) {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#1e293b';
+            statusEl.textContent = 'CALIBRANDO…';
+          } else {
+            statusEl.className = 'badge';
+            statusEl.style.background = '#064e3b';
+            statusEl.textContent = 'NORMAL';
+          }
+        }
+        if (calibEl) {
+          if (!resCalibrado) {
+            const h = Math.floor(msCalib / 3600000);
+            const m = Math.floor((msCalib % 3600000) / 60000);
+            calibEl.textContent = h + 'h ' + m + 'min de ionização (calibrando…)';
+          } else {
+            calibEl.textContent = 'Referência estabilizada';
+          }
         }
 
         // Falhas Ativas & Intertravamento Imediato do Modo Choque
