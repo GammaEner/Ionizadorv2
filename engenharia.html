@@ -1187,6 +1187,21 @@
       return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/eng/leds') { D.strobe = (body.ativo !== false); return resp({ status: 'ok', strobe_ativo: D.strobe }); }
+    if (u === '/api/eng/resistencia') {
+      if (body.padrao_fabrica === true) {
+        D.resAlpha = 0.05; D.resLimDiv = 50; D.resLimDp = 25; D.resCalibH = 1;
+      } else {
+        if (body.alpha_media >= 0) D.resAlpha = Math.max(0.001, Math.min(1, parseFloat(body.alpha_media)||0.05));
+        if (body.limiar_div_pct >= 0) D.resLimDiv = Math.max(1, Math.min(200, parseFloat(body.limiar_div_pct)||50));
+        if (body.limiar_delta_pol_pct >= 0) D.resLimDp = Math.max(1, Math.min(200, parseFloat(body.limiar_delta_pol_pct)||25));
+        if (body.tempo_calib_h >= 0) D.resCalibH = Math.max(0.1, Math.min(24, parseFloat(body.tempo_calib_h)||1));
+      }
+      return resp({ status: 'ok', alpha_media: D.resAlpha, limiar_div_pct: D.resLimDiv, limiar_delta_pol_pct: D.resLimDp, tempo_calib_h: D.resCalibH });
+    }
+    if (u === '/api/eng/reset_resistencia') {
+      D.resCalibrado = false; D.msCalib = 0; D.resMediaDireta = 24; D.resMediaReversa = 24;
+      return resp({ status: 'ok', resistencia_calibrado: false });
+    }
     if (u === '/api/eng/modo') {
       if (body.acompanha_corrente_pct >= 0) D.modoAcPct = Math.max(0, Math.min(100, parseInt(body.acompanha_corrente_pct)||0));
       return resp({ modo: D.modo || 'ACOMPANHA_BOMBA', acompanha_corrente_pct: (D.modoAcPct == null ? 100 : D.modoAcPct) });
