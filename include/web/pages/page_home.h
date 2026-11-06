@@ -2343,4 +2343,3 @@ static const char PAGE_INDEX[] PROGMEM = R"rawliteral(
     window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
   </script>
 )rawliteral";
-)
