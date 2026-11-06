@@ -81,7 +81,7 @@ void atualizarLeiturasSensores() {
         // (padrão 1 hora). Somente depois travamos a referência de linha de tendência.
         if (!resistividadeCalibrado) {
             msIonizacaoParaCalibracao += 100; // leitura a 10 Hz -> +100 ms por ciclo
-            unsigned long msMinimo = (unsigned long)(IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H * 3600.0f * 1000.0f);
+            unsigned long msMinimo = (unsigned long)(resistenciaTempoCalibH * 3600.0f * 1000.0f);
             if (msIonizacaoParaCalibracao >= msMinimo) {
                 resistividadeCalibrado = true;
                 Serial.printf("[RESISTENCIA] Calibracao completa: %lu ms de ionizacao valida. "
