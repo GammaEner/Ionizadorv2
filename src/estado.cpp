@@ -135,6 +135,10 @@ uint8_t purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
 uint8_t purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
 
 // Sessão efetiva 1:2:1 (inicia quando o sistema entra em RUNNING)
+// Balanceamento de limpeza: eletrodo devido na próxima execução bem-sucedida.
+// Default: eletrodo A (direta). Carregado da NVS no setup().
+bool proximoEletrodoLimpezaDireta = true;
+
 bool limpezaSessaoAtiva = false;
 uint8_t limpezaFase = 0;              // 1, 2 ou 3 (0 = inativa)
 uint8_t limpezaFasePendente = 0;      // fase a assumir após o dead-time em curso
