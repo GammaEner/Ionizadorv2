@@ -147,6 +147,12 @@ extern float resistenciaLimiarDivPct;
 extern float resistenciaLimiarDeltaPolPct;
 extern float resistenciaTempoCalibH;
 
+// --- Balanceamento de limpeza (1:2:1 por eletrodo) ---
+// Qual eletrodo deve ser limpo na próxima execução BEM-SUCEDIDA.
+// true = polaridade direta (eletrodo A); false = reversa (eletrodo B).
+// Persistido na NVS para sobreviver a reinício/queda de energia.
+extern bool proximoEletrodoLimpezaDireta;
+
 // --- Limpeza de eletrodos (1:2:1) ---
 extern bool modoLimpezaAtivo;
 extern bool modoManualAtivo;
