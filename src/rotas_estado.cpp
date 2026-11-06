@@ -178,4 +178,43 @@ void registrarRotasEstado() {
         server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
     });
 
+    // 19. Balanceamento de limpeza de eletrodos
+    // GET  -> consulta o eletrodo devido e a polaridade atual
+    // POST -> define o eletrodo devido: {"eletrodo":"direta"|"reversa"}
+    server.on("/api/limpeza/balanceamento", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"proximo_eletrodo\":\"%s\",\"polaridade_atual\":\"%s\",\"limpeza_ativa\":%s}",
+            limpezaProximoEletrodoDireta() ? "direta" : "reversa",
+            polaridadeDireta ? "direta" : "reversa",
+            (modoLimpezaAtivo || limpezaSessaoAtiva) ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/limpeza/balanceamento", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (!server.hasArg("plain")) {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo da requisicao vazio\"}");
+            return;
+        }
+        String cs = server.arg("plain");
+        const char* corpo = cs.c_str();
+        char eletrodo[16] = "";
+        if (!jsonTexto(corpo, "eletrodo", eletrodo, sizeof(eletrodo))) {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Campo 'eletrodo' nao informado\"}");
+            return;
+        }
+        bool direta = (strcmp(eletrodo, "direta") == 0);
+        if (strcmp(eletrodo, "direta") != 0 && strcmp(eletrodo, "reversa") != 0) {
+            server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Valor invalido. Use 'direta' ou 'reversa'\"}");
+            return;
+        }
+        limpezaDefinirProximoEletrodo(direta);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"proximo_eletrodo\":\"%s\"}",
+            direta ? "direta" : "reversa");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
 }
