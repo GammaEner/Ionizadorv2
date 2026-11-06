@@ -3,6 +3,7 @@
 #include "hw_ina226.h"
 #include "hw_ntc.h"
 #include "protecoes.h"
+#include "persistencia.h"
 
 // ============================================================================
 // Leitura de sensores — movida de src/main.cpp na Fase A3 (mecânica).
