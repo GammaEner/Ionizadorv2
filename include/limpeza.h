@@ -22,6 +22,12 @@ void iniciarLimpeza(ModoOperacao origem);
 // Cancela a limpeza única (não interfere na purga automática da agenda).
 void cancelarLimpeza(bool encerrarSessao);
 
+// Qual eletrodo está devido para a próxima limpeza bem-sucedida (true = direta/A).
+bool limpezaProximoEletrodoDireta();
+
+// Força o eletrodo devido para a próxima limpeza (API/engenharia). Persistido na NVS.
+void limpezaDefinirProximoEletrodo(bool direta);
+
 // Máquina da sessão: disparos pendentes, fases 1:2:1 e intertravamentos.
 void atualizarLimpeza();
 
