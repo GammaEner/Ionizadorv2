@@ -103,7 +103,7 @@ void atualizarLeiturasSensores() {
         if (resistividadeMediaDiretaOhm > 0.01f && resistividadeMediaReversaOhm > 0.01f) {
             float mediaDasDuas = (resistividadeMediaDiretaOhm + resistividadeMediaReversaOhm) * 0.5f;
             deltaPolaridadePct = (fabsf(resistividadeMediaDiretaOhm - resistividadeMediaReversaOhm) / mediaDasDuas) * 100.0f;
-            alarmePolaridadeDivergente = (deltaPolaridadePct > IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT);
+            alarmePolaridadeDivergente = (deltaPolaridadePct > resistenciaLimiarDeltaPolPct);
         } else {
             deltaPolaridadePct = 0.0f;
             alarmePolaridadeDivergente = false;
