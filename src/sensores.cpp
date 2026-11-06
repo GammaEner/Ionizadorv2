@@ -57,21 +57,61 @@ void atualizarLeiturasSensores() {
         sensorTempInvalido = false;
     }
 
-    // Monitoramento da Resistividade da Célula (R = V / I)
-    if (sensorCorrenteA >= IonizadorConfig::RESISTIVIDADE_CORRENTE_MIN_A && sensorTensaoV > 3.0f) {
+    // Monitoramento da Resistência da Célula (R = V / I) por polaridade
+    bool potenciaValidaParaResistencia = (sensorCorrenteA >= IonizadorConfig::RESISTIVIDADE_CORRENTE_MIN_A &&
+                                          sensorTensaoV > IonizadorConfig::RESISTIVIDADE_TENSAO_MIN_V);
+
+    if (potenciaValidaParaResistencia) {
         resistividadeOhm = sensorTensaoV / sensorCorrenteA;
 
-        // Atualização da Média Móvel Exponencial (EMA)
-        resistividadeMediaOhm = (resistividadeMediaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
-                                (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+        // Atualiza a EMA da polaridade em uso
+        if (polaridadeDireta) {
+            resistividadeMediaDiretaOhm = (resistividadeMediaDiretaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
+                                          (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+            resistividadeMediaOhm = resistividadeMediaDiretaOhm; // compatibilidade com relatórios existentes
+        } else {
+            resistividadeMediaReversaOhm = (resistividadeMediaReversaOhm * (1.0f - IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA)) +
+                                           (resistividadeOhm * IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+            resistividadeMediaOhm = resistividadeMediaReversaOhm; // compatibilidade com relatórios existentes
+        }
 
-        // Desvio percentual em relação à média de referência
-        if (resistividadeMediaOhm > 0.01f) {
-            divergenciaResistividadePct = (fabsf(resistividadeOhm - resistividadeMediaOhm) / resistividadeMediaOhm) * 100.0f;
+        // Calibração automática na primeira inicialização:
+        // acumula tempo de ionização válida até atingir o mínimo configurado
+        // (padrão 1 hora). Somente depois travamos a referência de linha de tendência.
+        if (!resistividadeCalibrado) {
+            msIonizacaoParaCalibracao += 100; // leitura a 10 Hz -> +100 ms por ciclo
+            unsigned long msMinimo = (unsigned long)(IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H * 3600.0f * 1000.0f);
+            if (msIonizacaoParaCalibracao >= msMinimo) {
+                resistividadeCalibrado = true;
+                Serial.printf("[RESISTENCIA] Calibracao completa: %lu ms de ionizacao valida. "
+                              "Referencia direta=%.1f Ohm, reversa=%.1f Ohm.\n",
+                              msIonizacaoParaCalibracao, resistividadeMediaDiretaOhm, resistividadeMediaReversaOhm);
+                // Marca como sujo para a task de rede gravar na NVS
+                nvsMarcarSujo();
+            }
+        }
+
+        // Desvio percentual em relação à média da polaridade em uso
+        float mediaRef = polaridadeDireta ? resistividadeMediaDiretaOhm : resistividadeMediaReversaOhm;
+        if (mediaRef > 0.01f) {
+            divergenciaResistividadePct = (fabsf(resistividadeOhm - mediaRef) / mediaRef) * 100.0f;
             alarmeResistividadeDivergente = (divergenciaResistividadePct > IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT);
+        }
+
+        // Delta entre polaridades (saúde assimétrica dos eletrodos)
+        if (resistividadeMediaDiretaOhm > 0.01f && resistividadeMediaReversaOhm > 0.01f) {
+            float mediaDasDuas = (resistividadeMediaDiretaOhm + resistividadeMediaReversaOhm) * 0.5f;
+            deltaPolaridadePct = (fabsf(resistividadeMediaDiretaOhm - resistividadeMediaReversaOhm) / mediaDasDuas) * 100.0f;
+            alarmePolaridadeDivergente = (deltaPolaridadePct > IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT);
+        } else {
+            deltaPolaridadePct = 0.0f;
+            alarmePolaridadeDivergente = false;
         }
     } else {
         resistividadeOhm = 0.0f;
         divergenciaResistividadePct = 0.0f;
+        deltaPolaridadePct = 0.0f;
+        alarmeResistividadeDivergente = false;
+        alarmePolaridadeDivergente = false;
     }
 }
