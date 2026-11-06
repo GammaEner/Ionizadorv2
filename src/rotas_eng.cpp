@@ -738,6 +738,17 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.sendContent("");
     });
 
+    // 29b. Reset da referência de resistência — botão "Reiniciar referência dos eletrodos"
+    //     Disponível em Engenharia e (via UI) para o usuário final.
+    server.on("/api/eng/reset_resistencia", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        comandosExecutar(Cmd::RESET_RESISTENCIA);
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"resistencia_calibrado\":%s}", resistividadeCalibrado ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
     // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
     server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {
         if (!autenticado()) return;
