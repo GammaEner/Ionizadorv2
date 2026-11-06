@@ -91,6 +91,22 @@ void iniciarLimpeza(ModoOperacao origem) {
                   (unsigned)limpezaDuracaoMin, limpezaInomA);
 }
 
+// Qual eletrodo está devido para a próxima limpeza bem-sucedida.
+// true = eletrodo A (polaridade direta), false = eletrodo B (reversa).
+bool limpezaProximoEletrodoDireta() {
+    return proximoEletrodoLimpezaDireta;
+}
+
+// Força o eletrodo devido para a próxima limpeza (API/engenharia).
+// Persistido imediatamente na NVS para sobreviver a reinício/queda de energia.
+void limpezaDefinirProximoEletrodo(bool direta) {
+    if (proximoEletrodoLimpezaDireta == direta) return;
+    proximoEletrodoLimpezaDireta = direta;
+    nvsMarcarSujo();
+    Serial.printf("[LIMPEZA] Eletrodo devido definido: %s\n",
+                  direta ? "DIRETA (A)" : "REVERSA (B)");
+}
+
 // Cancela a limpeza única (não interfere na purga automática da agenda)
 void cancelarLimpeza(bool encerrarSessao) {
     if (!modoLimpezaAtivo && !limpezaSessaoAtiva) return;
