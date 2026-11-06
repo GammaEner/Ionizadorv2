@@ -559,6 +559,27 @@
       lerEstado();
     }
 
+    // ===== RESISTÊNCIA DA CÉLULA POR POLARIDADE (ENGENHARIA) =====
+    async function salvarResistencia(padrao){
+      let corpo;
+      if (padrao) corpo = {padrao_fabrica: true};
+      else corpo = {
+        alpha_media: parseFloat($('res-alpha').value)||0,
+        limiar_div: parseFloat($('res-limiar-div').value)||0,
+        limiar_delta_pol: parseFloat($('res-limiar-delta-pol').value)||0,
+        tempo_calib_h: parseFloat($('res-tempo-calib-h').value)||0
+      };
+      await jpost('/api/eng/resistencia', corpo);
+      await showAlert(padrao ? 'Padrões de resistência restaurados.' : 'Parâmetros de resistência salvos!');
+      lerEstado();
+    }
+    async function resetarReferenciaEng(){
+      if (!(await showConfirm('Reiniciar a referência de resistência dos eletrodos?\n\nIsto zera a linha de tendência (direta e reversa) e o sistema recalibrará automaticamente após o tempo mínimo de ionização.'))) return;
+      await jpost('/api/eng/reset_resistencia', {});
+      await showAlert('Referência dos eletrodos reiniciada (nova calibração automática).');
+      lerEstado();
+    }
+
     // ---- Dosagem de Cobre: modelo + registro de medições ----
     async function salvarCobre(padrao){
       let corpo;
