@@ -96,7 +96,7 @@ void atualizarLeiturasSensores() {
         float mediaRef = polaridadeDireta ? resistividadeMediaDiretaOhm : resistividadeMediaReversaOhm;
         if (mediaRef > 0.01f) {
             divergenciaResistividadePct = (fabsf(resistividadeOhm - mediaRef) / mediaRef) * 100.0f;
-            alarmeResistividadeDivergente = (divergenciaResistividadePct > IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT);
+            alarmeResistividadeDivergente = (divergenciaResistividadePct > resistenciaLimiarDivPct);
         }
 
         // Delta entre polaridades (saúde assimétrica dos eletrodos)
