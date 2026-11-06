@@ -42,7 +42,7 @@ Três contratos sustentam a divisão:
 | `fsm.cpp` | Sequenciamento da bomba (pré-fluxo/purga), sondagem de célula seca, estabilização, rampa, dead-time de inversão anti-desgaste e acionamento do PID: `solicitarInicioIonizacao`, `atualizarTempoIonizacao`, `atualizarRampaCorrente` |
 | `pid.cpp` | Malha fechada de corrente (`pidPasso`, `pidPodeAtuar`, `pidResetar`), anti-windup em ±100/Ki |
 | `protecoes.cpp` | Verificação a 100 ms de sobrecorrente/sobre-subtensão/térmica, latch de FAULT com corte imediato, reset seguro, histórico circular de auditoria |
-| `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica |
+| `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica, **balanceamento de eletrodo devido** (`proximoEletrodoLimpezaDireta`, alternância só após sucesso, persistido em NVS via `lim_pol_dir`) |
 | `modos.cpp` | Acompanha a Bomba / Agendado / Manual (`nomeModoUsuario`, `aplicarModoUsuario`) |
 
 ### Serviços
