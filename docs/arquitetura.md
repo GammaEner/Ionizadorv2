@@ -77,7 +77,7 @@ RUNNING ──┬──► RAMP_DOWN (alvo 0%) ──► WAIT_PUMP_POST ──�
 |---------|------|
 | `cargaAcumuladaAh >= INVERSAO_CARGA_ALVO_AH` (padrão 1.0 Ah) | Inicia dead-time |
 | `msIonizacaoAcumulada >= INVERSAO_INTERVALO_PADRAO_S` (padrão 3600 s) | Inicia dead-time |
-| **Dead-time** | Corrente 0 no LD24AJTA, IN1=IN2=0 (Hi-Z), espera 500 ms |
+| **Dead-time** | Corrente 0 no LD24AJTA, IN1=IN2=0 (Hi-Z), espera 2000 ms |
 | **Pós dead-time** | Inverte `polaridadeDireta`, zera `cargaAcumuladaAh` e `msIonizacaoAcumulada` |
 | **Durante limpeza** | Inversão interna 1:2:1 gerenciada à parte (não usa este mecanismo) |
 
