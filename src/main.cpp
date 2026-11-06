@@ -108,6 +108,10 @@ void setup() {
     verificarResetFabrica();
     horasAtivasIonizacao = prefs.getFloat("hr_ativas", 0.0f);
     resistividadeMediaOhm = prefs.getFloat("r_med", 24.0f);
+    resistividadeMediaDiretaOhm = prefs.getFloat("r_dir", 24.0f);
+    resistividadeMediaReversaOhm = prefs.getFloat("r_rev", 24.0f);
+    resistividadeCalibrado = prefs.getBool("res_calibrado", false);
+    msIonizacaoParaCalibracao = prefs.getULong("res_calib_ms", 0);
     volumePiscinaLitros = prefs.getUInt("vol_piscina", IonizadorConfig::VOLUME_PISCINA_PADRAO_L);
     volumeDefinido = prefs.getBool("vol_set", false);
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
