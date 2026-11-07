@@ -49,6 +49,15 @@ const extractAllRawLiterals = (path) => {
   return literals;
 };
 
+const ensureHtmlClosing = (html) => {
+  let result = html.trimEnd();
+  if (!result.endsWith('</html>')) {
+    if (!result.endsWith('</body>')) result += '</body>';
+    result += '</html>';
+  }
+  return result + '\n';
+};
+
 // --- 1. Componentes CSS compartilhados (ordem importa) ---
 const CSS_VARS      = readRawLiteral(`${ROOT}/components/css/vars.h`);
 const CSS_COMPONENTS= readRawLiteral(`${ROOT}/components/css/components.h`);
@@ -114,8 +123,8 @@ const engBody =
   + JS_CONNECTION
   + PAGE_INDEX_FIM;
 
-const indexHtml = inject(indexBody);
-const engHtml   = inject(engBody);
+const indexHtml = inject(ensureHtmlClosing(indexBody));
+const engHtml   = inject(ensureHtmlClosing(engBody));
 
 writeFileSync('index.html', indexHtml);
 writeFileSync('engenharia.html', engHtml);
