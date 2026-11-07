@@ -8,8 +8,8 @@
 //   include/web/pages/page_engineering.h     (PAGE_TESTE — HTML engenharia)
 //   include/web/pages/page_links.h           (PAGE_INDEX_ENG_LINK, PAGE_INDEX_FIM)
 //   mock/fetch-mock.js                       (mock fetch — NÃO COMPILAR no firmware)
-// O mock é injetado como <script> IRMÃO logo após o último </script> de cada
-// página. Nunca copie o mock para o web_pages.h.
+// O mock é injetado antes do script principal de cada página. Nunca copie o
+// mock para o web_pages.h.
 // ============================================================================
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -71,12 +71,14 @@ const JS_MODAL      = readRawLiteral(path.join(ROOT, 'components', 'js', 'modal.
 const JS_UTILS      = readRawLiteral(path.join(ROOT, 'components', 'js', 'utils.h'));
 const JS_CONNECTION = readRawLiteral(path.join(ROOT, 'components', 'js', 'connection.h'));
 
-// --- 3. Páginas principais (último raw literal de cada arquivo é o HTML corpo) ---
+// --- 3. Páginas principais (os JS compartilhados são inseridos antes do HTML do body) ---
 const homeLiterals   = extractAllRawLiterals(path.join(ROOT, 'page_home.h'));
-const HTML_HOME      = homeLiterals[homeLiterals.length - 1];
+const HTML_HOME      = homeLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION +
+  homeLiterals.slice(1).join('');
 
 const engLiterals    = extractAllRawLiterals(path.join(ROOT, 'page_engineering.h'));
-const HTML_TESTE     = engLiterals[engLiterals.length - 1];
+const HTML_TESTE     = engLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION +
+  engLiterals.slice(1).join('');
 
 // --- 4. Links e fim de página (page_links.h) ---
 const linksLiterals  = extractAllRawLiterals(path.join(ROOT, 'page_links.h'));
@@ -94,36 +96,29 @@ const MOCK_HEADER =
   '// REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!\n\n';
 
 const inject = (page) => {
-  const close = page.lastIndexOf('</script>');
-  if (close < 0) throw new Error('Sem <script> na página');
-  const at = close + '</script>'.length;
-  return page.slice(0, at) + '\n' + MOCK_HEADER + MOCK + '\n</script>\n' +
-    page.slice(at).replace(/^\n+/, '');
+  const open = page.lastIndexOf('<script>');
+  if (open < 0) throw new Error('Sem script principal na página');
+  return (page.slice(0, open) + MOCK_HEADER + MOCK + '\n</script>\n' +
+    page.slice(open).replace(/^\n+/, '')).replace(/[ \t]+(?=\r?$)/gm, '');
 };
 
 // --- 6. Montar os previews ---
 
-// index.html = CSS compartilhados + HTML principal + JS compartilhados + link eng + fim
+// index.html = CSS compartilhados + HTML principal + link eng + fim
 const indexBody =
     CSS_VARS
   + CSS_COMPONENTS
   + CSS_MODAL
   + HTML_HOME
-  + JS_MODAL
-  + JS_UTILS
-  + JS_CONNECTION
   + PAGE_INDEX_ENG_LINK
   + PAGE_INDEX_FIM;
 
-// engenharia.html = CSS compartilhados + HTML engenharia + JS compartilhados
+// engenharia.html = CSS compartilhados + HTML engenharia
 const engBody =
     CSS_VARS
   + CSS_COMPONENTS
   + CSS_MODAL
   + HTML_TESTE
-  + JS_MODAL
-  + JS_UTILS
-  + JS_CONNECTION
   + PAGE_INDEX_FIM;
 
 const indexHtml = inject(ensureHtmlClosing(indexBody));

@@ -7,6 +7,7 @@
 #include "modos.h"
 #include "sensores.h"
 #include "hw_potencia.h"
+#include "persistencia.h"
 
 // ============================================================================
 // Fila de comandos (buffer fixo, sem alocação dinâmica).

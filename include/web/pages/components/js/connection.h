@@ -7,7 +7,7 @@
 // Compartilhado entre page_home.h e page_engineering.h
 // ============================================================================
 
-static const char JS_CONNECTION[] PROGMEM = R"rawliteral(
+#define JS_CONNECTION R"rawliteral(
 <script>
   // Rastreamento resiliente de conexão e heartbeat com o ESP32
   let ultimaAtualizacaoSucesso = Date.now();
@@ -52,4 +52,4 @@ static const char JS_CONNECTION[] PROGMEM = R"rawliteral(
       String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   }
 </script>
-)rawliteral";
+)rawliteral"

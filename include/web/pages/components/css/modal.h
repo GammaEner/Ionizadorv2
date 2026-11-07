@@ -7,7 +7,7 @@
 // Compartilhado entre page_home.h e page_engineering.h
 // ============================================================================
 
-static const char CSS_MODAL[] PROGMEM = R"rawliteral(
+#define CSS_MODAL R"rawliteral(
 <style>
   #modal-backdrop {
     position: fixed; inset: 0;
@@ -53,4 +53,4 @@ static const char CSS_MODAL[] PROGMEM = R"rawliteral(
   #modal-btn-ok { background: var(--cyan); color: #020617; box-shadow: 0 0 12px var(--cyan-glow); }
   #modal-btn-ok:active { background: #0891b2; }
 </style>
-)rawliteral";
+)rawliteral"

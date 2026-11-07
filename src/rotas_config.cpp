@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include <WiFi.h>
+#include <stdlib.h>
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -24,6 +25,60 @@
 // ============================================================================
 
 void registrarRotasConfig() {
+    server.on("/api/tempo", HTTP_GET, []() {
+        if (!autenticado()) return;
+        const EstadoHorario horario = obterEstadoHorario();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"valido\":%s,\"epoch\":%lu,\"ultima_sincronizacao_epoch\":%lu,\"origem\":\"%s\"}",
+            horario.valido ? "true" : "false",
+            (unsigned long)horario.epoch,
+            (unsigned long)horario.ultimaSincronizacaoEpoch,
+            horario.origem);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/tempo/ajustar", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) {
+            server.send(403, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}");
+            return;
+        }
+        if (!server.hasArg("plain")) {
+            server.send(400, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Epoch ausente\"}");
+            return;
+        }
+
+        const String corpo = server.arg("plain");
+        const char* valor = jsonLocalizar(corpo.c_str(), "epoch");
+        if (!valor || *valor < '0' || *valor > '9') {
+            server.send(400, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Epoch invalido\"}");
+            return;
+        }
+        char* fim = nullptr;
+        const unsigned long epoch = strtoul(valor, &fim, 10);
+        while (fim && (*fim == ' ' || *fim == '\t' || *fim == '\r' || *fim == '\n')) fim++;
+        if (!fim || (*fim != ',' && *fim != '}') ||
+            epoch < 1700000001UL || epoch > 4102444799UL) {
+            server.send(400, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Epoch fora do intervalo permitido\"}");
+            return;
+        }
+
+        bool persistido = false;
+        if (!ajustarHorario((uint32_t)epoch, persistido)) {
+            server.send(500, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Nao foi possivel ajustar o relogio\"}");
+            return;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"epoch\":%lu,\"persistido\":%s}",
+            epoch, persistido ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
     // 9. Calculadora & Estimativa Manual de PPM de Cobre (Fases Inicial e Manutenção)
     server.on("/api/ppm/calcular", HTTP_POST, []() {
         if (!autenticado()) return;

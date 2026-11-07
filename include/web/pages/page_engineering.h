@@ -25,29 +25,41 @@ static const char PAGE_TESTE[] PROGMEM =
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Engenharia - Ionizador Smart V1</title>
   <style>
-    .box { background: #121927; border: 1px solid #1f2a3f; border-radius: 12px; padding: 14px; margin-bottom: 12px; }
-    .btn-lock { padding: 12px; border-radius: 10px; font-weight: 800; width: 100%; margin-bottom: 6px; cursor: pointer; }
+    .box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
+    .btn-lock { padding: 12px; border-radius: 12px; font-weight: 800; width: 100%; min-height: 48px; margin-bottom: 6px; cursor: pointer; }
     .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
     .unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
-    a { color: #06b6d4; text-decoration: none; font-size: 0.8rem; font-weight: 700; }
-    h3 { font-size: 0.85rem; text-transform: uppercase; color: #06b6d4; margin-bottom: 8px; }
+    a { color: var(--cyan); text-decoration: none; font-size: 0.86rem; font-weight: 700; }
+    h2 { font-size: 1.35rem; letter-spacing: -0.035em; }
+    h3 { font-size: 0.95rem; font-weight: 600; text-transform: uppercase; color: var(--cyan); letter-spacing: 0.025em; margin-bottom: 12px; }
     input, button { font-family: inherit; }
-    .row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-size: 0.8rem; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    button.act { background: #1e293b; color: #e2e8f0; border: 1px solid #1f2a3f; padding: 8px; border-radius: 8px; font-weight: 700; cursor: pointer; }
-    input[type=number] { background: #0a0f1b; border: 1px solid #1f2a3f; color: #e2e8f0; border-radius: 6px; padding: 6px 8px; width: 100%; font-family: monospace; }
-    .kv { font-family: monospace; font-size: 0.75rem; }
-    .chip { font-size: 0.62rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
-    .chip.pend { background: #1e293b; color: #94a3b8; }
+    .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 0.94rem; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    button.act { background: var(--card-raised); color: var(--text); border: 1px solid var(--border); padding: 10px; min-height: 44px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+    button.act.control-action.btn-start { background: #009b70; color: #f0fdfa; border-color: #009b70; }
+    button.act.control-action.btn-start:disabled { background: #344357; color: #cbd5e1; border-color: #475569; opacity: 0.82; }
+    input[type=number] { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 8px 10px; min-height: 42px; width: 100%; font-family: inherit; font-size: 0.88rem; }
+    .kv { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.82rem; }
+    .chip { font-size: 0.78rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
+    .chip.pend { background: var(--card-raised); color: var(--muted); }
     .chip.exec { background: #172554; color: #93c5fd; }
     .chip.ok { background: #064e3b; color: #6ee7b7; }
     .chip.fail { background: #450a0a; color: #fca5a5; }
-    .btn-mini { padding: 4px 8px; font-size: 0.7rem; border-radius: 6px; font-weight: 700; cursor: pointer; background: #0a0f1b; color: #e2e8f0; border: 1px solid #1f2a3f; }
-    .aviso { background: #451a03; border: 1px solid #d97706; color: #fde68a; padding: 8px; border-radius: 8px; font-size: 0.7rem; margin-top: 8px; }
-    .det { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
-    input[type=range] { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #1e293b; outline: none; }
-    input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; border-radius: 50%; background: #06b6d4; cursor: pointer; box-shadow: 0 0 10px rgba(6,182,212,0.3); }
+    .btn-mini { padding: 6px 10px; min-height: 36px; font-size: 0.78rem; border-radius: 8px; font-weight: 700; cursor: pointer; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+    .aviso { background: #35280f; border: 1px solid #8a641c; color: #f7d98b; padding: 10px 12px; border-radius: 12px; font-size: 0.8rem; line-height: 1.5; margin-top: 10px; }
+    .det { font-size: 0.84rem; color: #c1ccdc; line-height: 1.55; font-weight: 400; margin-top: 3px; }
+    .box p { font-size: 0.88rem !important; color: #c1ccdc; font-weight: 400; line-height: 1.55; }
+    #pwm-slider { background: transparent; height: 24px; }
+    #pwm-slider::-webkit-slider-runnable-track { height: 8px; border: 0; border-radius: 999px; background: #52647e; }
+    #pwm-slider::-moz-range-track { height: 8px; border: 0; border-radius: 999px; background: #52647e; }
+    #pwm-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
+    #pwm-slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
   </style>
+)rawliteral"
+    JS_MODAL
+    JS_UTILS
+    JS_CONNECTION
+    R"rawliteral(
 </head>
 <body>
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -77,31 +89,31 @@ static const char PAGE_TESTE[] PROGMEM =
   <div class="box">
     <h3>Estágio de Potência</h3>
     <button class="btn-lock locked" id="btn-lock" onclick="toggleLock()">🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)</button>
-    <p style="font-size:0.72rem; color:#94a3b8;">Comissionamento não-destrutivo: libera a corrente física nos eletrodos.</p>
+    <p style="font-size:0.72rem; color:var(--muted);">Comissionamento não-destrutivo: libera a corrente física nos eletrodos.</p>
   </div>
 
   <div class="box">
-    <h3>Controle de PWM + PID (malha fechada)</h3>
+    <h3>Controle de potência automático</h3>
     <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-bottom:6px;">
-      <span>Potência (PWM):</span>
+      <span>Potência:</span>
       <span class="kv" style="color:#06b6d4; font-size:1rem;" id="pwm-val">0%</span>
     </div>
     <input type="range" id="pwm-slider" min="0" max="100" value="0"
       oninput="atualizarSliderPWM(this.value)"
       onchange="mudarSliderPWM(this.value)">
-    <div class="grid2" style="margin-top:8px;">
-      <button class="act" id="btn-iniciar" onclick="iniciarManual()" style="color:#10b981;">▶ Iniciar</button>
-      <button class="act" id="btn-parar" onclick="pararManual()" style="color:#ef4444;">⏹ Parar</button>
+    <div class="grid2 control-actions" style="margin-top:8px;">
+      <button class="act control-action btn-start" id="btn-iniciar" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span></button>
+      <button class="act control-action btn-stop" id="btn-parar" onclick="pararManual()" disabled><span class="control-icon" aria-hidden="true">■</span><span>Parar</span></button>
     </div>
     <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
-      <div class="row"><span>PWM alvo (FSM):</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
-      <div class="row"><span>PWM aplicado (duty PID):</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
+      <div class="row"><span>Potência solicitada:</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
+      <div class="row"><span>Potência aplicada:</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
       <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
-      <div class="row"><span>Corrente real (INA226):</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
+      <div class="row"><span>Corrente medida:</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
       <div class="row"><span>Setpoint PID (alvo × I nom):</span><strong class="kv"><span id="p-sp">—</span> A</strong></div>
       <div class="row"><span>Estado da malha:</span><strong id="p-malha">—</strong></div>
     </div>
-    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:#94a3b8;">🧪 Teste malha aberta (bypass PID)</button>
+    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:var(--muted);">🧪 Teste malha aberta (bypass PID)</button>
     <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Corrente nominal a 100% (A):</span><div style="width:110px;"><input type="number" id="pid-inom" min="0.1" max="1.5" step="0.05"></div></div>
       <div class="row"><span>Kp (%/A):</span><div style="width:110px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
@@ -146,16 +158,16 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act" onclick="salvarIntervalo()">💾 Salvar</button>
       <button class="act" onclick="inverterAgora()">🔄 Inverter agora</button>
     </div>
-    <p style="font-size:0.68rem; color:#94a3b8; margin-top:8px;">A inversão ocorre ao atingir a CARGA ALVO (equilibra o desgaste dos eletrodos) ou o TEMPO MÁXIMO, o que vier primeiro — sempre com corrente ativa.</p>
+    <p style="font-size:0.78rem; color:var(--muted); margin-top:8px;">A inversão ocorre ao atingir a CARGA ALVO (equilibra o desgaste dos eletrodos) ou o TEMPO MÁXIMO, o que vier primeiro — sempre com corrente ativa.</p>
   </div>
 
   <div class="box">
-    <h3>Diagnóstico INA226 / Barramento I2C</h3>
+    <h3>Diagnóstico do sensor</h3>
     <div class="row"><span>Tensão bruta:</span><strong class="kv"><span id="d-tensao">—</span> V</strong></div>
     <div class="row"><span>Corrente bruta:</span><strong class="kv"><span id="d-corrente">—</span> A</strong></div>
     <div class="row"><span>Leitura válida:</span><strong id="d-valida">—</strong></div>
-    <div class="row"><span>Manufacturer ID (boot):</span><strong class="kv" id="d-mfg">—</strong></div>
-    <div class="row"><span>Janela I2C — amostras / falhas:</span><strong class="kv"><span id="d-amostras">—</span> / <span id="d-falhas">—</span></strong></div>
+    <div class="row"><span>Identificação do sensor:</span><strong class="kv" id="d-mfg">—</strong></div>
+    <div class="row"><span>Janela de comunicação — amostras / falhas:</span><strong class="kv"><span id="d-amostras">—</span> / <span id="d-falhas">—</span></strong></div>
     <div class="row"><span>Taxa de falha na janela:</span><strong class="kv"><span id="d-taxa">—</span> %</strong></div>
     <div class="row"><span>Falhas consecutivas:</span><strong class="kv" id="d-consec">—</strong></div>
     <div class="row"><span>Idade da última leitura:</span><strong class="kv"><span id="d-idade">—</span> ms</strong></div>
@@ -197,7 +209,7 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Purga semanal (min/janela):</span><div style="width:110px;"><input type="number" id="purg-min" min="0" max="15" step="1"></div></div>
     <div class="row"><span>Quando purgar:</span>
       <div style="width:150px;">
-        <select id="purg-modo" style="background:#0a0f1b; border:1px solid #1f2a3f; color:#e2e8f0; border-radius:6px; padding:6px 8px; width:100%; font-size:0.75rem;">
+        <select id="purg-modo" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; width:100%; min-height:42px; font-size:0.88rem;">
           <option value="0">Desativada</option>
           <option value="1">1ª janela do dia</option>
           <option value="2">Todas as janelas</option>
@@ -253,7 +265,7 @@ static const char PAGE_TESTE[] PROGMEM =
         <button class="act" onclick="carregarHistoricoCobre()">📋 Ver histórico</button>
         <a href="/api/eng/cobre/exportar.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;">⬇️ Exportar CSV</a>
       </div>
-      <div id="cu-hist" style="margin-top:8px; font-size:0.65rem; color:#94a3b8; display:none;"></div>
+      <div id="cu-hist" style="margin-top:8px; font-size:0.75rem; color:var(--muted); display:none;"></div>
     </div>
     <div class="aviso">⚠️ Estimativa de modelo: valide SEMPRE com o kit de teste e registre a medição — o modelo se autocalibra com ela. A eficiência real depende da água (dureza, cloretos) e do desgaste dos eletrodos.</div>
   </div>
@@ -284,9 +296,9 @@ static const char PAGE_TESTE[] PROGMEM =
   </div>
 
   <div class="box">
-    <h3>Recuperação do Barramento I2C</h3>
-    <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Utilize após <code>E_I2C_FAILURE</code> (INA226, SDA=21/SCL=22). Dispara 9 pulsos de clock.</p>
-    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Executar Reset I2C</button>
+    <h3>Recuperação da comunicação com o sensor</h3>
+    <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Utilize se a comunicação com o sensor falhar. O sistema tenta recuperar a conexão automaticamente.</p>
+    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Recuperar comunicação</button>
   </div>
 
   <div class="box">
@@ -310,12 +322,12 @@ static const char PAGE_TESTE[] PROGMEM =
   <div class="box">
     <h3>Relatório de Comissionamento</h3>
     <button class="act" onclick="gerarRelatorio()" style="width:100%; color:#6ee7b7; border-color:#10b981;">📄 Gerar Relatório de Comissionamento (JSON)</button>
-    <p class="det" style="margin-top:6px;">Baixa um JSON com o status de cada passo do checklist + valores medidos (sensores, I2C, tempos, histórico de falhas).</p>
+    <p class="det" style="margin-top:6px;">Baixa um JSON com o status de cada passo do checklist + valores medidos (sensores, tempos, histórico de falhas).</p>
   </div>
 
   <div class="box">
     <h3>Reset de Fábrica</h3>
-    <p style="font-size:0.68rem; color:#94a3b8; margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
+    <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
     <button class="act" onclick="resetFabrica()" style="width:100%; color:#fca5a5; border-color:#ef4444;">🗑️ RESET DE FÁBRICA (dupla confirmação)</button>
   </div>
 
@@ -338,7 +350,7 @@ static const char PAGE_TESTE[] PROGMEM =
       await jpost('/api/eng/inversao', {intervalo_s: min*60, carga_alvo_mah: mah});
       await showAlert('Salvo: carga alvo ' + mah + ' mAh / tempo máximo ' + min + ' min');
     }
-    async function resetI2C(){ await jpost('/api/i2c/reset', {}); await showAlert('Reset I2C executado (9 pulsos SCL).'); }
+    async function resetI2C(){ await jpost('/api/i2c/reset', {}); await showAlert('Comunicação com o sensor recuperada.'); }
     async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); await showAlert('Cenário injetado: ' + n); }
 
     async function cmdBomba(ligar){
@@ -408,7 +420,7 @@ static const char PAGE_TESTE[] PROGMEM =
     }
     async function iniciarManual(){
       const v = parseInt($('pwm-slider').value)||0;
-      if (v === 0) { await showAlert('Ajuste o slider de PWM antes de iniciar (0% = parado).'); return; }
+      if (v === 0) { await showAlert('Ajuste o nível de potência antes de iniciar (0% = parado).'); return; }
       await enviarPWM(v);
     }
     async function pararManual(){
@@ -428,7 +440,7 @@ static const char PAGE_TESTE[] PROGMEM =
     // ============ CHECKLIST GUIADO DE COMISSIONAMENTO ============
     const passos = [
       {id:'alim',    nome:'1. Alimentação / boot do controlador', auto:true},
-      {id:'i2c',     nome:'2. Leitura I2C do INA226 (Manufacturer ID 0x5449)', auto:true},
+      {id:'i2c',     nome:'2. Leitura do sensor', auto:true},
       {id:'fluxo',   nome:'3. Célula submersa (corrente > 0,05 A em operação)', auto:true},
       {id:'temp',    nome:'4. Sensor de temperatura (leitura plausível)', auto:true},
       {id:'rele',    nome:'5. Relé da bomba auxiliar (clique físico)', auto:false},
@@ -461,8 +473,8 @@ static const char PAGE_TESTE[] PROGMEM =
         chk.alim = diag ? {s:'ok', d:'Uptime ' + Math.round(diag.sistema.uptime_s) + 's, heap ' + diag.sistema.heap_livre} : {s:'fail', d:'Sem resposta do controlador'};
       } else if (id === 'i2c') {
         chk.i2c = (diag && diag.mfg_ok && diag.leitura_valida)
-          ? {s:'ok', d:'ID ' + diag.mfg_id + ', leitura válida'}
-          : {s:'fail', d:'ID ' + (diag?diag.mfg_id:'?') + ' / leitura ' + (diag && diag.leitura_valida ? 'válida' : 'inválida')};
+          ? {s:'ok', d:'Sensor identificado, leitura válida'}
+          : {s:'fail', d:'Sensor não reconhecido / leitura ' + (diag && diag.leitura_valida ? 'válida' : 'inválida')};
       } else if (id === 'fluxo') {
         if (est && est.corrente_a > 0.05) chk.fluxo = {s:'ok', d:'Corrente ' + est.corrente_a.toFixed(2) + ' A — célula condutindo'};
         else chk.fluxo = {s:'pend', d:'Inicie a ionização (bomba + água na célula) para validar'};
@@ -678,6 +690,12 @@ static const char PAGE_TESTE[] PROGMEM =
       try { diag = await jget('/api/eng/diagnostico'); } catch(e){}
 
       if (est) {
+        const iniciar = $('btn-iniciar');
+        const parar = $('btn-parar');
+        if (typeof est.manual_ativo === 'boolean') {
+          if (iniciar) iniciar.disabled = est.manual_ativo;
+          if (parar) parar.disabled = !est.manual_ativo;
+        }
         const b = $('btn-lock');
         if (est.potencia_habilitada) { b.className='btn-lock unlocked'; b.textContent='⚡ POTÊNCIA: LIBERADO'; }
         else { b.className='btn-lock locked'; b.textContent='🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)'; }
@@ -692,7 +710,7 @@ static const char PAGE_TESTE[] PROGMEM =
         $('d-corrente').textContent = (diag.corrente_a||0).toFixed(4);
         $('d-valida').textContent = diag.leitura_valida ? 'SIM' : 'NÃO';
         $('d-valida').style.color = diag.leitura_valida ? '#6ee7b7' : '#fca5a5';
-        $('d-mfg').textContent = diag.mfg_id + (diag.mfg_ok ? ' ✓' : ' ✗ (esperado 0x5449)');
+        $('d-mfg').textContent = diag.mfg_ok ? 'Reconhecido ✓' : 'Não reconhecido ✗';
         $('d-mfg').style.color = diag.mfg_ok ? '#6ee7b7' : '#fca5a5';
         const ic = diag.i2c || {};
         $('d-amostras').textContent = ic.amostras != null ? ic.amostras : '—';
@@ -707,7 +725,7 @@ static const char PAGE_TESTE[] PROGMEM =
         $('s-rede').textContent = si.wifi_conectado ? 'STA conectado' : (si.ap_ativo ? 'AP ativo (STA offline)' : '—');
         $('s-ip').textContent = si.ip || '—';
         $('st-strobe').textContent = si.strobe_ativo ? 'ATIVO (clique p/ parar)' : 'inativo';
-        $('st-strobe').style.color = si.strobe_ativo ? '#c084fc' : '#e2e8f0';
+        $('st-strobe').style.color = si.strobe_ativo ? '#c084fc' : 'var(--text)';
       }
       try {
         const t = await jget('/api/eng/tempos');
@@ -728,7 +746,7 @@ static const char PAGE_TESTE[] PROGMEM =
         else { pm.textContent = 'ATIVA (produção)'; pm.style.color = '#6ee7b7'; }
         const bm = $('btn-malha');
         if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
-        else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = '#94a3b8'; }
+        else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = 'var(--muted)'; }
         [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}
@@ -751,7 +769,7 @@ static const char PAGE_TESTE[] PROGMEM =
         const ls = $('lim-sessao');
         if (l.sessao_ativa) { ls.textContent = 'EM ANDAMENTO'; ls.style.color = '#6ee7b7'; }
         else if (l.modo_unico) { ls.textContent = 'solicitada (aguardando regime)'; ls.style.color = '#f59e0b'; }
-        else { ls.textContent = 'inativa'; ls.style.color = '#e2e8f0'; }
+        else { ls.textContent = 'inativa'; ls.style.color = 'var(--text)'; }
         const fases = {1:'1/3 — polo atual', 2:'2/3 — invertida', 3:'3/3 — polo atual'};
         $('lim-fase').textContent = l.sessao_ativa ? (fases[l.fase] || ('fase ' + l.fase)) : '—';
         const lp = $('lim-pol');

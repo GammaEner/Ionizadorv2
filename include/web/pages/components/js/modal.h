@@ -7,7 +7,7 @@
 // Compartilhado entre page_home.h e page_engineering.h
 // ============================================================================
 
-static const char JS_MODAL[] PROGMEM = R"rawliteral(
+#define JS_MODAL R"rawliteral(
 <script>
   const $m = id => document.getElementById(id);
   let modalResolve = null;
@@ -77,4 +77,4 @@ static const char JS_MODAL[] PROGMEM = R"rawliteral(
   window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
   window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
 </script>
-)rawliteral";
+)rawliteral"

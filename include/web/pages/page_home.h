@@ -23,6 +23,11 @@ static const char PAGE_INDEX[] PROGMEM =
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Ionizador Smart V1</title>
+)rawliteral"
+    JS_MODAL
+    JS_UTILS
+    JS_CONNECTION
+    R"rawliteral(
 </head>
 <body>
   <!-- CONTAINER DE TOASTS VISUAIS -->
@@ -65,7 +70,7 @@ static const char PAGE_INDEX[] PROGMEM =
   <!-- SELETOR DE MODO DE OPERAÇÃO (MANUAL · AGENDADO · ACOMPANHA A BOMBA) -->
   <div class="modo-hint">Selecione o modo de funcionamento</div>
   <div class="modo-bar" id="modo-bar">
-    <button class="modo-btn" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
+    <button class="modo-btn active" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
       <span class="modo-ico">🌀</span><span class="modo-txt">Acompanha a Bomba</span>
     </button>
     <button class="modo-btn" id="modo-btn-agendado" onclick="selecionarModo('AGENDADO')">
@@ -102,22 +107,6 @@ static const char PAGE_INDEX[] PROGMEM =
     <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO</strong> — Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
 
-  <!-- CARDS RÁPIDOS SUPERIORES -->
-  <div class="grid">
-    <div class="card">
-      <div class="card-label">Tensão (INA226)</div>
-      <div class="card-val"><span id="val-tensao">--.-</span><span>V</span></div>
-    </div>
-    <div class="card">
-      <div class="card-label">Corrente (INA226)</div>
-      <div class="card-val"><span id="val-corrente">-.--</span><span>A</span></div>
-    </div>
-    <div class="card">
-      <div class="card-label">Resistência R</div>
-      <div class="card-val"><span id="val-res-top">--.-</span><span>Ω</span></div>
-    </div>
-  </div>
-
   <!-- ABAS MODULARES -->
   <div class="nav-tabs">
     <button class="nav-tab active" onclick="trocarAba('manual')">⚡ Manual</button>
@@ -141,7 +130,7 @@ static const char PAGE_INDEX[] PROGMEM =
       
       <div class="slider-container">
         <div class="slider-header">
-          <span>Potência Manual (PWM)</span>
+          <span>Nível de potência</span>
           <span style="color:var(--cyan); font-size:1rem; font-family:monospace;" id="pwm-slider-val">100%</span>
         </div>
         <input type="range" id="pwm-slider" min="0" max="100" value="100" 
@@ -151,7 +140,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
       <div class="ramp-bar-box">
         <div class="row">
-          <span style="font-size:0.65rem; color:var(--muted);">Status da Rampa Suave (1% a cada 100ms):</span>
+          <span style="font-size:0.78rem; color:var(--muted);">Status da Rampa Suave</span>
           <span style="font-size:0.7rem; font-family:monospace; color:var(--cyan);" id="ramp-txt">Estável</span>
         </div>
         <div class="ramp-progress">
@@ -159,9 +148,9 @@ static const char PAGE_INDEX[] PROGMEM =
         </div>
       </div>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
-        <button id="btn-manual-ligar" class="btn-act btn-start" onclick="iniciarManual()">▶ Ligar Manual</button>
-        <button id="btn-manual-parar" class="btn-act btn-stop" onclick="pararManual()">⏹ Parar</button>
+      <div class="manual-control-actions" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+        <button id="btn-manual-ligar" class="btn-act btn-start control-action" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span></button>
+        <button id="btn-manual-parar" class="btn-act btn-stop control-action" onclick="pararManual()"><span class="control-icon" aria-hidden="true">■</span><span>Parar</span></button>
       </div>
 
       
@@ -210,9 +199,16 @@ static const char PAGE_INDEX[] PROGMEM =
     <!-- JANELAS PROGRAMADAS COM HORÁRIOS NÃO CONFLITANTES -->
     <div class="section-box">
       <div class="section-title">
-        <span>Janelas Diárias de Programação (NTP)</span>
+        <span>Janelas Diárias de Programação (horário local do ESP32)</span>
         <button onclick="copiarDiaTodaSemana(this)" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:4px 8px; font-size:0.65rem; border-radius:6px;">Copiar para toda semana</button>
       </div>
+
+      <div class="weekly-save-bar">
+        <button id="btn-salvar-semanal" class="btn-act btn-stop" onclick="salvarProgramacaoSemanal()" disabled>
+          ✅ Programação Salva
+        </button>
+      </div>
+      <div id="sem-alerta-conflito" class="banner warn" style="margin-bottom:10px;"></div>
       
       <div class="day-tabs">
         <button class="day-tab" onclick="trocarDiaSemana(0)">DOM</button>
@@ -227,19 +223,25 @@ static const char PAGE_INDEX[] PROGMEM =
       <div id="janelas-container">
         <!-- Janelas Diárias pré-configuradas geradas via JS -->
       </div>
-
-      <!-- Banner de Erro/Conflito (Reaproveitando .banner.warn) -->
-      <div id="sem-alerta-conflito" class="banner warn" style="margin-top:10px;"></div>
-
-      <!-- Botão de Salvar com indicação dinâmica de status e bloqueio anti-conflito -->
-      <button id="btn-salvar-semanal" class="btn-act btn-stop" style="margin-top:10px; color:#a7f3d0; border:1px solid #059669;" onclick="salvarProgramacaoSemanal()" disabled>
-        ✅ Programação Salva
-      </button>
     </div>
   </div>
 
   <!-- 3. ABA CONFIGURAÇÃO & CALCULADORA PPM DE COBRE -->
   <div class="tab-content" id="tab-configuracao">
+    <!-- RELÓGIO DO ESP32 -->
+    <div class="section-box clock-info" style="border:1px solid #0e7490;">
+      <div class="section-title">Relógio do ESP32</div>
+      <div class="row"><span>Horário do controlador:</span><strong id="hora-esp32-atual">Consultando...</strong></div>
+      <div class="row"><span>Origem:</span><strong id="hora-esp32-origem">—</strong></div>
+      <div class="row"><span>Último ajuste:</span><strong id="hora-esp32-sync">—</strong></div>
+      <button id="btn-sincronizar-horario" onclick="sincronizarHorarioDispositivo()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800; margin:6px 0 10px;">
+        🕒 Sincronizar com este dispositivo
+      </button>
+      <p style="font-size:0.66rem; color:#fbbf24; margin-top:8px; line-height:1.4;">
+        ⚠️ A sincronização pode iniciar ou interromper uma janela da programação semanal. O relógio restaurado após desligamento pode estar atrasado; confira e sincronize quando necessário. A sincronização automática pela internet é usada quando disponível.
+      </p>
+    </div>
+
     <!-- REDE WI-FI DO CLIENTE (STA) -->
     <div class="section-box" style="border:1px solid #0e7490;">
       <div class="section-title">Rede Wi‑Fi do Cliente (STA)</div>
@@ -331,7 +333,7 @@ static const char PAGE_INDEX[] PROGMEM =
       </div>
 
       <!-- Guia de medição (estático) -->
-      <p style="color:#94a3b8; font-size:0.65rem; margin-bottom:10px; line-height:1.4;">
+      <p style="color:var(--muted); font-size:0.65rem; margin-bottom:10px; line-height:1.4;">
         <strong style="color:#bae6fd;">Guia de medição:</strong> fase inicial — teste a cada 2 a 3 dias até o residual ficar em 0,30–0,40 ppm; manutenção — a cada 7 a 15 dias (0,20–0,40 ppm).
       </p>
 
@@ -364,7 +366,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
       <!-- Histórico expansível -->
       <div id="cu-historico-box" style="display:none; margin-top:10px; padding-top:10px; border-top:1px solid #1a2436;">
-        <div style="font-size:0.65rem; color:#94a3b8; line-height:1.5; max-height:200px; overflow-y:auto;" id="cu-historico-lista"></div>
+        <div style="font-size:0.65rem; color:var(--muted); line-height:1.5; max-height:200px; overflow-y:auto;" id="cu-historico-lista"></div>
       </div>
     </div>
 
@@ -842,7 +844,9 @@ static const char PAGE_INDEX[] PROGMEM =
           btnLigar.title = '';
         }
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
-        btnLigar.textContent = manualAtivoUI ? '● MANUAL ATIVO' : '▶ Ligar Manual';
+        btnLigar.innerHTML = manualAtivoUI
+          ? '<span class="control-icon" aria-hidden="true">●</span><span>Ativo</span>'
+          : '<span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span>';
       }
       if (btnParar) {
         // Parar sempre disponível se manual ativo (segurança), exceto durante choque
@@ -914,6 +918,76 @@ static const char PAGE_INDEX[] PROGMEM =
         exibirToast('Rede esquecida.', 'info');
       } catch (e) {}
     }
+
+    function formatarHorarioEsp32(epoch) {
+      return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        dateStyle: 'short',
+        timeStyle: 'medium'
+      }).format(new Date(epoch * 1000));
+    }
+
+    async function carregarEstadoHorario() {
+      const atual = document.getElementById('hora-esp32-atual');
+      const origem = document.getElementById('hora-esp32-origem');
+      const ultimoSync = document.getElementById('hora-esp32-sync');
+      const btnSincronizar = document.getElementById('btn-sincronizar-horario');
+      if (!atual || !origem || !ultimoSync) return;
+      try {
+        const res = await fetch('/api/tempo', { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const d = await res.json();
+        const nomesOrigem = {
+          ntp: 'Sincronizado por NTP',
+          dispositivo: 'Sincronizado com este dispositivo',
+          restaurada: 'Restaurado da memória (pode estar desatualizado)',
+          nao_sincronizada: 'Ainda não sincronizado',
+          desconhecida: 'Origem desconhecida'
+        };
+        atual.textContent = d.valido ? formatarHorarioEsp32(d.epoch) : 'Horário inválido';
+        origem.textContent = nomesOrigem[d.origem] || 'Origem desconhecida';
+        if (btnSincronizar) btnSincronizar.style.display = d.origem === 'ntp' ? 'none' : '';
+        ultimoSync.textContent = d.ultima_sincronizacao_epoch
+          ? formatarHorarioEsp32(d.ultima_sincronizacao_epoch)
+          : 'Sem sincronização registrada';
+      } catch (e) {
+        atual.textContent = 'Falha ao consultar';
+        origem.textContent = '—';
+        ultimoSync.textContent = '—';
+        console.error('[HORARIO] Erro ao consultar relógio do ESP32:', e);
+      }
+    }
+
+    async function aplicarHorario(epoch) {
+      const res = await fetch('/api/tempo/ajustar', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({ epoch: epoch })
+      });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.mensagem || ('HTTP ' + res.status));
+      await carregarEstadoHorario();
+      exibirToast(
+        d.persistido
+          ? 'Relógio ajustado. A programação semanal será reavaliada.'
+          : 'Relógio ajustado, mas não foi possível salvar na memória. Verifique a programação.',
+        d.persistido ? 'sucesso' : 'aviso'
+      );
+    }
+
+    async function sincronizarHorarioDispositivo() {
+      if (!(await showConfirm(
+        'O relógio do ESP32 será ajustado pelo horário deste dispositivo. Isso pode iniciar ou interromper uma janela da programação semanal. Deseja continuar?',
+        'Sincronizar relógio'
+      ))) return;
+      try {
+        await aplicarHorario(Math.floor(Date.now() / 1000));
+      } catch (e) {
+        console.error('[HORARIO] Erro ao sincronizar com dispositivo:', e);
+        exibirToast('Não foi possível sincronizar o relógio: ' + e.message, 'erro');
+      }
+    }
+
     async function salvarSenhaAP() {
       const senha = document.getElementById('ap-senha').value;
       try {
@@ -1018,51 +1092,62 @@ static const char PAGE_INDEX[] PROGMEM =
       const cont = document.getElementById('janelas-container');
       cont.innerHTML = '';
       const dia = agenda[diaAtivo];
+      const primeiraAtiva = dia.findIndex(j => j.hab);
 
       dia.forEach((j, idx) => {
         const d = document.createElement('div');
         d.id = `win-card-${idx}`;
-        d.className = `win-item ${j.hab ? 'active-window' : ''}`;
+        const expandida = j.hab && idx === primeiraAtiva;
+        d.className = `win-item${j.hab ? ' active-window' : ''}${expandida ? ' expanded' : ''}`;
         d.innerHTML = `
           <div class="win-header">
-            <strong>Janela ${idx + 1}</strong>
-            <label class="switch">
+            <button type="button" class="win-summary" onclick="alternarDetalhesJanela(${idx})" aria-expanded="${expandida}" aria-controls="win-details-${idx}">
+              <span class="win-summary-title">Janela ${idx + 1}</span>
+              <span class="win-summary-meta">
+                <span class="win-summary-time" id="win-summary-time-${idx}">${j.ini}–${j.fim}</span>
+                <span class="win-summary-state" id="win-summary-state-${idx}">${j.hab ? 'Ativa' : 'Desativada'}</span>
+                <span class="win-summary-chevron" aria-hidden="true">⌄</span>
+              </span>
+            </button>
+            <label class="switch" aria-label="Ativar janela ${idx + 1}">
               <input type="checkbox" ${j.hab ? 'checked' : ''} onchange="atualizarHabJanela(${idx}, this.checked)">
               <span class="slider"></span>
             </label>
           </div>
-          <div class="win-fields">
-            <div class="win-time">
-              <span class="win-time-lbl">Início</span>
-              <div class="win-time-sel">
-                <select onchange="atualizarHoraJanela(${idx},'ini','h',this.value)">${opcoesHora(j.ini)}</select>
-                <span class="win-colon">:</span>
-                <select onchange="atualizarHoraJanela(${idx},'ini','m',this.value)">${opcoesMinuto(j.ini)}</select>
+          <div class="win-details" id="win-details-${idx}">
+            <div class="win-fields">
+              <label class="win-time">
+                <span class="win-time-lbl">Início</span>
+                <input class="win-time-input" type="time" step="300" value="${j.ini}" aria-label="Início da janela ${idx + 1}" onchange="atualizarHorarioJanela(${idx},'ini',this.value,this)">
+              </label>
+              <label class="win-time">
+                <span class="win-time-lbl">Fim</span>
+                <input class="win-time-input" type="time" step="300" value="${j.fim}" aria-label="Fim da janela ${idx + 1}" onchange="atualizarHorarioJanela(${idx},'fim',this.value,this)">
+              </label>
+            </div>
+            <div class="win-slider-box">
+              <div class="win-slider-header">
+                <span style="color:var(--muted);">Potência da Janela</span>
+                <span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-${idx}">${j.pwm}%</span>
               </div>
+              <input type="range" min="0" max="100" value="${j.pwm}"
+                oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
             </div>
-            <div class="win-time">
-              <span class="win-time-lbl">Fim</span>
-              <div class="win-time-sel">
-                <select onchange="atualizarHoraJanela(${idx},'fim','h',this.value)">${opcoesHora(j.fim)}</select>
-                <span class="win-colon">:</span>
-                <select onchange="atualizarHoraJanela(${idx},'fim','m',this.value)">${opcoesMinuto(j.fim)}</select>
-              </div>
-            </div>
+            <div id="win-err-${idx}" class="win-error" style="display:none;"></div>
           </div>
-          <div class="win-slider-box">
-            <div class="win-slider-header">
-              <span style="color:var(--muted);">Potência da Janela</span>
-              <span style="color:var(--cyan); font-family:monospace; font-weight:800; font-size:0.85rem;" id="pwm-val-${idx}">${j.pwm}%</span>
-            </div>
-            <input type="range" min="0" max="100" value="${j.pwm}" 
-              oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
-          </div>
-          <div id="win-err-${idx}" style="display:none; color:#fca5a5; font-size:0.65rem; font-weight:700; margin-top:6px; padding:4px 6px; background:#450a0a; border-radius:6px; border:1px solid #dc2626;"></div>
         `;
         cont.appendChild(d);
       });
 
       verificarEExibirAlertaConflito();
+    }
+
+    function alternarDetalhesJanela(idx) {
+      const card = document.getElementById(`win-card-${idx}`);
+      const botao = card && card.querySelector('.win-summary');
+      if (!card || !botao) return;
+      const expandida = card.classList.toggle('expanded');
+      botao.setAttribute('aria-expanded', String(expandida));
     }
 
     function atualizarHabJanela(idx, hab) {
@@ -1071,35 +1156,23 @@ static const char PAGE_INDEX[] PROGMEM =
       const card = document.getElementById(`win-card-${idx}`);
       if (card) {
         card.classList.toggle('active-window', hab);
+        const estado = document.getElementById(`win-summary-state-${idx}`);
+        if (estado) estado.textContent = hab ? 'Ativa' : 'Desativada';
+        if (hab && !card.classList.contains('expanded')) alternarDetalhesJanela(idx);
       }
       verificarEExibirAlertaConflito();
     }
 
-    function atualizarHorarioJanela(idx, campo, valor) {
+    function atualizarHorarioJanela(idx, campo, valor, input) {
+      if (!/^(?:[01]\d|2[0-3]):[0-5][05]$/.test(valor)) {
+        if (input) input.value = agenda[diaAtivo][idx][campo];
+        exibirToast('Escolha um horário válido em intervalos de 5 minutos.', 'aviso');
+        return;
+      }
       agenda[diaAtivo][idx][campo] = valor;
       agendaModificada = true;
-      verificarEExibirAlertaConflito();
-    }
-
-    // Constrói as opções de hora (00-23) e minuto (00-55, passo 5) para os selects das janelas
-    function opcoesHora(hhmm) {
-      const h = (hhmm || '00:00').split(':')[0];
-      let s = '';
-      for (let i = 0; i < 24; i++) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === h ? ' selected' : ''}>${v}h</option>`; }
-      return s;
-    }
-    function opcoesMinuto(hhmm) {
-      const m = (hhmm || '00:00').split(':')[1] || '00';
-      let s = '';
-      for (let i = 0; i < 60; i += 5) { const v = String(i).padStart(2, '0'); s += `<option value="${v}"${v === m ? ' selected' : ''}>${v}</option>`; }
-      return s;
-    }
-    function atualizarHoraJanela(idx, campo, parte, valor) {
-      const cur = (agenda[diaAtivo][idx][campo] || '00:00').split(':');
-      const h = (parte === 'h') ? valor : cur[0];
-      const m = (parte === 'm') ? valor : (cur[1] || '00');
-      agenda[diaAtivo][idx][campo] = h + ':' + m;
-      agendaModificada = true;
+      const resumo = document.getElementById(`win-summary-time-${idx}`);
+      if (resumo) resumo.textContent = `${agenda[diaAtivo][idx].ini}–${agenda[diaAtivo][idx].fim}`;
       verificarEExibirAlertaConflito();
     }
 
@@ -1118,6 +1191,7 @@ static const char PAGE_INDEX[] PROGMEM =
             errDiv.style.display = 'block';
             errDiv.textContent = '⚠️ ' + erroJanela;
             card.style.borderColor = '#dc2626';
+            if (!card.classList.contains('expanded')) alternarDetalhesJanela(i);
           } else {
             errDiv.style.display = 'none';
             errDiv.textContent = '';
@@ -1138,7 +1212,7 @@ static const char PAGE_INDEX[] PROGMEM =
           btnSalvar.style.cursor = 'not-allowed';
           btnSalvar.textContent = '⚠️ Horários em Conflito (Ajuste para Salvar)';
           btnSalvar.className = 'btn-act btn-stop';
-          btnSalvar.style.color = '#94a3b8';
+          btnSalvar.style.color = 'var(--muted)';
           btnSalvar.style.borderColor = 'var(--border)';
         }
       } else {
@@ -1298,8 +1372,6 @@ static const char PAGE_INDEX[] PROGMEM =
         atualizarIndicadorConexao();
 
         // Extração compatível tanto com payload flat do ESP32 quanto simulador
-        const tensao = d.tensao_v !== undefined ? d.tensao_v : (d.sensores ? d.sensores.tensao_v : 0);
-        const corrente = d.corrente_a !== undefined ? d.corrente_a : (d.sensores ? d.sensores.corrente_a : 0);
         const rVal = d.resistividade_ohm !== undefined ? d.resistividade_ohm : (d.sensores ? d.sensores.resistividade_ohm : 0);
         const rMedia = d.resistividade_media_ohm !== undefined ? d.resistividade_media_ohm : (d.sensores ? d.sensores.r_media_ohm : 0);
         const devPct = d.divergencia_pct !== undefined ? d.divergencia_pct : (d.sensores ? d.sensores.divergencia_pct : 0);
@@ -1332,8 +1404,6 @@ static const char PAGE_INDEX[] PROGMEM =
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
         atualizarDiaHora();
-        document.getElementById('val-tensao').textContent = Number(tensao).toFixed(1);
-        document.getElementById('val-corrente').textContent = Number(corrente).toFixed(2);
         
         // Status da célula para o usuário final (sem expor Ω bruto)
         const statusEl = document.getElementById('diag-r-status');
@@ -1485,6 +1555,9 @@ static const char PAGE_INDEX[] PROGMEM =
     // as horas estimadas para atingir o alvo (0,30 ppm). Atualização em carregarStatusCobre().
     renderizarJanelas();
     carregarAgendaServidor();
+    atualizarModoUI(modoUsuarioUI);
+    setTimeout(carregarEstadoHorario, 0);
+    setInterval(carregarEstadoHorario, 30000);
 
     // Botão "Reiniciar referência dos eletrodos"
     const btnResetEletrodos = document.getElementById('btn-reset-eletrodos');
@@ -1544,10 +1617,10 @@ static const char PAGE_INDEX[] PROGMEM =
       function atualizarEstadoBotaoManual() {
         if (manualAtivoUI) {
           btnManualLigar.classList.add('manual-on', 'press-effect');
-          btnManualLigar.textContent = '● MANUAL ATIVO';
+          btnManualLigar.innerHTML = '<span class="control-icon" aria-hidden="true">●</span><span>Ativo</span>';
         } else {
           btnManualLigar.classList.remove('manual-on', 'press-effect');
-          btnManualLigar.textContent = '▶ Ligar Manual';
+          btnManualLigar.innerHTML = '<span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span>';
         }
       }
 
@@ -1843,8 +1916,8 @@ static const char PAGE_INDEX[] PROGMEM =
           const est = Number(m.ppm_estimado || 0).toFixed(2);
           const massa = Number(m.massa_acum_g || 0).toFixed(2);
           return '<div style="margin-bottom:6px; padding:6px 8px; background:#0a0f1b; border-radius:6px; border:1px solid #1a2436;">'
-            + '<div style="font-weight:700; color:#e2e8f0;">' + data + '</div>'
-            + '<div style="font-size:0.6rem; color:#94a3b8; margin-top:2px;">'
+            + '<div style="font-weight:700; color:var(--text);">' + data + '</div>'
+            + '<div style="font-size:0.6rem; color:var(--muted); margin-top:2px;">'
             + 'Medido: <b>' + ppm + '</b> ppm | Modelo: ' + est + ' ppm | Cu acumulado: ' + massa + ' g'
             + '</div>'
             + '</div>';

@@ -223,8 +223,12 @@ void setup() {
         struct timeval tv;
         tv.tv_sec = (time_t)epochSalvo;
         tv.tv_usec = 0;
-        settimeofday(&tv, nullptr);
-        Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", (unsigned)epochSalvo);
+        if (settimeofday(&tv, nullptr) == 0) {
+            registrarHorarioRestaurado(prefs.getULong("hora_sync", 0));
+            Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", (unsigned)epochSalvo);
+        } else {
+            Serial.println("[HORARIO] Falha ao restaurar relogio interno da NVS.");
+        }
     }
 
     // Carrega a agenda semanal persistida (fallback: nenhuma janela habilitada)
@@ -362,4 +366,5 @@ void loop() {
 #if WATCHDOG_HARDWARE_ENABLED
     esp_task_wdt_reset(); // alimenta o watchdog de hardware
 #endif
+    vTaskDelay(1); // cede um tick para a task idle do core 1
 }

@@ -7,7 +7,7 @@
 // Compartilhado entre page_home.h e page_engineering.h
 // ============================================================================
 
-static const char JS_UTILS[] PROGMEM = R"rawliteral(
+#define JS_UTILS R"rawliteral(
 <script>
   // =========================================================================
   // FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
@@ -65,4 +65,4 @@ static const char JS_UTILS[] PROGMEM = R"rawliteral(
     return digitos ? parseInt(digitos, 10) : 0;
   }
 </script>
-)rawliteral";
+)rawliteral"
