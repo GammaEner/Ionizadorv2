@@ -11,9 +11,12 @@
 // O mock é injetado como <script> IRMÃO logo após o último </script> de cada
 // página. Nunca copie o mock para o web_pages.h.
 // ============================================================================
-import { readFileSync, writeFileSync } from 'fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync } from 'node:fs';
 
-const ROOT = 'include/web/pages';
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT = path.join(REPO_ROOT, 'include', 'web', 'pages');
 
 // --- Helpers para extrair raw literais de arquivos .h ---
 
@@ -59,29 +62,29 @@ const ensureHtmlClosing = (html) => {
 };
 
 // --- 1. Componentes CSS compartilhados (ordem importa) ---
-const CSS_VARS      = readRawLiteral(`${ROOT}/components/css/vars.h`);
-const CSS_COMPONENTS= readRawLiteral(`${ROOT}/components/css/components.h`);
-const CSS_MODAL     = readRawLiteral(`${ROOT}/components/css/modal.h`);
+const CSS_VARS      = readRawLiteral(path.join(ROOT, 'components', 'css', 'vars.h'));
+const CSS_COMPONENTS= readRawLiteral(path.join(ROOT, 'components', 'css', 'components.h'));
+const CSS_MODAL     = readRawLiteral(path.join(ROOT, 'components', 'css', 'modal.h'));
 
 // --- 2. Componentes JS compartilhados (para injeção após o HTML) ---
-const JS_MODAL      = readRawLiteral(`${ROOT}/components/js/modal.h`);
-const JS_UTILS      = readRawLiteral(`${ROOT}/components/js/utils.h`);
-const JS_CONNECTION = readRawLiteral(`${ROOT}/components/js/connection.h`);
+const JS_MODAL      = readRawLiteral(path.join(ROOT, 'components', 'js', 'modal.h'));
+const JS_UTILS      = readRawLiteral(path.join(ROOT, 'components', 'js', 'utils.h'));
+const JS_CONNECTION = readRawLiteral(path.join(ROOT, 'components', 'js', 'connection.h'));
 
 // --- 3. Páginas principais (último raw literal de cada arquivo é o HTML corpo) ---
-const homeLiterals   = extractAllRawLiterals(`${ROOT}/page_home.h`);
+const homeLiterals   = extractAllRawLiterals(path.join(ROOT, 'page_home.h'));
 const HTML_HOME      = homeLiterals[homeLiterals.length - 1];
 
-const engLiterals    = extractAllRawLiterals(`${ROOT}/page_engineering.h`);
+const engLiterals    = extractAllRawLiterals(path.join(ROOT, 'page_engineering.h'));
 const HTML_TESTE     = engLiterals[engLiterals.length - 1];
 
 // --- 4. Links e fim de página (page_links.h) ---
-const linksLiterals  = extractAllRawLiterals(`${ROOT}/page_links.h`);
+const linksLiterals  = extractAllRawLiterals(path.join(ROOT, 'page_links.h'));
 const PAGE_INDEX_ENG_LINK = linksLiterals[0]; // PAGE_INDEX_ENG_LINK[]
 const PAGE_INDEX_FIM      = linksLiterals[1]; // PAGE_INDEX_FIM[]
 
 // --- 5. Mock fetch ---
-const mockRaw = readFileSync('mock/fetch-mock.js', 'utf8');
+const mockRaw = readFileSync(path.join(REPO_ROOT, 'mock', 'fetch-mock.js'), 'utf8');
 const MOCK = mockRaw.slice(mockRaw.indexOf('(function(){')).trimEnd();
 
 const MOCK_HEADER =
@@ -126,8 +129,8 @@ const engBody =
 const indexHtml = inject(ensureHtmlClosing(indexBody));
 const engHtml   = inject(ensureHtmlClosing(engBody));
 
-writeFileSync('index.html', indexHtml);
-writeFileSync('engenharia.html', engHtml);
+writeFileSync(path.join(REPO_ROOT, 'index.html'), indexHtml);
+writeFileSync(path.join(REPO_ROOT, 'engenharia.html'), engHtml);
 
 // ---- validação básica ----
 const check = (t, name) => {
