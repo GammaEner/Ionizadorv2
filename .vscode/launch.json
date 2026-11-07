@@ -12,9 +12,9 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",
-            "executable": "D:/Documentos/GUI/ION/FW/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
+            "executable": "/workspaces/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
             "projectEnvName": "esp32dev",
-            "toolchainBinDir": "C:/Users/zago_/.platformio/packages/toolchain-xtensa-esp-elf/bin",
+            "toolchainBinDir": "/home/codespace/.platformio/packages/toolchain-xtensa-esp-elf/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "preLaunchTask": {
                 "type": "PlatformIO",
@@ -25,18 +25,18 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (skip Pre-Debug)",
-            "executable": "D:/Documentos/GUI/ION/FW/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
+            "executable": "/workspaces/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
             "projectEnvName": "esp32dev",
-            "toolchainBinDir": "C:/Users/zago_/.platformio/packages/toolchain-xtensa-esp-elf/bin",
+            "toolchainBinDir": "/home/codespace/.platformio/packages/toolchain-xtensa-esp-elf/bin",
             "internalConsoleOptions": "openOnSessionStart"
         },
         {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (without uploading)",
-            "executable": "D:/Documentos/GUI/ION/FW/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
+            "executable": "/workspaces/Ionizadorv2/.pio/build/esp32dev/firmware.elf",
             "projectEnvName": "esp32dev",
-            "toolchainBinDir": "C:/Users/zago_/.platformio/packages/toolchain-xtensa-esp-elf/bin",
+            "toolchainBinDir": "/home/codespace/.platformio/packages/toolchain-xtensa-esp-elf/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "loadMode": "manual"
         }
