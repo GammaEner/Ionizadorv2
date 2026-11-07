@@ -49,6 +49,27 @@ static const char PAGE_INDEX[] PROGMEM =
     </div>
   </div>
 
+  <div id="time-picker-backdrop" class="time-picker-backdrop" role="dialog" aria-modal="true" aria-labelledby="time-picker-title" aria-hidden="true" onclick="if(event.target===this) fecharSeletorHorario(false)">
+    <div class="time-picker-box">
+      <h3 id="time-picker-title">Selecionar horário</h3>
+      <div class="time-picker-preview" id="time-picker-preview" aria-live="polite">08:00</div>
+      <div class="time-picker-fields">
+        <label>
+          <span>Hora</span>
+          <select id="time-picker-hour" aria-label="Hora"></select>
+        </label>
+        <label>
+          <span>Minuto</span>
+          <select id="time-picker-minute" aria-label="Minuto"></select>
+        </label>
+      </div>
+      <div class="time-picker-actions">
+        <button type="button" class="time-picker-cancel" onclick="fecharSeletorHorario(false)">Cancelar</button>
+        <button type="button" class="time-picker-ok" onclick="fecharSeletorHorario(true)">OK</button>
+      </div>
+    </div>
+  </div>
+
   <!-- CABEÇALHO: TÍTULO + DIA/HORA + MODO · ESTADO DO SISTEMA · SINAL WI-FI -->
   <div class="top">
     <div>
@@ -199,13 +220,15 @@ static const char PAGE_INDEX[] PROGMEM =
     <!-- JANELAS PROGRAMADAS COM HORÁRIOS NÃO CONFLITANTES -->
     <div class="section-box">
       <div class="section-title">
-        <span>Janelas Diárias de Programação (horário local do ESP32)</span>
-        <button onclick="copiarDiaTodaSemana(this)" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:4px 8px; font-size:0.65rem; border-radius:6px;">Copiar para toda semana</button>
+        <span>Janelas Diárias de Programação</span>
       </div>
 
-      <div class="weekly-save-bar">
+      <div class="weekly-action-bar">
         <button id="btn-salvar-semanal" class="btn-act btn-stop" onclick="salvarProgramacaoSemanal()" disabled>
-          ✅ Programação Salva
+          ✅ Salva
+        </button>
+        <button id="btn-copiar-semanal" class="btn-act weekly-copy-button" onclick="copiarDiaTodaSemana(this)" title="Copiar o dia selecionado para toda a semana">
+          Copiar semana
         </button>
       </div>
       <div id="sem-alerta-conflito" class="banner warn" style="margin-bottom:10px;"></div>
@@ -457,6 +480,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
     // Flag de controle de alterações pendentes na programação semanal
     let agendaModificada = false;
+    let horarioEmEdicao = null;
 
     // 6 Janelas Diárias pré-configuradas SEM conflito entre si (o usuário habilita
     // as que quiser — qualquer combinação é válida sem precisar ajustar horários)
@@ -1042,6 +1066,7 @@ static const char PAGE_INDEX[] PROGMEM =
     function validarJanelasDia(janelas) {
       const erros = {};
       let msgGeral = null;
+      const intervaloMinimoMin = 10;
 
       // 1. Validar que o término de cada janela habilitada é estritamente posterior ao início
       for (let i = 0; i < janelas.length; i++) {
@@ -1070,13 +1095,25 @@ static const char PAGE_INDEX[] PROGMEM =
           const fimB = converterMinutos(janelas[j].fim);
           if (fimB <= iniB) continue;
 
-          // Sobreposição temporal estrita: max(iniA, iniB) < min(fimA, fimB)
-          if (Math.max(iniA, iniB) < Math.min(fimA, fimB)) {
+          // Janelas sobrepostas ou separadas por menos de 10 minutos podem
+          // manter a saída ligada continuamente na transição entre elas.
+          const sobreposicao = Math.max(iniA, iniB) < Math.min(fimA, fimB);
+          const intervaloCurtoAB = fimA <= iniB && iniB - fimA < intervaloMinimoMin;
+          const intervaloCurtoBA = fimB <= iniA && iniA - fimB < intervaloMinimoMin;
+          if (sobreposicao) {
             erros[i] = `Sobreposição com Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})`;
             erros[j] = `Sobreposição com Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim})`;
             if (!msgGeral) {
               msgGeral = `Sobreposição detectada entre Janela ${i + 1} (${janelas[i].ini} - ${janelas[i].fim}) e Janela ${j + 1} (${janelas[j].ini} - ${janelas[j].fim})!`;
             }
+          } else if (intervaloCurtoAB || intervaloCurtoBA) {
+            const termina = intervaloCurtoAB ? i : j;
+            const inicia = intervaloCurtoAB ? j : i;
+            const intervalo = intervaloCurtoAB ? iniB - fimA : iniA - fimB;
+            const mensagem = `Janela ${termina + 1} termina às ${janelas[termina].fim} e Janela ${inicia + 1} começa às ${janelas[inicia].ini}: intervalo de ${intervalo} min. Mantenha pelo menos 10 minutos entre janelas para evitar operação contínua.`;
+            erros[i] = `Intervalo de ${intervalo} min com Janela ${j + 1}; mantenha pelo menos 10 min.`;
+            erros[j] = `Intervalo de ${intervalo} min com Janela ${i + 1}; mantenha pelo menos 10 min.`;
+            if (!msgGeral) msgGeral = mensagem;
           }
         }
       }
@@ -1116,14 +1153,14 @@ static const char PAGE_INDEX[] PROGMEM =
           </div>
           <div class="win-details" id="win-details-${idx}">
             <div class="win-fields">
-              <label class="win-time">
+              <div class="win-time">
                 <span class="win-time-lbl">Início</span>
-                <input class="win-time-input" type="time" step="300" value="${j.ini}" aria-label="Início da janela ${idx + 1}" onchange="atualizarHorarioJanela(${idx},'ini',this.value,this)">
-              </label>
-              <label class="win-time">
+                <button type="button" class="win-time-input" id="win-time-${idx}-ini" aria-label="Início da janela ${idx + 1}: ${j.ini}" onclick="abrirSeletorHorario(${idx},'ini')"><span aria-hidden="true">◷</span> ${j.ini}</button>
+              </div>
+              <div class="win-time">
                 <span class="win-time-lbl">Fim</span>
-                <input class="win-time-input" type="time" step="300" value="${j.fim}" aria-label="Fim da janela ${idx + 1}" onchange="atualizarHorarioJanela(${idx},'fim',this.value,this)">
-              </label>
+                <button type="button" class="win-time-input" id="win-time-${idx}-fim" aria-label="Fim da janela ${idx + 1}: ${j.fim}" onclick="abrirSeletorHorario(${idx},'fim')"><span aria-hidden="true">◷</span> ${j.fim}</button>
+              </div>
             </div>
             <div class="win-slider-box">
               <div class="win-slider-header">
@@ -1140,6 +1177,58 @@ static const char PAGE_INDEX[] PROGMEM =
       });
 
       verificarEExibirAlertaConflito();
+    }
+
+    function atualizarPreviaSeletorHorario() {
+      const hora = document.getElementById('time-picker-hour').value;
+      const minuto = document.getElementById('time-picker-minute').value;
+      document.getElementById('time-picker-preview').textContent = `${hora}:${minuto}`;
+    }
+
+    function abrirSeletorHorario(idx, campo) {
+      horarioEmEdicao = { idx, campo };
+      const atual = agenda[diaAtivo][idx][campo] || '00:00';
+      const [horaAtual, minutoAtual] = atual.split(':');
+      const seletorHora = document.getElementById('time-picker-hour');
+      const seletorMinuto = document.getElementById('time-picker-minute');
+      if (!seletorHora.options.length) {
+        for (let hora = 0; hora < 24; hora++) {
+          const valor = String(hora).padStart(2, '0');
+          seletorHora.add(new Option(`${valor} h`, valor));
+        }
+        for (let minuto = 0; minuto < 60; minuto += 5) {
+          const valor = String(minuto).padStart(2, '0');
+          seletorMinuto.add(new Option(`${valor} min`, valor));
+        }
+        seletorHora.addEventListener('change', atualizarPreviaSeletorHorario);
+        seletorMinuto.addEventListener('change', atualizarPreviaSeletorHorario);
+      }
+      seletorHora.value = horaAtual;
+      seletorMinuto.value = minutoAtual;
+      atualizarPreviaSeletorHorario();
+      const backdrop = document.getElementById('time-picker-backdrop');
+      backdrop.classList.add('open');
+      backdrop.setAttribute('aria-hidden', 'false');
+      document.addEventListener('keydown', tratarTeclaSeletorHorario);
+    }
+
+    function tratarTeclaSeletorHorario(evento) {
+      if (evento.key === 'Escape') fecharSeletorHorario(false);
+    }
+
+    function fecharSeletorHorario(confirmar) {
+      const backdrop = document.getElementById('time-picker-backdrop');
+      backdrop.classList.remove('open');
+      backdrop.setAttribute('aria-hidden', 'true');
+      document.removeEventListener('keydown', tratarTeclaSeletorHorario);
+      if (!confirmar || !horarioEmEdicao) {
+        horarioEmEdicao = null;
+        return;
+      }
+      const valor = `${document.getElementById('time-picker-hour').value}:${document.getElementById('time-picker-minute').value}`;
+      const { idx, campo } = horarioEmEdicao;
+      horarioEmEdicao = null;
+      atualizarHorarioJanela(idx, campo, valor);
     }
 
     function alternarDetalhesJanela(idx) {
@@ -1163,14 +1252,18 @@ static const char PAGE_INDEX[] PROGMEM =
       verificarEExibirAlertaConflito();
     }
 
-    function atualizarHorarioJanela(idx, campo, valor, input) {
+    function atualizarHorarioJanela(idx, campo, valor) {
       if (!/^(?:[01]\d|2[0-3]):[0-5][05]$/.test(valor)) {
-        if (input) input.value = agenda[diaAtivo][idx][campo];
         exibirToast('Escolha um horário válido em intervalos de 5 minutos.', 'aviso');
         return;
       }
       agenda[diaAtivo][idx][campo] = valor;
       agendaModificada = true;
+      const campoHorario = document.getElementById(`win-time-${idx}-${campo}`);
+      if (campoHorario) {
+        campoHorario.innerHTML = `<span aria-hidden="true">◷</span> ${valor}`;
+        campoHorario.setAttribute('aria-label', `${campo === 'ini' ? 'Início' : 'Fim'} da janela ${idx + 1}: ${valor}`);
+      }
       const resumo = document.getElementById(`win-summary-time-${idx}`);
       if (resumo) resumo.textContent = `${agenda[diaAtivo][idx].ini}–${agenda[diaAtivo][idx].fim}`;
       verificarEExibirAlertaConflito();
@@ -1210,7 +1303,7 @@ static const char PAGE_INDEX[] PROGMEM =
           btnSalvar.disabled = true;
           btnSalvar.style.opacity = '0.5';
           btnSalvar.style.cursor = 'not-allowed';
-          btnSalvar.textContent = '⚠️ Horários em Conflito (Ajuste para Salvar)';
+          btnSalvar.textContent = '⚠️ Corrija conflitos';
           btnSalvar.className = 'btn-act btn-stop';
           btnSalvar.style.color = 'var(--muted)';
           btnSalvar.style.borderColor = 'var(--border)';
@@ -1225,7 +1318,7 @@ static const char PAGE_INDEX[] PROGMEM =
             btnSalvar.disabled = false;
             btnSalvar.style.opacity = '1';
             btnSalvar.style.cursor = 'pointer';
-            btnSalvar.textContent = '💾 Salvar Programação Semanal';
+            btnSalvar.textContent = '💾 Salvar semana';
             btnSalvar.className = 'btn-act btn-start';
             btnSalvar.style.color = '#020617';
             btnSalvar.style.borderColor = 'transparent';
@@ -1233,7 +1326,7 @@ static const char PAGE_INDEX[] PROGMEM =
             btnSalvar.disabled = true;
             btnSalvar.style.opacity = '0.9';
             btnSalvar.style.cursor = 'default';
-            btnSalvar.textContent = '✅ Programação Salva';
+            btnSalvar.textContent = '✅ Salva';
             btnSalvar.className = 'btn-act btn-stop';
             btnSalvar.style.color = '#a7f3d0';
             btnSalvar.style.borderColor = '#059669';
@@ -1254,9 +1347,9 @@ static const char PAGE_INDEX[] PROGMEM =
         exibirToast("Erro ao copiar: o dia atual possui horários em conflito!", "erro");
         if (btn) {
           const t0 = btn.textContent;
-          btn.textContent = "⚠️ Conflito!";
+          btn.textContent = "⚠️ Conflito";
           btn.style.background = "#450a0a";
-          setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; }, 1500);
+          setTimeout(() => { btn.textContent = t0; btn.style.background = ""; }, 1500);
         }
         return;
       }
@@ -1267,10 +1360,10 @@ static const char PAGE_INDEX[] PROGMEM =
       exibirToast("Configuração do dia copiada para toda a semana!", "sucesso");
       if (btn) {
         const t0 = btn.textContent;
-        btn.textContent = "✅ Copiado!";
+        btn.textContent = "✅ Copiado";
         btn.style.background = "#064e3b";
         btn.style.color = "#a7f3d0";
-        setTimeout(() => { btn.textContent = t0; btn.style.background = "#1e293b"; btn.style.color = "var(--cyan)"; }, 1500);
+        setTimeout(() => { btn.textContent = t0; btn.style.background = ""; btn.style.color = ""; }, 1500);
       }
     }
 
@@ -1308,7 +1401,7 @@ static const char PAGE_INDEX[] PROGMEM =
         exibirToast("Falha ao salvar programação: " + (e.message || e), "erro");
         if (btnSalvar) {
           btnSalvar.disabled = false;
-          btnSalvar.textContent = '💾 Tentar Salvar Novamente';
+          btnSalvar.textContent = '↻ Tentar novamente';
           btnSalvar.className = 'btn-act btn-start';
         }
       }

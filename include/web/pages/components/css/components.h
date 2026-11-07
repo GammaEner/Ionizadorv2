@@ -98,7 +98,41 @@
 
   /* CAMPOS DE HORÁRIO DAS JANELAS SEMANAIS */
   .win-time-lbl { font-size: 0.6rem; color: var(--muted); display: block; margin-bottom: 3px; }
-  .win-time-input { min-height: 48px; padding: 8px 10px; font-size: 1rem !important; color-scheme: dark; }
+  .win-time-input {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; min-height: 48px; padding: 8px 10px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; color: #f8fafc; font-family: monospace;
+    font-size: 1.05rem; font-weight: 700;
+  }
+  .win-time-input span { color: var(--cyan); font-size: 1.2rem; }
+  .time-picker-backdrop {
+    position: fixed; inset: 0; z-index: 100002; display: none;
+    align-items: center; justify-content: center; padding: 20px;
+    background: rgba(2, 6, 23, 0.78);
+  }
+  .time-picker-backdrop.open { display: flex; }
+  .time-picker-box {
+    width: 100%; max-width: 360px; padding: 20px;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 18px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+  .time-picker-box h3 { margin: 0 0 8px; color: var(--text); text-align: center; }
+  .time-picker-preview {
+    padding: 8px; color: #f8fafc; font-family: monospace;
+    font-size: 2.4rem; font-weight: 700; text-align: center;
+  }
+  .time-picker-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0 20px; }
+  .time-picker-fields label { color: var(--muted); font-size: 0.85rem; }
+  .time-picker-fields label span { display: block; margin-bottom: 6px; }
+  .time-picker-fields select {
+    min-height: 52px; padding: 10px; color: #f8fafc; font-family: inherit;
+    font-size: 1.05rem; font-weight: 600; color-scheme: dark;
+  }
+  .time-picker-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .time-picker-actions button { min-height: 50px; border-radius: 12px; font-size: 1rem; }
+  .time-picker-cancel { background: var(--surface); border: 1px solid var(--border); color: var(--text); }
+  .time-picker-ok { background: var(--cyan); color: #06201f; }
 
   /* NAVEGAÇÃO DE ABAS */
   .nav-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
@@ -216,8 +250,17 @@
   .day-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 10px; padding-bottom: 4px; }
   .day-tab { padding: 6px 10px; font-size: 0.7rem; font-weight: 800; border-radius: 6px; background: #0a0f1b; color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
   .day-tab.active { background: var(--cyan); color: #020617; border-color: var(--cyan); }
-  .weekly-save-bar { position: sticky; top: 0; z-index: 20; padding: 8px 0; margin-bottom: 8px; background: var(--card); }
-  .weekly-save-bar #btn-salvar-semanal { min-height: 50px; margin: 0; font-size: 0.95rem; }
+  .weekly-action-bar {
+    position: sticky; top: 0; z-index: 20; display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px; padding: 8px 0; margin-bottom: 8px; background: var(--card);
+  }
+  .weekly-action-bar button {
+    min-width: 0; min-height: 50px; margin: 0; padding: 8px 6px;
+    font-size: 0.88rem; line-height: 1.2; white-space: normal;
+  }
+  .weekly-action-bar #btn-salvar-semanal { font-size: 0.9rem; }
+  .weekly-copy-button { background: var(--surface); color: var(--cyan); border: 1px solid var(--border); }
   .win-item { background: #0a0f1b; border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-bottom: 8px; transition: border-color 0.2s; }
   .win-item.active-window { border-color: #0e7490; background: #0a1424; }
   .win-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -489,7 +532,6 @@
     font-size: 0.88rem;
     min-height: 42px;
   }
-  input[type="time"].win-time-input { min-height: 48px; padding: 8px 10px; }
   .day-tab, .nav-tab, .ppm-tab { border-radius: 10px; }
   .nav-tab { padding: 10px 14px; font-size: 0.88rem; }
   .nav-tab.active { background: #0e625f; color: #e6fffb; border-color: var(--cyan); box-shadow: none; }
