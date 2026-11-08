@@ -396,25 +396,13 @@ static const char PAGE_INDEX[] PROGMEM =
         Acompanha a saúde dos eletrodos de cobre. Se o sistema detectar variação brusca, avise o suporte ou use o botão abaixo após limpar os eletrodos.
       </p>
 
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
-          <div style="font-size:0.65rem; color:var(--muted);">Alpha — Direta</div>
-          <div style="font-size:1.2rem; font-weight:900; font-family:monospace; color:var(--cyan);"><span id="alpha-direta">—</span></div>
-        </div>
-        <div style="background:#0a0f1b; border:1px solid var(--border); border-radius:8px; padding:10px;">
-          <div style="font-size:0.65rem; color:var(--muted);">Alpha — Reversa</div>
-          <div style="font-size:1.2rem; font-weight:900; font-family:monospace; color:var(--green);"><span id="alpha-reversa">—</span></div>
-        </div>
-      </div>
-
       <div class="row">
-        <span>Status da Célula:</span>
+        <span>Status do Eletrodo:</span>
         <span class="badge" id="diag-r-status">NORMAL</span>
       </div>
-      <div class="row" style="margin-top:6px;">
-        <span>Referência dos eletrodos:</span>
-        <span id="diag-r-calib" style="font-family:monospace; font-size:0.7rem;">Aguardando calibração…</span>
-      </div>
+      <p id="diag-r-ajuda" style="font-size:0.68rem; color:var(--muted); margin-top:6px; line-height:1.4;">
+        Se o alerta persistir, limpe os eletrodos ou use a Limpeza de Eletrodos na aba Manual.
+      </p>
 
       <button id="btn-reset-eletrodos" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); width:100%; padding:10px; font-size:0.8rem; border-radius:8px; margin-top:10px;">
         🔁 Reiniciar referência dos eletrodos
