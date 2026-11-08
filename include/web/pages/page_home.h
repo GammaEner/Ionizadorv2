@@ -7,6 +7,9 @@
 #include "components/css/components.h"
 #include "components/css/modal.h"
 
+// Ícones inline do Tabler
+#include "components/icons.h"
+
 // Componentes JS compartilhados
 #include "components/js/modal.h"
 #include "components/js/utils.h"
@@ -30,6 +33,9 @@ static const char PAGE_INDEX[] PROGMEM =
     R"rawliteral(
 </head>
 <body>
+  )rawliteral"
+    TABLER_ICON_SPRITE
+    R"rawliteral(
   <!-- CONTAINER DE TOASTS VISUAIS -->
   <div id="toast-box"></div>
 
@@ -92,23 +98,23 @@ static const char PAGE_INDEX[] PROGMEM =
   <div class="modo-hint">Selecione o modo de funcionamento</div>
   <div class="modo-bar" id="modo-bar">
     <button class="modo-btn active" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
-      <span class="modo-ico">🌀</span><span class="modo-txt">Acompanha a Bomba</span>
+      <span class="modo-ico"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-plug-connected"></use></svg></span><span class="modo-txt">Acompanha a Bomba</span>
     </button>
     <button class="modo-btn" id="modo-btn-agendado" onclick="selecionarModo('AGENDADO')">
-      <span class="modo-ico">📅</span><span class="modo-txt">Agendado</span>
+      <span class="modo-ico"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-calendar-time"></use></svg></span><span class="modo-txt">Agendado</span>
     </button>
     <button class="modo-btn" id="modo-btn-manual" onclick="selecionarModo('MANUAL')">
-      <span class="modo-ico">✋</span><span class="modo-txt">Manual</span>
+      <span class="modo-ico"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg></span><span class="modo-txt">Manual</span>
     </button>
   </div>
 
   <!-- BOTÃO DE RESET DE FALHA — visível apenas quando há falha ativa -->
-  <button id="btn-reset-falha" class="btn-act btn-reset" style="display:none; width:100%; margin-top:8px;" onclick="resetarFalhaUI()">⚠️ Resetar Falha e Reativar Sistema</button>
+  <button id="btn-reset-falha" class="btn-act btn-reset" style="display:none; width:100%; margin-top:8px;" onclick="resetarFalhaUI()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Resetar Falha e Reativar Sistema</button>
 
   <!-- FAIXA DE STATUS DE OPERAÇÃO (visível em todos os modos) -->
   <div class="status-op-box" id="status-op-box" style="display:none;">
     <div class="status-op-content">
-      <span class="status-op-icon" id="status-op-icon">🌀</span>
+      <span class="status-op-icon" id="status-op-icon"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-plug-connected"></use></svg></span>
       <span class="status-op-text" id="status-op-text">Aguardando...</span>
       <span class="status-op-detail" id="status-op-detail"></span>
     </div>
@@ -116,7 +122,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
   <!-- ALERTA DE SAÚDE DO ELETRODO -->
   <div class="banner warn" id="banner-resistividade" style="display:none;">
-    <strong>⚠️ Possível incrustação nos eletrodos</strong> — considere fazer a Limpeza de Eletrodos.
+    <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Possível incrustação nos eletrodos</strong> — considere fazer a Limpeza de Eletrodos.
   </div>
 
   <!-- BANNERS DE STATUS -->
@@ -124,15 +130,15 @@ static const char PAGE_INDEX[] PROGMEM =
     <strong id="banner-falha-cod">FALHA ATIVA</strong>: <span id="banner-falha-msg">Sistema bloqueado por segurança.</span>
   </div>
   <div class="banner choque" id="banner-choque">
-    <strong>🧹 LIMPEZA DE ELETRODOS EM ANDAMENTO</strong> — Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
+    <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> LIMPEZA DE ELETRODOS EM ANDAMENTO</strong> — Tempo restante: <span id="banner-choque-timer" style="font-family:monospace; font-weight:900;">--:--:--</span>.
   </div>
 
   <!-- ABAS MODULARES -->
   <div class="nav-tabs">
-    <button class="nav-tab active" onclick="trocarAba('manual')">⚡ Manual</button>
-    <button class="nav-tab" onclick="trocarAba('semanal')">📅 Semanal</button>
-    <button class="nav-tab" onclick="trocarAba('configuracao')">⚙️ Configuração</button>
-    <button class="nav-tab" onclick="trocarAba('auditoria')">📋 Auditoria</button>
+    <button class="nav-tab active" onclick="trocarAba('manual')"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bolt"></use></svg> Manual</button>
+    <button class="nav-tab" onclick="trocarAba('semanal')"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-calendar-time"></use></svg> Semanal</button>
+    <button class="nav-tab" onclick="trocarAba('configuracao')"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-settings"></use></svg> Configuração</button>
+    <button class="nav-tab" onclick="trocarAba('auditoria')"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-list"></use></svg> Auditoria</button>
   </div>
 
   <!-- 1. ABA MANUAL -->
@@ -143,9 +149,9 @@ static const char PAGE_INDEX[] PROGMEM =
       
       <!-- Aviso quando modo não é MANUAL -->
       <div id="manual-modo-aviso" style="display:none; padding:10px; background:#1e293b; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; color:var(--amber); font-size:0.7rem; line-height:1.5;">
-        <strong>⚠️ Modo incompatível:</strong> O controle manual só funciona no modo <strong>✋ Manual</strong>.<br>
+        <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Modo incompatível:</strong> O controle manual só funciona no modo <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Manual</strong>.<br>
         Modo atual: <span id="manual-modo-atual" style="color:var(--cyan);"></span>.<br>
-        <button onclick="selecionarModo('MANUAL')" style="margin-top:8px; padding:6px 12px; background:var(--cyan); color:#020617; border:none; border-radius:6px; font-weight:700; font-size:0.7rem;">✋ Alternar para Modo Manual</button>
+        <button onclick="selecionarModo('MANUAL')" style="margin-top:8px; padding:6px 12px; background:var(--cyan); color:#020617; border:none; border-radius:6px; font-weight:700; font-size:0.7rem;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Alternar para Modo Manual</button>
       </div>
       
       <div class="slider-container">
@@ -169,8 +175,8 @@ static const char PAGE_INDEX[] PROGMEM =
       </div>
 
       <div class="manual-control-actions" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
-        <button id="btn-manual-ligar" class="btn-act btn-start control-action" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span></button>
-        <button id="btn-manual-parar" class="btn-act btn-stop control-action" onclick="pararManual()"><span class="control-icon" aria-hidden="true">■</span><span>Parar</span></button>
+        <button id="btn-manual-ligar" class="btn-act btn-start control-action" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span></button>
+        <button id="btn-manual-parar" class="btn-act btn-stop control-action" onclick="pararManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg></span><span>Parar</span></button>
       </div>
 
     </div>
@@ -178,7 +184,7 @@ static const char PAGE_INDEX[] PROGMEM =
     <!-- LIMPEZA DE ELETRODOS INTERTRAVADA (1-30 MIN, CORRENTE REGULADA 1:2:1) -->
     <div class="section-box" style="border: 1px solid #7e22ce; background: #130924;">
       <div class="section-title" style="color: #c084fc;">
-        <span>🧹 Limpeza de Eletrodos</span>
+        <span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> Limpeza de Eletrodos</span>
         <span class="badge" id="choque-badge" style="background:#581c87; color:#f3e8ff; border:1px solid #9333ea;">DESATIVADO</span>
       </div>
 
@@ -204,7 +210,7 @@ static const char PAGE_INDEX[] PROGMEM =
       </div>
 
       <button class="btn-act btn-choque-start" id="btn-choque-toggle" onclick="toggleModoChoque()">
-        🧹 Iniciar Limpeza
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> Iniciar Limpeza
       </button>
     </div>
 
@@ -220,7 +226,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
       <div class="weekly-action-bar">
         <button id="btn-salvar-semanal" class="btn-act btn-stop" onclick="salvarProgramacaoSemanal()" disabled>
-          ✅ Salva
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-circle-check"></use></svg> Salva
         </button>
         <button id="btn-copiar-semanal" class="btn-act weekly-copy-button" onclick="copiarDiaTodaSemana(this)" title="Copiar o dia selecionado para toda a semana">
           Copiar semana
@@ -253,10 +259,10 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="row"><span>Origem:</span><strong id="hora-esp32-origem">—</strong></div>
       <div class="row"><span>Último ajuste:</span><strong id="hora-esp32-sync">—</strong></div>
       <button id="btn-sincronizar-horario" onclick="sincronizarHorarioDispositivo()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800; margin:6px 0 10px;">
-        🕒 Sincronizar com este dispositivo
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-clock"></use></svg> Sincronizar com este dispositivo
       </button>
       <p style="font-size:0.66rem; color:#fbbf24; margin-top:8px; line-height:1.4;">
-        ⚠️ A sincronização pode iniciar ou interromper uma janela da programação semanal. O relógio restaurado após desligamento pode estar atrasado; confira e sincronize quando necessário. A sincronização automática pela internet é usada quando disponível.
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> A sincronização pode iniciar ou interromper uma janela da programação semanal. O relógio restaurado após desligamento pode estar atrasado; confira e sincronize quando necessário. A sincronização automática pela internet é usada quando disponível.
       </p>
     </div>
 
@@ -265,13 +271,13 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="section-title">Rede Wi‑Fi do Cliente (STA)</div>
       <div class="row"><span>Status:</span><strong id="wifi-status" style="font-size:0.72rem;">—</strong></div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0;">
-        <button onclick="buscarRedesWifi()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;">🔍 Buscar redes</button>
-        <button onclick="esquecerWifi()" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;">🗑️ Esquecer</button>
+        <button onclick="buscarRedesWifi()" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-search"></use></svg> Buscar redes</button>
+        <button onclick="esquecerWifi()" style="background:#1e293b; color:var(--amber); border:1px solid var(--border); padding:8px; border-radius:8px; font-weight:700;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> Esquecer</button>
       </div>
       <div id="wifi-lista" style="margin-bottom:8px;"></div>
       <input type="text" id="wifi-ssid" placeholder="Nome da rede (SSID)" style="margin-bottom:6px;">
       <input type="text" id="wifi-senha" placeholder="Senha do Wi‑Fi" style="margin-bottom:8px;">
-      <button onclick="conectarWifi()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800;">🔌 Conectar à rede</button>
+      <button onclick="conectarWifi()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-plug"></use></svg> Conectar à rede</button>
       <p style="font-size:0.68rem; color:var(--muted); margin-top:8px; line-height:1.4;">Ao conectar na sua rede, o <strong>ponto de acesso do ionizador é desligado</strong> automaticamente (e religado se a rede cair).</p>
     </div>
 
@@ -279,11 +285,11 @@ static const char PAGE_INDEX[] PROGMEM =
     <div class="section-box" style="border:1px solid #b45309;">
       <div class="section-title" style="color:#fbbf24;">Ponto de Acesso (AP) — Senha</div>
       <p style="font-size:0.7rem; color:#fcd34d; line-height:1.45; margin-bottom:8px;">
-        ⚠️ <strong>Anote a senha do AP!</strong> Não há recuperação pela interface: se você esquecê‑la, será necessário um <strong>reset externo</strong> (apagar a NVS / regravar o firmware).
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> <strong>Anote a senha do AP!</strong> Não há recuperação pela interface: se você esquecê‑la, será necessário um <strong>reset externo</strong> (apagar a NVS / regravar o firmware).
         O AP só fica ativo quando o ionizador <strong>não</strong> está conectado à sua rede. Padrão de fábrica: <code>12345678</code> — recomendamos trocar.
       </p>
       <input type="text" id="ap-senha" placeholder="Nova senha do AP (mín. 8, ou vazio = aberto)" style="margin-bottom:8px;">
-      <button onclick="salvarSenhaAP()" style="background:#451a03; color:#fde68a; border:1px solid #b45309; padding:10px; border-radius:8px; width:100%; font-weight:800;">🔐 Salvar senha do AP</button>
+      <button onclick="salvarSenhaAP()" style="background:#451a03; color:#fde68a; border:1px solid #b45309; padding:10px; border-radius:8px; width:100%; font-weight:800;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-lock"></use></svg> Salvar senha do AP</button>
     </div>
 
     <!-- PERIFÉRICOS COMUNS (Manual e Semanal) -->
@@ -310,7 +316,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
     <!-- VOLUME DA PISCINA -->
     <div class="section-box" style="border:1px solid #0e7490;">
-      <div class="section-title">💧 Volume da Piscina</div>
+      <div class="section-title"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Volume da Piscina</div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
         Informe o volume total da piscina em litros (usado na dosagem de cobre e no cálculo de horas).
       </p>
@@ -321,15 +327,15 @@ static const char PAGE_INDEX[] PROGMEM =
         </div>
       </div>
       <button onclick="salvarVolumePiscina()" style="background:#0e7490; color:#e0f2fe; border:1px solid #0e7490; padding:10px; border-radius:8px; width:100%; font-weight:800; margin-top:8px;">
-        💾 Salvar Volume
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar Volume
       </button>
-      <p id="vol-aviso" style="font-size:0.68rem; color:#fbbf24; margin-top:6px; display:none;">⚠️ Defina o volume da piscina para habilitar a dosagem.</p>
+      <p id="vol-aviso" style="font-size:0.68rem; color:#fbbf24; margin-top:6px; display:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Defina o volume da piscina para habilitar a dosagem.</p>
     </div>
 
     <!-- MEDIÇÕES DE COBRE (SIMPLES PARA USUÁRIO COMUM) -->
     <div class="section-box" style="border:1px solid #0e7490; background:#0b1926;">
       <div class="section-title" style="color:#67e8f9;">
-        <span>💧 Medições de Cobre</span>
+        <span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Medições de Cobre</span>
         <span class="badge" id="cu-status-badge">MONITORAMENTO</span>
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">
@@ -368,17 +374,17 @@ static const char PAGE_INDEX[] PROGMEM =
       <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:10px;">
         <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit de teste" style="text-align:center; font-size:1rem;">
         <button class="btn-act" onclick="registrarMedicaoCobre()" style="background:#10b981; color:#020617; font-weight:800; padding:10px 16px;">
-          📥 Registrar
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar
         </button>
       </div>
 
       <!-- Ações: histórico + exportar -->
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
         <button class="btn-act" onclick="toggleHistoricoCobre()" id="btn-cu-historico" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border);">
-          📋 Ver Histórico
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-list"></use></svg> Ver Histórico
         </button>
         <a href="/api/cobre/exportar.csv" download="historico_cobre.csv" class="btn-act" style="background:#1e1b4b; color:#c7d2fe; border:1px solid #4338ca; text-align:center; text-decoration:none; display:flex; align-items:center; justify-content:center; gap:6px;">
-          ⬇️ Exportar CSV
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Exportar CSV
         </a>
       </div>
 
@@ -404,7 +410,7 @@ static const char PAGE_INDEX[] PROGMEM =
       </p>
 
       <button id="btn-reset-eletrodos" style="background:#1e293b; color:var(--cyan); border:1px solid var(--border); width:100%; padding:10px; font-size:0.8rem; border-radius:8px; margin-top:10px;">
-        🔁 Reiniciar referência dos eletrodos
+        <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Reiniciar referência dos eletrodos
       </button>
       <p class="det" style="margin-top:6px;">Use apenas após limpar ou trocar os eletrodos. Isso reinicia a linha de referência do sistema.</p>
     </div>
@@ -425,7 +431,7 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="section-title">
         <span>Histórico de Falhas (Últimas 50)</span>
         <a href="/api/auditoria/exportar.csv" download="historico_ionizador.csv" class="btn-export">
-          📥 Exportar CSV
+          <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Exportar CSV
         </a>
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:8px;">
@@ -545,12 +551,12 @@ static const char PAGE_INDEX[] PROGMEM =
       box.classList.toggle('ionizando', ionizando);
 
       // Configuração por modo
-      let icon = '🌀';
+      let icon = 'plug-connected';
       let text = '';
       let detail = '';
 
       if (modo === 'MANUAL') {
-        icon = '✋';
+        icon = 'hand-stop';
         if (ionizando) {
           text = 'Manual ativo · IONIZANDO';
           detail = pwmAtual + '%';
@@ -559,7 +565,7 @@ static const char PAGE_INDEX[] PROGMEM =
           detail = 'Aguardando comando';
         }
       } else if (modo === 'AGENDADO') {
-        icon = '📅';
+        icon = 'calendar-time';
         // Se firmware expõe agenda_rodando, usa; senão calcula localmente
         const agendaRodando = d.agenda_rodando === true;
         const agendaDia = d.agenda_dia;
@@ -578,7 +584,7 @@ static const char PAGE_INDEX[] PROGMEM =
           detail = 'Próxima janela habilitada';
         }
       } else { // ACOMPANHA_BOMBA
-        icon = '🌀';
+        icon = 'plug-connected';
         if (ionizando) {
           text = 'Acompanha Bomba · IONIZANDO';
           detail = 'Bomba LIGADA · alvo ' + modoAcompPct + '%';
@@ -588,7 +594,7 @@ static const char PAGE_INDEX[] PROGMEM =
         }
       }
 
-      iconEl.textContent = icon;
+      iconEl.innerHTML = tablerIcon(icon, 20);
       textEl.textContent = text;
       detailEl.textContent = detail;
     }
@@ -596,14 +602,31 @@ static const char PAGE_INDEX[] PROGMEM =
     async function selecionarModo(modo) {
       if (modo === modoUsuarioUI) return;
       
-      // PONTO 2: Se o modo manual estiver ativo (ionizando), pará-lo antes de trocar de modo
-      if (manualAtivoUI) {
+      // A confirmação é obrigatória ao entrar ou sair de Acompanha a Bomba.
+      if (modo === 'ACOMPANHA_BOMBA') {
+        let mensagem = 'Ao ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?\n\n' + MODO_DESC.ACOMPANHA_BOMBA;
+        if (manualAtivoUI) {
+          mensagem = 'O modo Manual está ativo (ionizando) e será parado.\n\nAo ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?';
+        } else if (ionizandoUI) {
+          mensagem = 'O sistema está ionizando agora. A troca pode interromper a ionização em curso.\n\nAo ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?';
+        }
+        if (!(await showConfirm(mensagem))) return;
+        if (manualAtivoUI) {
+          await pararManual();
+          await new Promise(r => setTimeout(r, 300));
+        }
+      } else if (modoUsuarioUI === 'ACOMPANHA_BOMBA') {
+        let mensagem = 'Deseja sair de "Acompanha a Bomba" e alterar para "' + (MODO_NOMES[modo] || modo) + '"?';
+        if (ionizandoUI) {
+          mensagem = 'O sistema está ionizando no modo "Acompanha a Bomba". Sair deste modo pode interromper a ionização.\n\nDeseja alterar para "' + (MODO_NOMES[modo] || modo) + '"?';
+        }
+        if (!(await showConfirm(mensagem))) return;
+      } else if (manualAtivoUI) {
+        // Ao sair do modo Manual ativo, confirme e pare antes de trocar.
         if (!(await showConfirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) {
           return;
         }
-        // Para o modo manual antes de trocar
         await pararManual();
-        // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
       } else if (ionizandoUI) {
         if (!(await showConfirm('O sistema está ionizando agora. Trocar para "' + (MODO_NOMES[modo] || modo) + '" pode interromper a ionização em curso. Deseja continuar?'))) {
@@ -669,7 +692,7 @@ static const char PAGE_INDEX[] PROGMEM =
     }
 
     // Slider só envia ao servidor quando o manual JÁ está em operação;
-    // parado, o valor fica apenas "armado" — a saída liga pelo botão ▶ Ligar
+    // parado, o valor fica apenas "armado" — a saída liga pelo botão Ligar
     function mudarSliderPWM(v) {
       atualizarSliderPWM(v);
       if (manualAtivoUI) enviarPWM(v);
@@ -683,7 +706,7 @@ static const char PAGE_INDEX[] PROGMEM =
       
       // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
       if (modoUsuarioUI !== 'MANUAL') {
-        if (!(await showConfirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "✋ Manual".\n\nDeseja alternar para o modo Manual agora?'))) {
+        if (!(await showConfirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Manual".\n\nDeseja alternar para o modo Manual agora?'))) {
           return;
         }
         await selecionarModo('MANUAL');
@@ -781,7 +804,7 @@ static const char PAGE_INDEX[] PROGMEM =
         banner.style.display = "block";
         if (selMin) selMin.disabled = true;
         btn.className = "btn-act btn-choque-stop";
-        btn.textContent = "⏹ Cancelar Limpeza";
+        btn.innerHTML = `${tablerIcon('player-stop')} Cancelar Limpeza`;
 
         const str = formatarTempoHHMMSS(tempoRestanteChoqueSeg);
         document.getElementById('choque-countdown').textContent = str;
@@ -814,7 +837,7 @@ static const char PAGE_INDEX[] PROGMEM =
         banner.style.display = "none";
         if (selMin) selMin.disabled = false;
         btn.className = "btn-act btn-choque-start";
-        btn.textContent = "🧹 Iniciar Limpeza";
+        btn.innerHTML = `${tablerIcon('wash')} Iniciar Limpeza`;
         if (intervaloChoqueLocal) {
           clearInterval(intervaloChoqueLocal);
           intervaloChoqueLocal = null;
@@ -846,7 +869,7 @@ static const char PAGE_INDEX[] PROGMEM =
         btnLigar.disabled = desabilitarManual;
         btnLigar.style.opacity = desabilitarManual ? '0.45' : '1';
         if (modoNaoManual) {
-          btnLigar.title = 'Selecione o modo ✋ Manual para usar este controle';
+          btnLigar.title = 'Selecione o modo Manual para usar este controle';
         } else if (modoChoqueAtivo) {
           btnLigar.title = 'Indisponível durante Limpeza de Eletrodos';
         } else {
@@ -855,7 +878,7 @@ static const char PAGE_INDEX[] PROGMEM =
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
         btnLigar.innerHTML = manualAtivoUI
           ? '<span class="control-icon" aria-hidden="true">●</span><span>Ativo</span>'
-          : '<span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span>';
+          : '<span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span>';
       }
       if (btnParar) {
         // Parar sempre disponível se manual ativo (segurança), exceto durante choque
@@ -897,7 +920,7 @@ static const char PAGE_INDEX[] PROGMEM =
         }
         box.innerHTML = redes.map(r => {
           const nome = (r.ssid || '(sem nome)').replace(/</g, '&lt;');
-          return `<div onclick="selecionarRede(this.dataset.s)" data-s="${(r.ssid || '').replace(/"/g, '&quot;')}" style="padding:6px 8px;margin-bottom:4px;background:#0a0f1b;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:0.72rem;">${nome} <span style="color:var(--muted);">${r.rssi} dBm${r.enc ? ' 🔒' : ''}</span></div>`;
+          return `<div onclick="selecionarRede(this.dataset.s)" data-s="${(r.ssid || '').replace(/"/g, '&quot;')}" style="padding:6px 8px;margin-bottom:4px;background:#0a0f1b;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:0.72rem;">${nome} <span style="color:var(--muted);">${r.rssi} dBm${r.enc ? ' <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-lock"></use></svg>' : ''}</span></div>`;
         }).join('');
       } catch (e) {
         box.innerHTML = '<span style="font-size:0.7rem;color:#fca5a5;">Falha ao buscar redes.</span>';
@@ -1267,7 +1290,7 @@ static const char PAGE_INDEX[] PROGMEM =
         if (errDiv && card) {
           if (erroJanela) {
             errDiv.style.display = 'block';
-            errDiv.textContent = '⚠️ ' + erroJanela;
+            setTablerLabel(errDiv, 'alert-triangle', erroJanela);
             card.style.borderColor = '#dc2626';
             if (!card.classList.contains('expanded')) alternarDetalhesJanela(i);
           } else {
@@ -1282,13 +1305,13 @@ static const char PAGE_INDEX[] PROGMEM =
         if (alertaDiv) {
           alertaDiv.style.display = 'block';
           alertaDiv.className = 'banner warn';
-          alertaDiv.innerHTML = `<strong>⚠️ Conflito de Horário:</strong> ${resultado.mensagemGeral}`;
+          alertaDiv.innerHTML = `<strong>${tablerIcon('alert-triangle')} Conflito de Horário:</strong> ${resultado.mensagemGeral}`;
         }
         if (btnSalvar) {
           btnSalvar.disabled = true;
           btnSalvar.style.opacity = '0.5';
           btnSalvar.style.cursor = 'not-allowed';
-          btnSalvar.textContent = '⚠️ Corrija conflitos';
+          setTablerLabel(btnSalvar, 'alert-triangle', 'Corrija conflitos');
           btnSalvar.className = 'btn-act btn-stop';
           btnSalvar.style.color = 'var(--muted)';
           btnSalvar.style.borderColor = 'var(--border)';
@@ -1303,7 +1326,7 @@ static const char PAGE_INDEX[] PROGMEM =
             btnSalvar.disabled = false;
             btnSalvar.style.opacity = '1';
             btnSalvar.style.cursor = 'pointer';
-            btnSalvar.textContent = '💾 Salvar semana';
+            setTablerLabel(btnSalvar, 'device-floppy', 'Salvar semana');
             btnSalvar.className = 'btn-act btn-start';
             btnSalvar.style.color = '#020617';
             btnSalvar.style.borderColor = 'transparent';
@@ -1311,7 +1334,7 @@ static const char PAGE_INDEX[] PROGMEM =
             btnSalvar.disabled = true;
             btnSalvar.style.opacity = '0.9';
             btnSalvar.style.cursor = 'default';
-            btnSalvar.textContent = '✅ Salva';
+            setTablerLabel(btnSalvar, 'circle-check', 'Salva');
             btnSalvar.className = 'btn-act btn-stop';
             btnSalvar.style.color = '#a7f3d0';
             btnSalvar.style.borderColor = '#059669';
@@ -1332,7 +1355,7 @@ static const char PAGE_INDEX[] PROGMEM =
         exibirToast("Erro ao copiar: o dia atual possui horários em conflito!", "erro");
         if (btn) {
           const t0 = btn.textContent;
-          btn.textContent = "⚠️ Conflito";
+          setTablerLabel(btn, 'alert-triangle', 'Conflito');
           btn.style.background = "#450a0a";
           setTimeout(() => { btn.textContent = t0; btn.style.background = ""; }, 1500);
         }
@@ -1345,7 +1368,7 @@ static const char PAGE_INDEX[] PROGMEM =
       exibirToast("Configuração do dia copiada para toda a semana!", "sucesso");
       if (btn) {
         const t0 = btn.textContent;
-        btn.textContent = "✅ Copiado";
+        setTablerLabel(btn, 'circle-check', 'Copiado');
         btn.style.background = "#064e3b";
         btn.style.color = "#a7f3d0";
         setTimeout(() => { btn.textContent = t0; btn.style.background = ""; btn.style.color = ""; }, 1500);
@@ -1366,7 +1389,7 @@ static const char PAGE_INDEX[] PROGMEM =
       const btnSalvar = document.getElementById('btn-salvar-semanal');
       if (btnSalvar) {
         btnSalvar.disabled = true;
-        btnSalvar.textContent = '⏳ Salvando na memória flash...';
+        setTablerLabel(btnSalvar, 'hourglass', 'Salvando na memória flash...');
       }
 
       try {
@@ -1386,7 +1409,7 @@ static const char PAGE_INDEX[] PROGMEM =
         exibirToast("Falha ao salvar programação: " + (e.message || e), "erro");
         if (btnSalvar) {
           btnSalvar.disabled = false;
-          btnSalvar.textContent = '↻ Tentar novamente';
+          setTablerLabel(btnSalvar, 'rotate', 'Tentar novamente');
           btnSalvar.className = 'btn-act btn-start';
         }
       }
@@ -1482,13 +1505,13 @@ static const char PAGE_INDEX[] PROGMEM =
           statusEl.className = 'badge';
           if (alarmeR || alarmePol) {
             statusEl.style.background = '#4c0519';
-            statusEl.textContent = '⚠️ Eletrodo precisa de atenção';
+            setTablerLabel(statusEl, 'alert-triangle', 'Eletrodo precisa de atenção');
           } else if (!resCalibrado) {
             statusEl.style.background = '#1e293b';
-            statusEl.textContent = '⏳ Avaliando eletrodo…';
+            setTablerLabel(statusEl, 'hourglass', 'Avaliando eletrodo…');
           } else {
             statusEl.style.background = '#064e3b';
-            statusEl.textContent = '✅ Eletrodo saudável';
+            setTablerLabel(statusEl, 'circle-check', 'Eletrodo saudável');
           }
         }
 
@@ -1681,7 +1704,7 @@ static const char PAGE_INDEX[] PROGMEM =
           btnManualLigar.innerHTML = '<span class="control-icon" aria-hidden="true">●</span><span>Ativo</span>';
         } else {
           btnManualLigar.classList.remove('manual-on', 'press-effect');
-          btnManualLigar.innerHTML = '<span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span>';
+          btnManualLigar.innerHTML = '<span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span>';
         }
       }
 
@@ -1767,9 +1790,9 @@ static const char PAGE_INDEX[] PROGMEM =
 
         // Indicador do MODO DE OPERAÇÃO ATUAL (sempre visível)
         const modoIcons = {
-          'MANUAL': '✋',
-          'AGENDADO': '📅',
-          'ACOMPANHA_BOMBA': '🌀'
+          'MANUAL': 'hand-stop',
+          'AGENDADO': 'calendar-time',
+          'ACOMPANHA_BOMBA': 'plug-connected'
         };
         const modoLabels = {
           'MANUAL': 'MANUAL',
@@ -1785,7 +1808,7 @@ static const char PAGE_INDEX[] PROGMEM =
         const modoAtual = modoUsuarioUI || 'ACOMPANHA_BOMBA';
         badges.push(`
           <div class="status-indicator ${modoClasses[modoAtual] || ''}">
-            <span>${modoIcons[modoAtual] || '🌀'}</span>
+            <span>${tablerIcon(modoIcons[modoAtual] || 'plug-connected', 18)}</span>
             <span>${modoLabels[modoAtual] || 'ACOMPANHA'}</span>
           </div>
         `);
@@ -1795,7 +1818,7 @@ static const char PAGE_INDEX[] PROGMEM =
         if (estadoAtual === 'FALHA') {
           badges.push(`
             <div class="status-indicator fault">
-              <span>⚠️</span>
+              <span>${tablerIcon('alert-triangle', 18)}</span>
               <span>FALHA</span>
             </div>
           `);
@@ -1830,13 +1853,13 @@ static const char PAGE_INDEX[] PROGMEM =
         if (ppmEst !== null) {
           elEst.textContent = ppmEst.toFixed(2) + ' ppm';
           if (ppmEst < 0.20) {
-            elStatus.textContent = '⚠️ Abaixo do ideal (0.20-0.40 ppm)';
+            setTablerLabel(elStatus, 'alert-triangle', 'Abaixo do ideal (0.20-0.40 ppm)');
             elStatus.style.color = '#f59e0b';
           } else if (ppmEst > 0.40) {
-            elStatus.textContent = '⚠️ Acima do ideal (0.20-0.40 ppm)';
+            setTablerLabel(elStatus, 'alert-triangle', 'Acima do ideal (0.20-0.40 ppm)');
             elStatus.style.color = '#ef4444';
           } else {
-            elStatus.textContent = '✅ Dentro da faixa ideal (0.20-0.40 ppm)';
+            setTablerLabel(elStatus, 'circle-check', 'Dentro da faixa ideal (0.20-0.40 ppm)');
             elStatus.style.color = '#10b981';
           }
         } else {
@@ -1908,7 +1931,7 @@ static const char PAGE_INDEX[] PROGMEM =
       const btn = event?.target?.closest('button') || document.querySelector('button[onclick="registrarMedicaoCobre()"]');
       if (btn) {
         btn.disabled = true;
-        btn.textContent = '⏳ Registrando...';
+        setTablerLabel(btn, 'hourglass', 'Registrando...');
       }
 
       try {
@@ -1929,7 +1952,7 @@ static const char PAGE_INDEX[] PROGMEM =
       } finally {
         if (btn) {
           btn.disabled = false;
-          btn.textContent = '📥 Registrar';
+          setTablerLabel(btn, 'download', 'Registrar');
         }
       }
     }
@@ -1940,10 +1963,10 @@ static const char PAGE_INDEX[] PROGMEM =
       cuHistoricoVisivel = !cuHistoricoVisivel;
       box.style.display = cuHistoricoVisivel ? 'block' : 'none';
       if (cuHistoricoVisivel) {
-        btn.textContent = '📋 Ocultar Histórico';
+        setTablerLabel(btn, 'list', 'Ocultar Histórico');
         carregarHistoricoCobre();
       } else {
-        btn.textContent = '📋 Ver Histórico';
+        setTablerLabel(btn, 'list', 'Ver Histórico');
       }
     }
 

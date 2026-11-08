@@ -10,6 +10,8 @@
 
 #define CSS_COMPONENTS R"rawliteral(
 <style>
+  .icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+
   /* TOPBAR & STATUS DE CONEXÃO */
   .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
   .title { font-size: 1.1rem; font-weight: 800; }
@@ -42,7 +44,8 @@
   .modo-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
     color: var(--muted); cursor: pointer; transition: 0.15s; }
-  .modo-btn .modo-ico { font-size: 1.15rem; line-height: 1; }
+  .modo-btn .modo-ico { line-height: 1; }
+  .modo-btn .modo-ico .icon { width: 24px; height: 24px; }
   .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
   .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
   .modo-btn:active { transform: scale(0.97); }
@@ -77,7 +80,6 @@
     flex-wrap: wrap;
   }
   .status-op-icon {
-    font-size: 1.1rem;
     line-height: 1;
   }
   .status-op-text {
@@ -486,7 +488,6 @@
     align-items: center;
     justify-content: center;
     min-width: 1.1em;
-    font-size: 1.1em;
     line-height: 1;
   }
   .control-action:disabled { opacity: 1; }

@@ -1,3 +1,4 @@
+
 <style>
   :root {
     color-scheme: dark;
@@ -34,7 +35,10 @@
     body { padding: 12px; }
   }
 </style>
+
 <style>
+  .icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+
   /* TOPBAR & STATUS DE CONEXÃO */
   .top { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 1px solid var(--border); margin-bottom: 12px; }
   .title { font-size: 1.1rem; font-weight: 800; }
@@ -67,7 +71,8 @@
   .modo-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
     padding: 9px 4px; border-radius: 12px; background: var(--card); border: 1px solid var(--border);
     color: var(--muted); cursor: pointer; transition: 0.15s; }
-  .modo-btn .modo-ico { font-size: 1.15rem; line-height: 1; }
+  .modo-btn .modo-ico { line-height: 1; }
+  .modo-btn .modo-ico .icon { width: 24px; height: 24px; }
   .modo-btn .modo-txt { font-size: 0.62rem; font-weight: 700; text-align: center; }
   .modo-btn.active { background: linear-gradient(135deg, #0e7490, #06b6d4); color: #020617; border-color: var(--cyan); box-shadow: 0 0 14px var(--cyan-glow); }
   .modo-btn:active { transform: scale(0.97); }
@@ -102,7 +107,6 @@
     flex-wrap: wrap;
   }
   .status-op-icon {
-    font-size: 1.1rem;
     line-height: 1;
   }
   .status-op-text {
@@ -511,7 +515,6 @@
     align-items: center;
     justify-content: center;
     min-width: 1.1em;
-    font-size: 1.1em;
     line-height: 1;
   }
   .control-action:disabled { opacity: 1; }
@@ -611,6 +614,7 @@
   .win-slider-header { font-weight: 500; }
   .card-label { color: #c1ccdc; font-weight: 500; }
 </style>
+
 <style>
   #modal-backdrop {
     position: fixed; inset: 0;
@@ -693,6 +697,7 @@
     #pwm-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
     #pwm-slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
   </style>
+
 <script>
   const $m = id => document.getElementById(id);
   let modalResolve = null;
@@ -762,10 +767,20 @@
   window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
   window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
 </script>
+
 <script>
   // =========================================================================
   // FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
   // =========================================================================
+  function tablerIcon(nome, tamanho = 20) {
+    return `<svg class="icon" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-${nome}"></use></svg>`;
+  }
+
+  function setTablerLabel(element, nome, texto, tamanho = 20) {
+    element.innerHTML = `${tablerIcon(nome, tamanho)} <span></span>`;
+    element.lastElementChild.textContent = texto;
+  }
+
   function exibirToast(msg, tipo = 'info') {
     const box = document.getElementById('toast-box');
     if (!box) return;
@@ -779,14 +794,14 @@
     }[tipo] || 'toast-info';
 
     const icone = {
-      sucesso: '✅',
-      erro: '❌',
-      aviso: '⚠️',
-      info: 'ℹ️'
-    }[tipo] || 'ℹ️';
+      sucesso: 'circle-check',
+      erro: 'x',
+      aviso: 'alert-triangle',
+      info: 'info-circle'
+    }[tipo] || 'info-circle';
 
     t.className = `toast ${cls}`;
-    t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
+    t.innerHTML = `<span>${tablerIcon(icone, 18)}</span><span>${msg}</span>`;
     box.appendChild(t);
 
     requestAnimationFrame(() => t.classList.add('show'));
@@ -819,6 +834,7 @@
     return digitos ? parseInt(digitos, 10) : 0;
   }
 </script>
+
 <script>
   // Rastreamento resiliente de conexão e heartbeat com o ESP32
   let ultimaAtualizacaoSucesso = Date.now();
@@ -865,13 +881,159 @@
 </script>
 </head>
 <body>
+<svg id="tabler-icons" xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <symbol id="tabler-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5" />
+  <path d="M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5" />
+  <path d="M14 5.5a1.5 1.5 0 0 1 3 0v6.5" />
+  <path d="M17 7.5a1.5 1.5 0 0 1 3 0v8.5a6 6 0 0 1 -6 6h-2h.208a6 6 0 0 1 -5.012 -2.7a69.74 69.74 0 0 1 -.196 -.3c-.312 -.479 -1.407 -2.388 -3.286 -5.728a1.5 1.5 0 0 1 .536 -2.022a1.867 1.867 0 0 1 2.28 .28l1.47 1.47" />
+  </symbol>
+  <symbol id="tabler-calendar-time" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4" />
+  <path d="M14 18a4 4 0 1 0 8 0a4 4 0 1 0 -8 0" />
+  <path d="M15 3v4" />
+  <path d="M7 3v4" />
+  <path d="M3 11h16" />
+  <path d="M18 16.496v1.504l1 1" />
+  </symbol>
+  <symbol id="tabler-plug-connected" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 12l5 5l-1.5 1.5a3.536 3.536 0 1 1 -5 -5l1.5 -1.5" />
+  <path d="M17 12l-5 -5l1.5 -1.5a3.536 3.536 0 1 1 5 5l-1.5 1.5" />
+  <path d="M3 21l2.5 -2.5" />
+  <path d="M18.5 5.5l2.5 -2.5" />
+  <path d="M10 11l-2 2" />
+  <path d="M13 14l-2 2" />
+  </symbol>
+  <symbol id="tabler-alert-triangle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M12 9v4" />
+  <path d="M10.363 3.591l-8.106 13.534a1.914 1.914 0 0 0 1.636 2.871h16.214a1.914 1.914 0 0 0 1.636 -2.87l-8.106 -13.536a1.914 1.914 0 0 0 -3.274 0" />
+  <path d="M12 16h.01" />
+  </symbol>
+  <symbol id="tabler-circle-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0" />
+  <path d="M9 12l2 2l4 -4" />
+  </symbol>
+  <symbol id="tabler-hourglass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6.5 7h11" />
+  <path d="M6.5 17h11" />
+  <path d="M6 20v-2a6 6 0 1 1 12 0v2a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1" />
+  <path d="M6 4v2a6 6 0 1 0 12 0v-2a1 1 0 0 0 -1 -1h-10a1 1 0 0 0 -1 1" />
+  </symbol>
+  <symbol id="tabler-device-floppy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2" />
+  <path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />
+  <path d="M14 4l0 4l-6 0l0 -4" />
+  </symbol>
+  <symbol id="tabler-player-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 4v16l13 -8l-13 -8" />
+  </symbol>
+  <symbol id="tabler-player-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 7a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2l0 -10" />
+  </symbol>
+  <symbol id="tabler-rotate" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M19.95 11a8 8 0 1 0 -.5 4m.5 5v-5h-5" />
+  </symbol>
+  <symbol id="tabler-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 7l16 0" />
+  <path d="M10 11l0 6" />
+  <path d="M14 11l0 6" />
+  <path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" />
+  <path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" />
+  </symbol>
+  <symbol id="tabler-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
+  <path d="M21 21l-6 -6" />
+  </symbol>
+  <symbol id="tabler-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9.785 6l8.215 8.215l-2.054 2.054a5.81 5.81 0 1 1 -8.215 -8.215l2.054 -2.054" />
+  <path d="M4 20l3.5 -3.5" />
+  <path d="M15 4l-3.5 3.5" />
+  <path d="M20 9l-3.5 3.5" />
+  </symbol>
+  <symbol id="tabler-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 13a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6" />
+  <path d="M11 16a1 1 0 1 0 2 0a1 1 0 0 0 -2 0" />
+  <path d="M8 11v-4a4 4 0 1 1 8 0v4" />
+  </symbol>
+  <symbol id="tabler-droplet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7.502 19.423c2.602 2.105 6.395 2.105 8.996 0c2.602 -2.105 3.262 -5.708 1.566 -8.546l-4.89 -7.26c-.42 -.625 -1.287 -.803 -1.936 -.397a1.376 1.376 0 0 0 -.41 .397l-4.893 7.26c-1.695 2.838 -1.035 6.441 1.567 8.546" />
+  </symbol>
+  <symbol id="tabler-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" />
+  <path d="M7 11l5 5l5 -5" />
+  <path d="M12 4l0 12" />
+  </symbol>
+  <symbol id="tabler-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M9 6l11 0" />
+  <path d="M9 12l11 0" />
+  <path d="M9 18l11 0" />
+  <path d="M5 6l0 .01" />
+  <path d="M5 12l0 .01" />
+  <path d="M5 18l0 .01" />
+  </symbol>
+  <symbol id="tabler-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+  <path d="M12 7v5l3 3" />
+  </symbol>
+  <symbol id="tabler-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 12l14 0" />
+  <path d="M5 12l6 6" />
+  <path d="M5 12l6 -6" />
+  </symbol>
+  <symbol id="tabler-bolt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />
+  </symbol>
+  <symbol id="tabler-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M14 3v4a1 1 0 0 0 1 1h4" />
+  <path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2" />
+  <path d="M9 9l1 0" />
+  <path d="M9 13l6 0" />
+  <path d="M9 17l6 0" />
+  </symbol>
+  <symbol id="tabler-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M5 12l5 5l10 -10" />
+  </symbol>
+  <symbol id="tabler-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M18 6l-12 12" />
+  <path d="M6 6l12 12" />
+  </symbol>
+  <symbol id="tabler-wash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3.486 8.965c.168 .02 .34 .033 .514 .035c.79 .009 1.539 -.178 2 -.5c.461 -.32 1.21 -.507 2 -.5c.79 -.007 1.539 .18 2 .5c.461 .322 1.21 .509 2 .5c.79 .009 1.539 -.178 2 -.5c.461 -.32 1.21 -.507 2 -.5c.79 -.007 1.539 .18 2 .5c.461 .322 1.21 .509 2 .5c.17 0 .339 -.014 .503 -.034" />
+  <path d="M3 6l1.721 10.329a2 2 0 0 0 1.973 1.671h10.612a2 2 0 0 0 1.973 -1.671l1.721 -10.329" />
+  </symbol>
+  <symbol id="tabler-tool" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M7 10h3v-3l-3.5 -3.5a6 6 0 0 1 8 8l6 6a2 2 0 0 1 -3 3l-6 -6a6 6 0 0 1 -8 -8l3.5 3.5" />
+  </symbol>
+  <symbol id="tabler-bulb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 12h1m8 -9v1m8 8h1m-15.4 -6.4l.7 .7m12.1 -.7l-.7 .7" />
+  <path d="M9 16a5 5 0 1 1 6 0a3.5 3.5 0 0 0 -1 3a2 2 0 0 1 -4 0a3.5 3.5 0 0 0 -1 -3" />
+  <path d="M9.7 17l4.6 0" />
+  </symbol>
+  <symbol id="tabler-test-pipe" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M20 8.04l-12.122 12.124a2.857 2.857 0 1 1 -4.041 -4.04l12.122 -12.124" />
+  <path d="M7 13h8" />
+  <path d="M19 15l1.5 1.6a2 2 0 1 1 -3 0l1.5 -1.6" />
+  <path d="M15 3l6 6" />
+  </symbol>
+  <symbol id="tabler-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M10.325 4.317c.426 -1.756 2.924 -1.756 3.35 0a1.724 1.724 0 0 0 2.573 1.066c1.543 -.94 3.31 .826 2.37 2.37a1.724 1.724 0 0 0 1.065 2.572c1.756 .426 1.756 2.924 0 3.35a1.724 1.724 0 0 0 -1.066 2.573c.94 1.543 -.826 3.31 -2.37 2.37a1.724 1.724 0 0 0 -2.572 1.065c-.426 1.756 -2.924 1.756 -3.35 0a1.724 1.724 0 0 0 -2.573 -1.066c-1.543 .94 -3.31 -.826 -2.37 -2.37a1.724 1.724 0 0 0 -1.065 -2.572c-1.756 -.426 -1.756 -2.924 0 -3.35a1.724 1.724 0 0 0 1.066 -2.573c-.94 -1.543 .826 -3.31 2.37 -2.37c1 .608 2.296 .07 2.572 -1.065" />
+  <path d="M9 12a3 3 0 1 0 6 0a3 3 0 0 0 -6 0" />
+  </symbol>
+  <symbol id="tabler-info-circle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+<path d="M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0" />
+  <path d="M12 9h.01" />
+  <path d="M11 12h1v4h1" />
+  </symbol>
+</svg>
+
+
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-    <h2>Engenharia 🛠️</h2>
-    <a href="/">← Voltar ao Painel</a>
+    <h2>Engenharia <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-tool"></use></svg></h2>
+    <a href="/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-arrow-left"></use></svg> Voltar ao Painel</a>
   </div>
 
   <!-- BOTÃO DE RESET DE FALHA — visível apenas quando há falha ativa -->
-  <button id="btn-reset-falha" style="display:none; width:100%; margin-bottom:12px; padding:12px; border-radius:10px; border:none; background:#f59e0b; color:#020617; font-weight:800; font-size:0.85rem; cursor:pointer;" onclick="resetarFalhaUI()">⚠️ Resetar Falha e Reativar Sistema</button>
+  <button id="btn-reset-falha" style="display:none; width:100%; margin-bottom:12px; padding:12px; border-radius:10px; border:none; background:#f59e0b; color:#020617; font-weight:800; font-size:0.85rem; cursor:pointer;" onclick="resetarFalhaUI()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Resetar Falha e Reativar Sistema</button>
 
   <!-- MODAL CUSTOMIZADO (HTML) — substitui alert/confirm nativos -->
   <div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -891,7 +1053,7 @@
 
   <div class="box">
     <h3>Estágio de Potência</h3>
-    <button class="btn-lock locked" id="btn-lock" onclick="toggleLock()">🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)</button>
+    <button class="btn-lock locked" id="btn-lock" onclick="toggleLock()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-lock"></use></svg> POTÊNCIA: BLOQUEADO (DRY-RUN)</button>
     <p style="font-size:0.72rem; color:var(--muted);">Comissionamento não-destrutivo: libera a corrente física nos eletrodos.</p>
   </div>
 
@@ -905,8 +1067,8 @@
       oninput="atualizarSliderPWM(this.value)"
       onchange="mudarSliderPWM(this.value)">
     <div class="grid2 control-actions" style="margin-top:8px;">
-      <button class="act control-action btn-start" id="btn-iniciar" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true">▶</span><span>Iniciar</span></button>
-      <button class="act control-action btn-stop" id="btn-parar" onclick="pararManual()" disabled><span class="control-icon" aria-hidden="true">■</span><span>Parar</span></button>
+      <button class="act control-action btn-start" id="btn-iniciar" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span></button>
+      <button class="act control-action btn-stop" id="btn-parar" onclick="pararManual()" disabled><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg></span><span>Parar</span></button>
     </div>
     <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Potência solicitada:</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
@@ -916,7 +1078,7 @@
       <div class="row"><span>Setpoint PID (alvo × I nom):</span><strong class="kv"><span id="p-sp">—</span> A</strong></div>
       <div class="row"><span>Estado da malha:</span><strong id="p-malha">—</strong></div>
     </div>
-    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:var(--muted);">🧪 Teste malha aberta (bypass PID)</button>
+    <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:var(--muted);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-test-pipe"></use></svg> Teste malha aberta (bypass PID)</button>
     <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Corrente nominal a 100% (A):</span><div style="width:110px;"><input type="number" id="pid-inom" min="0.1" max="1.5" step="0.05"></div></div>
       <div class="row"><span>Kp (%/A):</span><div style="width:110px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
@@ -925,19 +1087,19 @@
         <div class="row"><span>Kd (%/(A/s)):</span><div style="width:80px;"><input type="number" id="pid-kd" min="0" max="100" step="0.5"></div></div>
       </div>
       <div class="grid2" style="margin-top:6px;">
-        <button class="act" onclick="salvarPid(false)">💾 Salvar PID</button>
-        <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+        <button class="act" onclick="salvarPid(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar PID</button>
+        <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
     </div>
-    <div class="aviso">⚠️ O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
   </div>
 
   <div class="box">
     <h3>Saídas Físicas (bancada)</h3>
     <div class="grid2">
-      <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:#06b6d4;">💧 Bomba: LIGAR</button>
-      <button class="act" onclick="cmdBomba(false)">💧 Bomba: DESLIGAR</button>
-      <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:#a855f7; grid-column:span 2;">💡 STROBE LEDs (status + falha)</button>
+      <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: LIGAR</button>
+      <button class="act" onclick="cmdBomba(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: DESLIGAR</button>
+      <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:#a855f7; grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
     </div>
     <div class="row" style="margin-top:8px;"><span>Bomba agora:</span><strong id="st-bomba">—</strong></div>
     <div class="row"><span>Strobe:</span><strong id="st-strobe">—</strong></div>
@@ -958,8 +1120,8 @@
       <div style="width:110px;"><input type="number" id="inv-min" min="1" max="1440" step="1" value="60"></div>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarIntervalo()">💾 Salvar</button>
-      <button class="act" onclick="inverterAgora()">🔄 Inverter agora</button>
+      <button class="act" onclick="salvarIntervalo()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+      <button class="act" onclick="inverterAgora()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Inverter agora</button>
     </div>
     <p style="font-size:0.78rem; color:var(--muted); margin-top:8px;">A inversão ocorre ao atingir a CARGA ALVO (equilibra o desgaste dos eletrodos) ou o TEMPO MÁXIMO, o que vier primeiro — sempre com corrente ativa.</p>
   </div>
@@ -997,11 +1159,11 @@
     <div class="row"><span>Rampa de descida (%/passo):</span><div style="width:110px;"><input type="number" id="t-rdn" min="1" max="25" step="1"></div></div>
     <div class="row"><span>Passo da rampa (ms):</span><div style="width:110px;"><input type="number" id="t-rms" min="10" max="1000" step="10"></div></div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarTempos(false)">💾 Salvar tempos</button>
-      <button class="act" onclick="salvarTempos(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      <button class="act" onclick="salvarTempos(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar tempos</button>
+      <button class="act" onclick="salvarTempos(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
-    <div class="aviso">⚠️ VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
-    <div class="aviso" id="aviso-alterado" style="display:none;">⚠️ ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
+    <div class="aviso" id="aviso-alterado" style="display:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
   </div>
 
   <div class="box">
@@ -1021,12 +1183,12 @@
     </div>
     <div class="row"><span>Limpeza periódica (h ionizadas):</span><div style="width:110px;"><input type="number" id="lim-int-h" min="0" max="100" step="1"></div></div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarLimpeza(false)">💾 Salvar</button>
-      <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      <button class="act" onclick="salvarLimpeza(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+      <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" id="btn-lim-iniciar" onclick="iniciarLimpezaUI()" style="color:#10b981;">🧹 Iniciar limpeza agora</button>
-      <button class="act" id="btn-lim-cancelar" onclick="cancelarLimpezaUI()" style="color:#ef4444;">⏹ Cancelar sessão</button>
+      <button class="act" id="btn-lim-iniciar" onclick="iniciarLimpezaUI()" style="color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> Iniciar limpeza agora</button>
+      <button class="act" id="btn-lim-cancelar" onclick="cancelarLimpezaUI()" style="color:#ef4444;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg> Cancelar sessão</button>
     </div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Sessão:</span><strong id="lim-sessao">—</strong></div>
@@ -1034,7 +1196,7 @@
       <div class="row"><span>Polaridade original:</span><strong id="lim-pol">—</strong></div>
       <div class="row"><span>Restante:</span><strong class="kv"><span id="lim-rest">—</span> s</strong></div>
     </div>
-    <div class="aviso">⚠️ A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
   </div>
 
   <div class="box">
@@ -1042,10 +1204,10 @@
     <p class="det" style="margin-bottom:8px;">Modo default: o ionizador segue a energização (timer externo em paralelo com a bomba). Corrente alvo aplicada ao iniciar.</p>
     <div class="row"><span>Corrente do modo (%):</span><div style="width:110px;"><input type="number" id="modo-ac-pct" min="0" max="100" step="5"></div></div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarModoEng()">💾 Salvar</button>
-      <button class="act" onclick="lerEstado()">↻ Atualizar</button>
+      <button class="act" onclick="salvarModoEng()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+      <button class="act" onclick="lerEstado()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Atualizar</button>
     </div>
-    <div class="aviso">ℹ️ A limpeza periódica (intervalo em horas ionizadas, na seção acima) vale para este modo. 0 = desativada.</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-info-circle"></use></svg> A limpeza periódica (intervalo em horas ionizadas, na seção acima) vale para este modo. 0 = desativada.</div>
   </div>
 
   <div class="box">
@@ -1057,20 +1219,20 @@
     <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
-      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:#10b981;">📥 Registrar medição</button>
+      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar medição</button>
       <div class="row" style="margin-top:8px;"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
       <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
       <div class="grid2" style="margin-top:6px;">
-        <button class="act" onclick="salvarCobre(false)">💾 Salvar</button>
-        <button class="act" onclick="salvarCobre(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+        <button class="act" onclick="salvarCobre(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+        <button class="act" onclick="salvarCobre(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
       <div class="grid2" style="margin-top:6px;">
-        <button class="act" onclick="carregarHistoricoCobre()">📋 Ver histórico</button>
-        <a href="/api/eng/cobre/exportar.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;">⬇️ Exportar CSV</a>
+        <button class="act" onclick="carregarHistoricoCobre()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-list"></use></svg> Ver histórico</button>
+        <a href="/api/eng/cobre/exportar.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Exportar CSV</a>
       </div>
       <div id="cu-hist" style="margin-top:8px; font-size:0.75rem; color:var(--muted); display:none;"></div>
     </div>
-    <div class="aviso">⚠️ Estimativa de modelo: valide SEMPRE com o kit de teste e registre a medição — o modelo se autocalibra com ela. A eficiência real depende da água (dureza, cloretos) e do desgaste dos eletrodos.</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Estimativa de modelo: valide SEMPRE com o kit de teste e registre a medição — o modelo se autocalibra com ela. A eficiência real depende da água (dureza, cloretos) e do desgaste dos eletrodos.</div>
   </div>
 
   <div class="box">
@@ -1081,11 +1243,11 @@
     <div class="row"><span>Limiar delta entre polaridades (%):</span><div style="width:110px;"><input type="number" id="res-limiar-delta-pol" min="1" max="200" step="1"></div></div>
     <div class="row"><span>Tempo mínimo calibração (h):</span><div style="width:110px;"><input type="number" id="res-tempo-calib-h" min="0.1" max="24" step="0.1"></div></div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="salvarResistencia(false)">💾 Salvar</button>
-      <button class="act" onclick="salvarResistencia(true)" style="color:#f59e0b;">↺ Restaurar padrões</button>
+      <button class="act" onclick="salvarResistencia(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+      <button class="act" onclick="salvarResistencia(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;">🔁 Reiniciar referência dos eletrodos</button>
+      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Reiniciar referência dos eletrodos</button>
     </div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
       <div class="row"><span>Alpha EMA (direta/reversa):</span><strong class="kv" id="res-alpha-atual">—</strong></div>
@@ -1095,13 +1257,13 @@
       <div class="row"><span>Calibrado:</span><strong class="kv" id="res-calibrado">—</strong></div>
       <div class="row"><span>ms ionização p/ calibração:</span><strong class="kv" id="res-ms-calib">—</strong></div>
     </div>
-    <div class="aviso">⚠️ Alterar alpha/limiares afeta a detecção de incrustação e o alarme de desgaste assimétrico. Valide em bancada antes de usar em produção.</div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Alterar alpha/limiares afeta a detecção de incrustação e o alarme de desgaste assimétrico. Valide em bancada antes de usar em produção.</div>
   </div>
 
   <div class="box">
     <h3>Recuperação da comunicação com o sensor</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Utilize se a comunicação com o sensor falhar. O sistema tenta recuperar a conexão automaticamente.</p>
-    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;">🔄 Recuperar comunicação</button>
+    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Recuperar comunicação</button>
   </div>
 
   <div class="box">
@@ -1118,26 +1280,26 @@
 
   <div class="box">
     <h3>Checklist de Comissionamento</h3>
-    <p class="det" style="margin-bottom:8px;">Execute os passos EM ORDEM. ▶ executa o teste automático (quando aplicável); ✔/✖ registram confirmação manual (ex.: clique do relé). O resultado entra no relatório final.</p>
+    <p class="det" style="margin-bottom:8px;">Execute os passos EM ORDEM. <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg> executa o teste automático (quando aplicável); <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg>/<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg> registram confirmação manual (ex.: clique do relé). O resultado entra no relatório final.</p>
     <div id="chk-list"></div>
   </div>
 
   <div class="box">
     <h3>Relatório de Comissionamento</h3>
-    <button class="act" onclick="gerarRelatorio()" style="width:100%; color:#6ee7b7; border-color:#10b981;">📄 Gerar Relatório de Comissionamento (JSON)</button>
+    <button class="act" onclick="gerarRelatorio()" style="width:100%; color:#6ee7b7; border-color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-file-text"></use></svg> Gerar Relatório de Comissionamento (JSON)</button>
     <p class="det" style="margin-top:6px;">Baixa um JSON com o status de cada passo do checklist + valores medidos (sensores, tempos, histórico de falhas).</p>
   </div>
 
   <div class="box">
     <h3>Reset de Fábrica</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
-    <button class="act" onclick="resetFabrica()" style="width:100%; color:#fca5a5; border-color:#ef4444;">🗑️ RESET DE FÁBRICA (dupla confirmação)</button>
+    <button class="act" onclick="resetFabrica()" style="width:100%; color:#fca5a5; border-color:#ef4444;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> RESET DE FÁBRICA (dupla confirmação)</button>
   </div>
 
   <script>
-// ===================== MOCK DE PR?-VISUALIZA??O (N?O COMPILAR) =====================
+// ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
 // Simula a API REST do firmware para testar a interface offline.
-// REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!
+// REMOVER este bloco ao sincronizar mudanças com include/web/pages/!
 
 (function(){
   if (window.__IONIZADOR_MOCK__) return;
@@ -1417,6 +1579,7 @@
     }
     if (u === '/api/manual/pwm') {
       if (D.estado === 'FAULT') return resp({ status: 'erro', mensagem: 'Falha ativa: use /api/reset' }, 140, 409);
+      if (D.choque) return resp({ status: 'erro', mensagem: 'Limpeza de eletrodos em andamento: aguarde o término para usar o manual' }, 140, 409);
       var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
       D.pwmManual = p; D.target = p;
       if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
@@ -1495,7 +1658,7 @@
       if (body.iniciar === true && !D.lim.sesAtiva && !D.choque && D.estado !== 'FAULT') {
         D.choque = true; D.choqueDurMin = D.lim.durMin; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = D.lim.durMin * 60000;
         console.log('[MOCK LIMPEZA] Sessão 1:2:1 iniciada (' + D.lim.durMin + ' min a ' + D.lim.inom + ' A)');
@@ -1534,7 +1697,7 @@
         D.lim.durMin = dm; D.choqueDurMin = dm;
         D.choque = true; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = dm * 60000;
       } else if (!ativar && D.choque) {
@@ -1688,7 +1851,7 @@ return resp({ status: 'ok', mock: true });
     }
 
     // Igual à aba Manual: o slider só envia ao servidor quando o manual JÁ está
-    // em operação; parado, o valor fica apenas "armado" — liga pelo botão ▶ Iniciar
+    // em operação; parado, o valor fica apenas "armado" — liga pelo botão Iniciar
     function mudarSliderPWM(v){
       atualizarSliderPWM(v);
       if (est && est.manual_ativo) enviarPWM(v);
@@ -1735,9 +1898,9 @@ return resp({ status: 'ok', mock: true });
           + '<div style="flex:1; min-width:0;"><div>' + p.nome + '</div><div class="det">' + (x.d||'') + '</div></div>'
           + '<div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">'
           + '<span class="chip ' + x.s + '">' + rot + '</span>'
-          + '<button class="btn-mini" onclick="testar(\'' + p.id + '\')">▶</button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'ok\')" style="color:#6ee7b7;">✔</button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'fail\')" style="color:#fca5a5;">✖</button>'
+          + '<button class="btn-mini" onclick="testar(\'' + p.id + '\')"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></button>'
+          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'ok\')" style="color:#6ee7b7;"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg></button>'
+          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'fail\')" style="color:#fca5a5;"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg></button>'
           + '</div></div>';
       }).join('');
     }
@@ -1758,7 +1921,7 @@ return resp({ status: 'ok', mock: true });
         chk.temp = (est && est.sensor_temp_hab && t !== null && t >= 0 && t <= 80)
           ? {s:'ok', d:t.toFixed(1) + '°C'} : {s:'fail', d:'Leitura implausível ou sensor desativado'};
       } else if (id === 'rele') {
-        chk.rele = {s:'exec', d:'Ciclo LIGA (1,2s) → DESLIGA executado; confirme ✔/✖'};
+        chk.rele = {s:'exec', d:'Ciclo LIGA (1,2s) → DESLIGA executado; confirme <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg>/<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg>'};
         renderChk();
         const r1 = await jpost('/api/eng/bomba', {ligar:true});
         if (r1 && r1.status === 'erro') { chk.rele = {s:'fail', d:r1.mensagem || 'Recusado'}; renderChk(); return; }
@@ -1972,8 +2135,8 @@ return resp({ status: 'ok', mock: true });
           if (parar) parar.disabled = !est.manual_ativo;
         }
         const b = $('btn-lock');
-        if (est.potencia_habilitada) { b.className='btn-lock unlocked'; b.textContent='⚡ POTÊNCIA: LIBERADO'; }
-        else { b.className='btn-lock locked'; b.textContent='🔒 POTÊNCIA: BLOQUEADO (DRY-RUN)'; }
+        if (est.potencia_habilitada) { b.className='btn-lock unlocked'; setTablerLabel(b, 'bolt', 'POTÊNCIA: LIBERADO'); }
+        else { b.className='btn-lock locked'; setTablerLabel(b, 'lock', 'POTÊNCIA: BLOQUEADO (DRY-RUN)'); }
         $('st-bomba').textContent = est.bomba_ligada ? 'LIGADA' : 'DESLIGADA';
         const btnResetFalha = $('btn-reset-falha');
         const temFalha = (est.estado === 'FAULT') || !!(est.falha_codigo);
@@ -1985,7 +2148,7 @@ return resp({ status: 'ok', mock: true });
         $('d-corrente').textContent = (diag.corrente_a||0).toFixed(4);
         $('d-valida').textContent = diag.leitura_valida ? 'SIM' : 'NÃO';
         $('d-valida').style.color = diag.leitura_valida ? '#6ee7b7' : '#fca5a5';
-        $('d-mfg').textContent = diag.mfg_ok ? 'Reconhecido ✓' : 'Não reconhecido ✗';
+        setTablerLabel($('d-mfg'), diag.mfg_ok ? 'check' : 'x', diag.mfg_ok ? 'Reconhecido' : 'Não reconhecido', 18);
         $('d-mfg').style.color = diag.mfg_ok ? '#6ee7b7' : '#fca5a5';
         const ic = diag.i2c || {};
         $('d-amostras').textContent = ic.amostras != null ? ic.amostras : '—';
@@ -2020,8 +2183,8 @@ return resp({ status: 'ok', mock: true });
         if (p.malha_aberta_teste) { pm.textContent = 'MALHA ABERTA (TESTE A/B)'; pm.style.color = '#f59e0b'; }
         else { pm.textContent = 'ATIVA (produção)'; pm.style.color = '#6ee7b7'; }
         const bm = $('btn-malha');
-        if (p.malha_aberta_teste) { bm.textContent = '▶ Reativar malha fechada (PID)'; bm.style.color = '#6ee7b7'; }
-        else { bm.textContent = '🧪 Teste malha aberta (bypass PID)'; bm.style.color = 'var(--muted)'; }
+        if (p.malha_aberta_teste) { setTablerLabel(bm, 'player-play', 'Reativar malha fechada (PID)'); bm.style.color = '#6ee7b7'; }
+        else { setTablerLabel(bm, 'test-pipe', 'Teste malha aberta (bypass PID)'); bm.style.color = 'var(--muted)'; }
         [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
       } catch(e){}

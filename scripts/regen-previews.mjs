@@ -9,7 +9,7 @@
 //   include/web/pages/page_links.h           (PAGE_INDEX_ENG_LINK, PAGE_INDEX_FIM)
 //   mock/fetch-mock.js                       (mock fetch — NÃO COMPILAR no firmware)
 // O mock é injetado antes do script principal de cada página. Nunca copie o
-// mock para o web_pages.h.
+// mock para os headers em include/web/pages/.
 // ============================================================================
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -61,10 +61,20 @@ const ensureHtmlClosing = (html) => {
   return result + '\n';
 };
 
+const injectIconSprite = (page) => {
+  const bodyOpen = /<body(?:\s[^>]*)?>/i;
+  if (!bodyOpen.test(page)) throw new Error('Sem <body> para inserir os ícones Tabler');
+  if ((page.match(/<body(?:\s[^>]*)?>/gi) || []).length !== 1) {
+    throw new Error('Mais de um <body> na página');
+  }
+  return page.replace(bodyOpen, (match) => `${match}\n${TABLER_ICON_SPRITE}`);
+};
+
 // --- 1. Componentes CSS compartilhados (ordem importa) ---
 const CSS_VARS      = readRawLiteral(path.join(ROOT, 'components', 'css', 'vars.h'));
 const CSS_COMPONENTS= readRawLiteral(path.join(ROOT, 'components', 'css', 'components.h'));
 const CSS_MODAL     = readRawLiteral(path.join(ROOT, 'components', 'css', 'modal.h'));
+const TABLER_ICON_SPRITE = readRawLiteral(path.join(ROOT, 'components', 'icons.h'));
 
 // --- 2. Componentes JS compartilhados (para injeção após o HTML) ---
 const JS_MODAL      = readRawLiteral(path.join(ROOT, 'components', 'js', 'modal.h'));
@@ -93,7 +103,7 @@ const MOCK_HEADER =
   '<script>\n' +
   '// ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================\n' +
   '// Simula a API REST do firmware para testar a interface offline.\n' +
-  '// REMOVER este bloco ao copiar o HTML de volta para o web_pages.h!\n\n';
+  '// REMOVER este bloco ao sincronizar mudanças com include/web/pages/!\n\n';
 
 const inject = (page) => {
   const open = page.lastIndexOf('<script>');
@@ -121,13 +131,10 @@ const engBody =
   + HTML_TESTE
   + PAGE_INDEX_FIM;
 
-const indexHtml = inject(ensureHtmlClosing(indexBody));
-const engHtml   = inject(ensureHtmlClosing(engBody));
+const indexHtml = inject(injectIconSprite(ensureHtmlClosing(indexBody)));
+const engHtml   = inject(injectIconSprite(ensureHtmlClosing(engBody)));
 
-writeFileSync(path.join(REPO_ROOT, 'index.html'), indexHtml);
-writeFileSync(path.join(REPO_ROOT, 'engenharia.html'), engHtml);
-
-// ---- validação básica ----
+// ---- validação dos previews montados ----
 const check = (t, name) => {
   const errs = [];
   if (!t.includes('<!DOCTYPE html>')) errs.push('sem DOCTYPE');
@@ -143,8 +150,34 @@ const check = (t, name) => {
     }
   }
   if (t.includes('rawliteral')) errs.push('resíduo de rawliteral');
+  const spriteCount = (t.match(/id="tabler-icons"/g) || []).length;
+  if (spriteCount !== 1) errs.push(`sprite Tabler ausente ou duplicado (${spriteCount})`);
+
+  const symbols = new Set(
+    [...TABLER_ICON_SPRITE.matchAll(/<symbol id="tabler-([^"]+)"/g)].map((match) => match[1])
+  );
+  const references = new Set(
+    [...t.matchAll(/href="#tabler-([a-z-]+)"/g)].map((match) => match[1])
+  );
+  const missingSymbols = [...references].filter((symbol) => !symbols.has(symbol));
+  if (missingSymbols.length) errs.push(`símbolos Tabler ausentes: ${missingSymbols.join(', ')}`);
+
   console.log(name + ': ' + (errs.length ? 'ERROS: ' + errs.join('; ') : 'OK') +
     ` (${(t.length / 1024).toFixed(1)} KB, ${open} scripts)`);
+  return errs;
 };
-check(indexHtml, 'index.html');
-check(engHtml, 'engenharia.html');
+const errors = [
+  ...check(indexHtml, 'index.html'),
+  ...check(engHtml, 'engenharia.html')
+];
+
+if (errors.length) {
+  throw new Error('Validação dos previews falhou; nenhum arquivo foi escrito.');
+}
+
+if (process.argv.includes('--check')) {
+  console.log('Modo --check: previews validados sem gravar arquivos.');
+} else {
+  writeFileSync(path.join(REPO_ROOT, 'index.html'), indexHtml);
+  writeFileSync(path.join(REPO_ROOT, 'engenharia.html'), engHtml);
+}

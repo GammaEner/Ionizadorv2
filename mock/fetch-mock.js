@@ -294,6 +294,7 @@
     }
     if (u === '/api/manual/pwm') {
       if (D.estado === 'FAULT') return resp({ status: 'erro', mensagem: 'Falha ativa: use /api/reset' }, 140, 409);
+      if (D.choque) return resp({ status: 'erro', mensagem: 'Limpeza de eletrodos em andamento: aguarde o término para usar o manual' }, 140, 409);
       var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
       D.pwmManual = p; D.target = p;
       if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
@@ -372,7 +373,7 @@
       if (body.iniciar === true && !D.lim.sesAtiva && !D.choque && D.estado !== 'FAULT') {
         D.choque = true; D.choqueDurMin = D.lim.durMin; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = D.lim.durMin * 60000;
         console.log('[MOCK LIMPEZA] Sessão 1:2:1 iniciada (' + D.lim.durMin + ' min a ' + D.lim.inom + ' A)');
@@ -411,7 +412,7 @@
         D.lim.durMin = dm; D.choqueDurMin = dm;
         D.choque = true; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = dm * 60000;
       } else if (!ativar && D.choque) {

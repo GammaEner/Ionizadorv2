@@ -12,6 +12,15 @@
   // =========================================================================
   // FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
   // =========================================================================
+  function tablerIcon(nome, tamanho = 20) {
+    return `<svg class="icon" width="${tamanho}" height="${tamanho}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-${nome}"></use></svg>`;
+  }
+
+  function setTablerLabel(element, nome, texto, tamanho = 20) {
+    element.innerHTML = `${tablerIcon(nome, tamanho)} <span></span>`;
+    element.lastElementChild.textContent = texto;
+  }
+
   function exibirToast(msg, tipo = 'info') {
     const box = document.getElementById('toast-box');
     if (!box) return;
@@ -25,14 +34,14 @@
     }[tipo] || 'toast-info';
 
     const icone = {
-      sucesso: '✅',
-      erro: '❌',
-      aviso: '⚠️',
-      info: 'ℹ️'
-    }[tipo] || 'ℹ️';
+      sucesso: 'circle-check',
+      erro: 'x',
+      aviso: 'alert-triangle',
+      info: 'info-circle'
+    }[tipo] || 'info-circle';
 
     t.className = `toast ${cls}`;
-    t.innerHTML = `<span>${icone}</span><span>${msg}</span>`;
+    t.innerHTML = `<span>${tablerIcon(icone, 18)}</span><span>${msg}</span>`;
     box.appendChild(t);
 
     requestAnimationFrame(() => t.classList.add('show'));
