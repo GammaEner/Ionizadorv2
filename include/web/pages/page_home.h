@@ -1790,17 +1790,6 @@ static const char PAGE_INDEX[] PROGMEM =
           </div>
         `);
 
-        // Indicador IONIZANDO - aparece em QUALQUER modo quando está ionizando
-        // ionizandoUI é atualizado pelo polling em atualizarDados()
-        if (typeof ionizandoUI === 'boolean' && ionizandoUI) {
-          badges.push(`
-            <div class="status-indicator manual-active" style="animation: none; background: var(--green); color: #020617; border-color: var(--green);">
-              <span>●</span>
-              <span>IONIZANDO</span>
-            </div>
-          `);
-        }
-
         // Fault indicator
         const estadoAtual = document.getElementById('st-badge')?.textContent || '';
         if (estadoAtual === 'FALHA') {
