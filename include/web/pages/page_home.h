@@ -605,8 +605,10 @@ static const char PAGE_INDEX[] PROGMEM =
         await pararManual();
         // Pequeno delay para garantir que o comando foi processado
         await new Promise(r => setTimeout(r, 300));
-      } else {
-        if (!(await showConfirm('Alterar o modo de funcionamento para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) return;
+      } else if (ionizandoUI) {
+        if (!(await showConfirm('O sistema está ionizando agora. Trocar para "' + (MODO_NOMES[modo] || modo) + '" pode interromper a ionização em curso. Deseja continuar?'))) {
+          return;
+        }
       }
       
       try {
