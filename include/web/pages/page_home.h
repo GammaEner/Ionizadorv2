@@ -174,10 +174,6 @@ static const char PAGE_INDEX[] PROGMEM =
         <button id="btn-manual-parar" class="btn-act btn-stop control-action" onclick="pararManual()"><span class="control-icon" aria-hidden="true">■</span><span>Parar</span></button>
       </div>
 
-      
-      <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1a2436;" id="btn-reset-box">
-        <button class="btn-act btn-reset" onclick="resetarFalha()">⚠️ Resetar Falha e Reativar Sistema</button>
-      </div>
     </div>
 
     <!-- LIMPEZA DE ELETRODOS INTERTRAVADA (1-30 MIN, CORRENTE REGULADA 1:2:1) -->
