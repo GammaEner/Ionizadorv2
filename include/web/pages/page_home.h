@@ -114,10 +114,9 @@ static const char PAGE_INDEX[] PROGMEM =
     </div>
   </div>
 
-  <!-- ALERTA DE DIVERGÊNCIA DE RESISTIVIDADE (>50%) -->
-  <div class="banner warn" id="banner-resistividade">
-    <strong>⚠️ ALERTA DE RESISTIVIDADE DIVERGENTE (>50%)</strong><br>
-    Variação brusca na célula de ionização (<span id="warn-dev-pct">0</span>%). Inspecione incrustação nos eletrodos ou salinidade da piscina.
+  <!-- ALERTA DE SAÚDE DO ELETRODO -->
+  <div class="banner warn" id="banner-resistividade" style="display:none;">
+    <strong>⚠️ Possível incrustação nos eletrodos</strong> — considere fazer a Limpeza de Eletrodos.
   </div>
 
   <!-- BANNERS DE STATUS -->
