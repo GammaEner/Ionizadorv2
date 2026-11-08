@@ -1403,13 +1403,6 @@ static const char PAGE_INDEX[] PROGMEM =
       }
     }
 
-    async function resetarFalha() {
-      try {
-        await fetch('/api/reset', {method: 'POST'});
-        exibirToast("Comando de reset de falha enviado!", "info");
-      } catch (e) { console.error(e); }
-    }
-
     async function resetarFalhaUI() {
       if (!(await showConfirm('Confirmar reset de falha e reativar o sistema?'))) return;
       try {
