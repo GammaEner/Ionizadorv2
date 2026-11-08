@@ -36,6 +36,7 @@ enum class Cmd : uint8_t {
     AGENDA_INICIAR,       // a = dia (0-6), b = slot: inicia a janela (só a partir do repouso)
     AGENDA_ENCERROU,      // janela terminou: alvo 0 + rampa de descida
     CORTE_SEGURO,         // corte imediato (reset de fábrica/reboot)
+    RESET_RESISTENCIA,    // zera a referência da linha de tendência de resistência (botão eletrodos)
     TOTAL
 };
 

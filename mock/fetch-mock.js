@@ -1,7 +1,7 @@
 // ============================================================================
 // MOCK DE PRÉ-VISUALIZAÇÃO — font único do mock fetch (NÃO COMPILAR no firmware)
-// Injetado por scripts/regen-previews.mjs no final dos previews index.html e
-// engenharia.html. NUNCA copiar este bloco para include/web_pages.h.
+// Injetado por scripts/regen-previews.mjs antes do script principal dos
+// previews index.html e engenharia.html. NUNCA copiar este bloco para include/web_pages.h.
 // ============================================================================
 
 // ===================== MOCK DE PRÉ-VISUALIZAÇÃO (NÃO COMPILAR) =====================
@@ -42,6 +42,19 @@
   };
   for (var d = 0; d < 7; d++) { var dia = []; for (var j = 0; j < 6; j++) dia.push({hab:false, ini:'00:00', fim:'00:00', pwm:100}); dia[0] = {hab:false, ini:'08:00', fim:'10:00', pwm:100}; dia[1] = {hab:false, ini:'11:00', fim:'13:00', pwm:100}; dia[2] = {hab:false, ini:'14:00', fim:'16:00', pwm:100}; dia[3] = {hab:false, ini:'17:00', fim:'19:00', pwm:100}; dia[4] = {hab:false, ini:'20:00', fim:'21:30', pwm:100}; dia[5] = {hab:false, ini:'22:00', fim:'23:00', pwm:100}; DEF.agenda.push(dia); }
   var D = JSON.parse(JSON.stringify(DEF));
+  var horaMockEpoch = Math.floor(Date.now() / 1000);
+  var horaMockTick = Date.now();
+  var horaMockOrigem = 'ntp';
+  var horaMockUltimaSincronizacao = horaMockEpoch;
+
+  function horarioJson() {
+    return {
+      valido: true,
+      epoch: horaMockEpoch + Math.floor((Date.now() - horaMockTick) / 1000),
+      ultima_sincronizacao_epoch: horaMockUltimaSincronizacao,
+      origem: horaMockOrigem
+    };
+  }
 
   function rnd(a,b){ return a + Math.random()*(b-a); }
   function r1(v){ return Math.round(v*10)/10; }
@@ -228,6 +241,7 @@
 
     if (!post) {
       if (u === '/api/estado') return resp(estadoJson());
+      if (u === '/api/tempo') return resp(horarioJson());
       if (u === '/api/eng/diagnostico') return resp(diagJson());
       if (u === '/api/eng/tempos') return resp(temposJson());
       if (u === '/api/eng/inversao') return resp({ intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah,
@@ -271,8 +285,16 @@
       if (!D.potencia) { D.atual = 0; D.corrente = 0; }
       return resp({ potencia_habilitada: D.potencia });
     }
+    if (u === '/api/tempo/ajustar') {
+      horaMockEpoch = Number(body.epoch);
+      horaMockTick = Date.now();
+      horaMockUltimaSincronizacao = horaMockEpoch;
+      horaMockOrigem = 'dispositivo';
+      return resp({ status: 'ok', epoch: horaMockEpoch, persistido: true });
+    }
     if (u === '/api/manual/pwm') {
       if (D.estado === 'FAULT') return resp({ status: 'erro', mensagem: 'Falha ativa: use /api/reset' }, 140, 409);
+      if (D.choque) return resp({ status: 'erro', mensagem: 'Limpeza de eletrodos em andamento: aguarde o término para usar o manual' }, 140, 409);
       var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
       D.pwmManual = p; D.target = p;
       if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
@@ -351,7 +373,7 @@
       if (body.iniciar === true && !D.lim.sesAtiva && !D.choque && D.estado !== 'FAULT') {
         D.choque = true; D.choqueDurMin = D.lim.durMin; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = D.lim.durMin * 60000;
         console.log('[MOCK LIMPEZA] Sessão 1:2:1 iniciada (' + D.lim.durMin + ' min a ' + D.lim.inom + ' A)');
@@ -390,7 +412,7 @@
         D.lim.durMin = dm; D.choqueDurMin = dm;
         D.choque = true; D.choqueInicio = Date.now();
         D.limOrigemRepouso = (D.estado === 'OFF' || D.estado === 'BOOT');
-        if (D.limOrigemRepouso) { D.manual = true; D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
+        if (D.limOrigemRepouso) { D.target = 100; D.estado = 'RAMPA_SUBIDA'; }
         D.lim.sesAtiva = true; D.lim.fase = 1; D.lim.t0 = Date.now(); D.lim.pol0 = D.polDireta;
         D.lim.totalMs = dm * 60000;
       } else if (!ativar && D.choque) {

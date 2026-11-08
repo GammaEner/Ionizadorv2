@@ -31,6 +31,17 @@ float resistividadeOhm = 0.0f;
 float resistividadeMediaOhm = 24.0f; // Linha de base de referência (~12V / 0.5A)
 float divergenciaResistividadePct = 0.0f;
 bool alarmeResistividadeDivergente = false;
+
+// Resistência por polaridade (EMA independente por lado do eletrodo)
+float resistividadeMediaDiretaOhm = 24.0f;
+float resistividadeMediaReversaOhm = 24.0f;
+float deltaPolaridadePct = 0.0f;
+bool alarmePolaridadeDivergente = false;
+
+// Calibração automática da linha de tendência (primeira inicialização)
+bool resistividadeCalibrado = false;
+unsigned long msIonizacaoParaCalibracao = 0;
+
 bool leituraSensorValida = true; // false enquanto INA226 estiver com leitura não confiável
 
 // Detecção de dados obsoletos / leitura congelada do INA226
@@ -69,6 +80,12 @@ uint32_t deadTimeInversaoMs   = IonizadorConfig::DRV8871_DEAD_TIME_MS;
 
 // Parâmetros de rampa ajustáveis na bancada (NVS no firmware de Engenharia;
 // no firmware de produção ficam nos padrões de fábrica de config.h)
+// Parâmetros de resistência da célula (ajustáveis em Engenharia, NVS)
+float resistenciaAlphaMedia        = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+float resistenciaLimiarDivPct      = IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT;
+float resistenciaLimiarDeltaPolPct = IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT;
+float resistenciaTempoCalibH       = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H;
+
 uint8_t  rampaIncSubidaPct  = IonizadorConfig::RAMP_INC_PERCENT;
 uint8_t  rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
 uint16_t rampaPassoMs       = IonizadorConfig::RAMP_STEP_MS;
@@ -118,6 +135,10 @@ uint8_t purgaJanelaMin = IonizadorConfig::PURGA_JANELA_PADRAO_MIN;
 uint8_t purgaModo = IonizadorConfig::PURGA_MODO_PADRAO;
 
 // Sessão efetiva 1:2:1 (inicia quando o sistema entra em RUNNING)
+// Balanceamento de limpeza: eletrodo devido na próxima execução bem-sucedida.
+// Default: eletrodo A (direta). Carregado da NVS no setup().
+bool proximoEletrodoLimpezaDireta = true;
+
 bool limpezaSessaoAtiva = false;
 uint8_t limpezaFase = 0;              // 1, 2 ou 3 (0 = inativa)
 uint8_t limpezaFasePendente = 0;      // fase a assumir após o dead-time em curso

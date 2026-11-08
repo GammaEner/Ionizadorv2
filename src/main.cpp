@@ -108,6 +108,10 @@ void setup() {
     verificarResetFabrica();
     horasAtivasIonizacao = prefs.getFloat("hr_ativas", 0.0f);
     resistividadeMediaOhm = prefs.getFloat("r_med", 24.0f);
+    resistividadeMediaDiretaOhm = prefs.getFloat("r_dir", 24.0f);
+    resistividadeMediaReversaOhm = prefs.getFloat("r_rev", 24.0f);
+    resistividadeCalibrado = prefs.getBool("res_calibrado", false);
+    msIonizacaoParaCalibracao = prefs.getULong("res_calib_ms", 0);
     volumePiscinaLitros = prefs.getUInt("vol_piscina", IonizadorConfig::VOLUME_PISCINA_PADRAO_L);
     volumeDefinido = prefs.getBool("vol_set", false);
     jaConectouRoteadorAlgumaVez = prefs.getBool("sta_ok", false);
@@ -147,6 +151,16 @@ void setup() {
     rampaIncDescidaPct = constrain(rampaIncDescidaPct, IonizadorConfig::RAMPA_INC_MIN_PCT, IonizadorConfig::RAMPA_INC_MAX_PCT);
     rampaPassoMs = constrain(rampaPassoMs, IonizadorConfig::RAMPA_PASSO_MIN_MS, IonizadorConfig::RAMPA_PASSO_MAX_MS);
 
+    // Parâmetros de resistência da célula (NVS em Engenharia)
+    resistenciaAlphaMedia = prefs.getFloat("res_alpha", IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA);
+    resistenciaLimiarDivPct = prefs.getFloat("res_lim_div", IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT);
+    resistenciaLimiarDeltaPolPct = prefs.getFloat("res_lim_dp", IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT);
+    resistenciaTempoCalibH = prefs.getFloat("res_calib_h", IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H);
+    resistenciaAlphaMedia = constrain(resistenciaAlphaMedia, 0.001f, 1.0f);
+    resistenciaLimiarDivPct = constrain(resistenciaLimiarDivPct, 1.0f, 200.0f);
+    resistenciaLimiarDeltaPolPct = constrain(resistenciaLimiarDeltaPolPct, 1.0f, 200.0f);
+    resistenciaTempoCalibH = constrain(resistenciaTempoCalibH, 0.1f, 24.0f);
+
 #endif
 
     // Controlador PID de corrente — loop de controle NORMAL (produção + bancada
@@ -185,6 +199,7 @@ void setup() {
     limpezaIntervaloHoras = constrain(limpezaIntervaloHoras,
         IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MIN, IonizadorConfig::LIMPEZA_INTERVALO_HORAS_MAX);
     horasDesdeLimpeza = prefs.getFloat("lim_h_acum", 0.0f);
+    proximoEletrodoLimpezaDireta = prefs.getBool("lim_pol_dir", true);
 
     // Dosagem de Cobre: modelo + histórico de medições (NVS)
     massaCuAcumuladaG = prefs.getFloat("cu_massa", 0.0f);
@@ -208,8 +223,12 @@ void setup() {
         struct timeval tv;
         tv.tv_sec = (time_t)epochSalvo;
         tv.tv_usec = 0;
-        settimeofday(&tv, nullptr);
-        Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", (unsigned)epochSalvo);
+        if (settimeofday(&tv, nullptr) == 0) {
+            registrarHorarioRestaurado(prefs.getULong("hora_sync", 0));
+            Serial.printf("[HORARIO] Relogio interno restaurado da NVS (epoch=%u).\n", (unsigned)epochSalvo);
+        } else {
+            Serial.println("[HORARIO] Falha ao restaurar relogio interno da NVS.");
+        }
     }
 
     // Carrega a agenda semanal persistida (fallback: nenhuma janela habilitada)
@@ -347,4 +366,5 @@ void loop() {
 #if WATCHDOG_HARDWARE_ENABLED
     esp_task_wdt_reset(); // alimenta o watchdog de hardware
 #endif
+    vTaskDelay(1); // cede um tick para a task idle do core 1
 }

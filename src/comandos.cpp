@@ -7,6 +7,7 @@
 #include "modos.h"
 #include "sensores.h"
 #include "hw_potencia.h"
+#include "persistencia.h"
 
 // ============================================================================
 // Fila de comandos (buffer fixo, sem alocação dinâmica).
@@ -171,6 +172,21 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 #if FIRMWARE_ENGENHARIA
             engStrobeAtivo = false;
 #endif
+            break;
+
+        case Cmd::RESET_RESISTENCIA:
+            // Botão "Reiniciar referência dos eletrodos": zera a linha de tendência
+            // e obriga nova calibração automática (tempo mínimo configurado).
+            resistividadeCalibrado = false;
+            msIonizacaoParaCalibracao = 0;
+            resistividadeMediaDiretaOhm = 24.0f;
+            resistividadeMediaReversaOhm = 24.0f;
+            divergenciaResistividadePct = 0.0f;
+            alarmeResistividadeDivergente = false;
+            deltaPolaridadePct = 0.0f;
+            alarmePolaridadeDivergente = false;
+            Serial.println("[RESISTENCIA] Referência dos eletrodos reiniciada. Aguardando nova calibração.");
+            nvsMarcarSujo();
             break;
 
         default:

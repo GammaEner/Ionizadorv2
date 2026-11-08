@@ -104,9 +104,9 @@
 * **GND:** Retorno ao terra de potência (comum com ESP32 e fonte 12V).
 * **IN1 (GPIO 18) e IN2 (GPIO 19):** Comutação **estática a 0 Hz** durante o ciclo de ionização (nível lógico estável).
   * Pull-downs 10 kΩ externos garantem Hi-Z (desligado) durante boot/reset.
-  * **Inversão de polaridade** com dead-time 500 ms:
+  * **Inversão de polaridade** com dead-time 2000 ms:
     1. Corrente → 0 no LD24AJTA (duty 0%)
-    2. IN1=0, IN2=0 (Hi-Z) por 500 ms
+    2. IN1=0, IN2=0 (Hi-Z) por 2000 ms
     3. Inverte lado ativo (IN1↔IN2)
     4. Retoma rampa de corrente
 * **OUT1 e OUT2:** Conectados diretamente aos dois eletrodos de cobre da tubulação.
@@ -219,7 +219,7 @@ BOMBA_ATRASO_PRE_FLUXO_PADRAO_S = 30;
 BOMBA_ATRASO_POS_PURGA_PADRAO_S = 30;
 PROBE_DURATION_MS = 3000;
 STABILIZATION_MS = 2000;
-DRV8871_DEAD_TIME_MS = 500;
+DRV8871_DEAD_TIME_MS = 2000;
 
 // Rampa (NVS ajustável só engenharia)
 RAMP_STEP_MS = 50;

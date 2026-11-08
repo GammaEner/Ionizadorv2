@@ -49,10 +49,19 @@ void encerrarSessaoLimpeza(bool abortada) {
         limpezaRestaurarAposFlip = true;
     }
     pidResetar();
-    registrarEventoAuditoria("LIMPEZA_ELETRODOS",
-        abortada ? "Limpeza interrompida (intertravamento)" : "Limpeza concluída (1:2:1, polaridade restaurada)");
+    if (abortada) {
+        registrarEventoAuditoria("LIMPEZA_ELETRODOS", "Limpeza interrompida (intertravamento)");
+        // NÃO alternar o eletrodo devido: o mesmo permanece pendente para a próxima janela.
+    } else {
+        registrarEventoAuditoria("LIMPEZA_ELETRODOS", "Limpeza concluída (1:2:1, polaridade restaurada)");
+        // Balanceamento: alternar o eletrodo devido apenas após sucesso.
+        proximoEletrodoLimpezaDireta = !proximoEletrodoLimpezaDireta;
+        nvsMarcarSujo();
+        Serial.printf("[LIMPEZA] Proximo eletrodo devido: %s\n",
+                      proximoEletrodoLimpezaDireta ? "DIRETA (A)" : "REVERSA (B)");
+    }
     horasDesdeLimpeza = 0.0f; // reinicia o intervalo da limpeza periódica
-    nvsMarcarSujo();          // a gravação (lim_h_acum = 0) sai na task de rede
+    nvsMarcarSujo();          // a gravação sai na task de rede
 }
 
 // Inicia a Limpeza de Eletrodos (substitui o antigo "Modo Choque").
@@ -89,6 +98,22 @@ void iniciarLimpeza(ModoOperacao origem) {
     Serial.printf("[LIMPEZA] Solicitada (%s): até %u min a %.2f A quando em regime.\n",
                   (origem == ModoOperacao::MANUAL) ? "manual" : "agenda",
                   (unsigned)limpezaDuracaoMin, limpezaInomA);
+}
+
+// Qual eletrodo está devido para a próxima limpeza bem-sucedida.
+// true = eletrodo A (polaridade direta), false = eletrodo B (reversa).
+bool limpezaProximoEletrodoDireta() {
+    return proximoEletrodoLimpezaDireta;
+}
+
+// Força o eletrodo devido para a próxima limpeza (API/engenharia).
+// Persistido imediatamente na NVS para sobreviver a reinício/queda de energia.
+void limpezaDefinirProximoEletrodo(bool direta) {
+    if (proximoEletrodoLimpezaDireta == direta) return;
+    proximoEletrodoLimpezaDireta = direta;
+    nvsMarcarSujo();
+    Serial.printf("[LIMPEZA] Eletrodo devido definido: %s\n",
+                  direta ? "DIRETA (A)" : "REVERSA (B)");
 }
 
 // Cancela a limpeza única (não interfere na purga automática da agenda)

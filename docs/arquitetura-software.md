@@ -42,7 +42,7 @@ Três contratos sustentam a divisão:
 | `fsm.cpp` | Sequenciamento da bomba (pré-fluxo/purga), sondagem de célula seca, estabilização, rampa, dead-time de inversão anti-desgaste e acionamento do PID: `solicitarInicioIonizacao`, `atualizarTempoIonizacao`, `atualizarRampaCorrente` |
 | `pid.cpp` | Malha fechada de corrente (`pidPasso`, `pidPodeAtuar`, `pidResetar`), anti-windup em ±100/Ki |
 | `protecoes.cpp` | Verificação a 100 ms de sobrecorrente/sobre-subtensão/térmica, latch de FAULT com corte imediato, reset seguro, histórico circular de auditoria |
-| `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica |
+| `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica, **balanceamento de eletrodo devido** (`proximoEletrodoLimpezaDireta`, alternância só após sucesso, persistido em NVS via `lim_pol_dir`) |
 | `modos.cpp` | Acompanha a Bomba / Agendado / Manual (`nomeModoUsuario`, `aplicarModoUsuario`) |
 
 ### Serviços
@@ -50,7 +50,7 @@ Três contratos sustentam a divisão:
 | Arquivo | Responsabilidade |
 |---|---|
 | `agenda.cpp` | 7 dias × 6 janelas, avaliação a 1 s, histerese de "janela consumida" por override manual, parser JSON tolerante |
-| `tempo_ntp.cpp` | NTP + relógio interno com fallback offline, persistência do epoch a cada 10 min |
+| `tempo_ntp.cpp` | NTP, sincronização pelo cliente web e relógio interno com fallback offline |
 | `rede.cpp` | Watchdog inteligente (15 min–48 h, cessa acima de 48 h, inativo em AP puro) e gestão do AP |
 | `persistencia.cpp` | Reset de fábrica pelo botão no boot (único `prefs.clear()`) |
 | `horimetro.cpp` | Horas de ionização efetiva + flush da NVS a cada 10 min |
@@ -212,6 +212,13 @@ só para si; a rede vive no core 0, junto do Wi-Fi/lwIP.
   sem limpeza/falha. As checagens nas rotas passaram a ser só mensagem amigável.
 - **NVS**: só a task de rede grava. O controle marca sujo (`nvsMarcarSujo()`); a
   rede grava (`nvsFlushSeSujo()`).
+- **Relógio**: NTP é usado quando há conexão STA com acesso à internet. Pela API
+  autenticada, o cliente web também pode sincronizar o ESP32 com seu próprio
+  relógio quando o NTP não estiver sincronizado; o epoch e a última sincronização são
+  persistidos na NVS. Após reiniciar, o relógio restaurado pode estar atrasado
+  pelo tempo sem energia e a interface o identifica como restaurado. Um ajuste
+  pode iniciar ou interromper uma janela da agenda; a interface apenas avisa e
+  não bloqueia a alteração.
 - **WDT (30 s)**: as duas tasks se inscrevem e alimentam.
 
 ### Corridas conhecidas (estreitas, não-safety)

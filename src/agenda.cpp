@@ -88,6 +88,14 @@ void iniciarJanelaAgenda(int dia, int slot) {
     solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
     if (purgaJanelaMin > 0 &&
         (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
+        // Balanceamento: garantir que a limpeza ocorra no eletrodo devido, independentemente
+        // da polaridade vigente. Como a agenda inicia a partir do repouso (OFF), e seguro
+        // definir polaridadeDireta diretamente; a FSM aplicara essa polaridade ao energizar.
+        if (polaridadeDireta != proximoEletrodoLimpezaDireta) {
+            polaridadeDireta = proximoEletrodoLimpezaDireta;
+            Serial.printf("[AGENDA] Polarity forcada para eletrodo devido: %s\n",
+                          proximoEletrodoLimpezaDireta ? "DIRETA (A)" : "REVERSA (B)");
+        }
         limpezaPendAgenda = true;
         limpezaUltimoDia = (int8_t)dia;
         Serial.printf("[AGENDA] Purga de eletrodos agendada: %u min no inicio da janela.\n",

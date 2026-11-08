@@ -183,12 +183,21 @@ namespace IonizadorConfig {
 
     // Dead-Time Seguro para Inversão da Ponte H DRV8871 (Sem Centelhamento)
     // (valor de FÁBRICA; em firmware de Engenharia é ajustável via NVS)
-    constexpr uint32_t DRV8871_DEAD_TIME_MS    = 500; // 500ms com LD24AJTA em zero antes de inverter
+    constexpr uint32_t DRV8871_DEAD_TIME_MS    = 2000; // 2000ms com LD24AJTA em zero antes de inverter
 
-    // Monitoramento Dinâmico de Resistividade da Água / Célula (R = V / I)
-    constexpr float RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT = 50.0f; // Alerta se desviar > 50% da média móvel
+    // Monitoramento Dinâmico de Resistência da Célula (R = V / I)
+    // Calculado separadamente por polaridade (direta/reversa) para detectar
+    // desgaste/incrustação assimétrica dos eletrodos.
+    constexpr float RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT = 50.0f; // Alerta se desvio absoluto > 50% da média móvel
+    constexpr float RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT = 25.0f; // Alerta se delta entre polaridades > 25%
     constexpr float RESISTIVIDADE_CORRENTE_MIN_A        = 0.10f;  // Corrente mínima para cálculo válido de R
+    constexpr float RESISTIVIDADE_TENSAO_MIN_V          = 3.0f;   // Tensão mínima para cálculo válido de R
     constexpr float RESISTIVIDADE_ALPHA_MEDIA           = 0.05f;  // Fator de suavização exponencial (EMA)
+
+    // Calibração automática na primeira inicialização:
+    // aguarda este tempo (em horas) de ionização válida antes de travar a
+    // linha de tendência como referência. Ajustável apenas em Engenharia.
+    constexpr float RESISTIVIDADE_CALIBRACAO_MIN_H      = 1.0f;   // 1 hora de ionização válida
 
     // Fallback de Temperatura quando Desativada
     constexpr float TEMP_FALLBACK_PADRAO_C     = 25.0f; // Temperatura de referência neutra
