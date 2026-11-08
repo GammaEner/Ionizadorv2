@@ -1518,11 +1518,9 @@ static const char PAGE_INDEX[] PROGMEM =
 
         // Falhas Ativas & Intertravamento Imediato do Modo Choque
         const bFalha = document.getElementById('banner-falha');
-        const bReset = document.getElementById('btn-reset-box');
         const btnResetFalha = document.getElementById('btn-reset-falha');
         if (temFalha) {
           bFalha.style.display = 'block';
-          bReset.style.display = 'block';
           if (btnResetFalha) btnResetFalha.style.display = 'block';
           document.getElementById('banner-falha-cod').textContent = codFalha;
           document.getElementById('banner-falha-msg').textContent = msgFalha;
@@ -1533,8 +1531,13 @@ static const char PAGE_INDEX[] PROGMEM =
           }
         } else {
           bFalha.style.display = 'none';
-          bReset.style.display = 'none';
           if (btnResetFalha) btnResetFalha.style.display = 'none';
+        }
+
+        // Banner de saúde do eletrodo — mostra quando há alarme de resistência ou polaridade
+        const bannerRes = document.getElementById('banner-resistividade');
+        if (bannerRes) {
+          bannerRes.style.display = (alarmeR || alarmePol) ? 'block' : 'none';
         }
 
         // Sincronização do status do Modo Choque retornado pelo ESP32 (/api/estado)
