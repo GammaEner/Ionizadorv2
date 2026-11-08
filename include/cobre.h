@@ -18,3 +18,35 @@ float ppmCobreEstimado();
 
 // Registra uma medição do usuário e grava o registro no histórico (NVS).
 void registrarMedicaoCobre(float ppmMedido);
+
+// ============================================================================
+// CALCULADORA DE ELETRODOS (Engenharia) — dimensionamento por densidade de
+// corrente e verificação de demanda de manutenção. Função pura (testável).
+// ============================================================================
+struct EletrodoDimensionamento {
+    bool entrada_ok;            // parâmetros coerentes (área/corrente > 0)
+    float area_barra_cm2;       // área lateral + pontas de UMA barra
+    float massa_barra_g;        // massa de UMA barra cheia
+    float area_anodo_cm2;       // área anódica total (pares × barra)
+    float massa_util_g;         // massa utilizável do conjunto (todas as barras)
+    float j_atual_ma_cm2;       // J com a corrente nominal atual do PID
+    float corrente_recomendada_a; // corrente na densidade alvo
+    float pwm_recomendado_pct;  // % referente ao modo Acompanha (vs PID nominal)
+    float j_recomendado_ma_cm2;
+    float ppm_atual;             // PPM estimado usado como início da fase inicial
+    float horas_fase_inicial;    // horas acumuladas de ionização para atingir o alvo
+    float capacidade_g_dia;     // dosagem diária na corrente recomendada
+    float demanda_g_dia;        // reposição necessária (decay × ppm_alvo × volume)
+    bool demanda_ok;            // capacidade >= demanda
+    float corrente_demanda_a;   // PONTO DE MANUTENÇÃO: corrente exata p/ repor a
+                                // demanda nas horas de bomba indicadas
+    float pwm_demanda_pct;      // PWM equivalente no modo Acompanha
+    float j_demanda_ma_cm2;     // densidade resultante no ponto de manutenção
+    float horas_necessarias;    // h/dia de bomba p/ atender a demanda na I recomendada
+    float vida_dias;            // vida útil do conjunto na corrente recomendada
+    float vida_meses;
+};
+
+EletrodoDimensionamento calcularDimensionamentoEletrodo(
+    float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
+    float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual);

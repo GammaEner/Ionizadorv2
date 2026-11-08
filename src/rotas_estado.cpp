@@ -88,7 +88,11 @@ void registrarRotasEstado() {
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
             "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
-            "\"volume_definido\":%s}",
+            "\"volume_definido\":%s,"
+            "\"bomba_sense\":%s,\"bomba_externa_ligada\":%s,"
+            "\"temp_terminal_c\":%.1f,\"taxa_terminal_c_min\":%.2f,"
+            "\"decay_pct\":%.2f,\"decay_auto_medicacoes\":%u,"
+            "\"eletrodo_diam_mm\":%.2f,\"eletrodo_comp_mm\":%.0f,\"eletrodo_pares\":%u}",
             stNome,
             sensorTensaoV,
             sensorCorrenteA,
@@ -127,7 +131,16 @@ void registrarRotasEstado() {
             apLigado ? "true" : "false",
             nomeModoUsuario(modoUsuario),
             (unsigned)modoAcompanhaCorrentePct,
-            volumeDefinido ? "true" : "false"
+            volumeDefinido ? "true" : "false",
+            bombaSenseBruta ? "true" : "false",
+            bombaExternaLigada ? "true" : "false",
+            sensorTempTerminalC,
+            taxaTempTerminalCMin,
+            cuDecaimentoPctDia,
+            (unsigned)decayAutoMedicoes,
+            eletrodoDiamMm,
+            eletrodoCompMm,
+            (unsigned)eletrodoPares
         );
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
             Serial.println("[HTTP] AVISO: resposta /api/estado TRUNCADA (buffer JSON insuficiente).");

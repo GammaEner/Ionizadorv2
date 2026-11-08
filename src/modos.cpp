@@ -4,6 +4,7 @@
 #include "hw_potencia.h"
 #include "limpeza.h"
 #include "pid.h"
+#include "protecoes.h"
 
 // ============================================================================
 // Modos do usuário — movidos de src/main.cpp na Fase A4 (mecânica).
@@ -45,4 +46,58 @@ void aplicarModoUsuario(bool noBoot) {
     }
     Serial.printf("[MODO] %s: aguardando %s.\n", nomeModoUsuario(modoUsuario),
                   (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "comando manual");
+}
+
+// ============================================================================
+// Acompanhamento contínuo da bomba (chamado a cada passada do loop de controle).
+//
+// ACOMPANHA_BOMBA: a bomba é energizada por circuito EXTERNO (timer/contator);
+// o opto PC817 (GPIO 33) é a fonte de verdade.
+//   • Borda de subida  -> iniciar ionização SEM acionar o relé (bombaAuxAtiva=false);
+//   • Borda de descida -> desce a corrente (RAMP_DOWN); a FSM conclui com o
+//     timer pós-ionização (WAIT_PUMP_POST vira espera, sem tocar o relé).
+//
+// MANUAL/AGENDADO com bomba_aux_ativa: o relé (GPIO 26) comanda a bomba e o
+// opto vira FEEDBACK da saída — relé ligado sem 110/220 VAC confirmada dentro
+// do prazo -> E_BOMBA_SEM_TENSAO (latch FAULT: corta potência e bomba).
+// ============================================================================
+void atualizarModoBomba() {
+    if (estadoSistema == SystemState::FAULT) return;
+
+    if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+        static bool ultimaBombaDetectada = false;
+        bool atual = bombaExternaLigada;
+
+        if (atual && !ultimaBombaDetectada) {
+            Serial.println("[MODO] Bomba externa energizada: iniciando ionizacao.");
+            solicitarInicioIonizacao(false); // a bomba NÃO é comandada pelo relé aqui
+        } else if (!atual && ultimaBombaDetectada &&
+                   (estadoSistema == SystemState::RUNNING ||
+                    estadoSistema == SystemState::RAMP_UP)) {
+            Serial.println("[MODO] Bomba externa desenergizada: encerrando ionizacao.");
+            correnteTargetPct = 0;
+            modoManualAtivo = false;
+            estadoSistema = SystemState::RAMP_DOWN;
+        }
+        ultimaBombaDetectada = atual;
+        return;
+    }
+
+    // --- Feedback da saída do relé (Manual/Semanal com bomba auxiliar) ---
+    if (configPerifericos.bomba_aux_ativa && bombaLigada) {
+        if (!bombaExternaLigada) {
+            if (msReleSemConfirmacao == 0) {
+                msReleSemConfirmacao = millis();
+            } else if (millis() - msReleSemConfirmacao >=
+                       protBombaFeedbackS * 1000UL) {
+                msReleSemConfirmacao = 0;
+                registrarFalha("E_BOMBA_SEM_TENSAO",
+                               "Rele da bomba ligado sem 110/220VAC detectada no opto");
+            }
+        } else {
+            msReleSemConfirmacao = 0;
+        }
+    } else {
+        msReleSemConfirmacao = 0;
+    }
 }

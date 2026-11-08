@@ -647,8 +647,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
     server.on("/api/eng/resistencia", HTTP_GET, []() {
         if (!autenticado()) return;
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"alpha_media\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
-            resistenciaAlphaMedia, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
+            "{\"alpha_media\":%.3f,\"alpha_direta\":%.3f,\"alpha_reversa\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
+            resistenciaAlphaMedia, resistenciaAlphaDireta, resistenciaAlphaReversa, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -659,17 +659,33 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             const char* corpo = server.arg("plain").c_str();
             if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
                 resistenciaAlphaMedia = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+                resistenciaAlphaDireta = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+                resistenciaAlphaReversa = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
                 resistenciaLimiarDivPct = IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT;
                 resistenciaLimiarDeltaPolPct = IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT;
                 resistenciaTempoCalibH = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H;
-                prefs.remove("res_alpha"); prefs.remove("res_lim_div");
+                prefs.remove("res_alpha"); prefs.remove("res_al_dir"); prefs.remove("res_al_rev");
+                prefs.remove("res_lim_div");
                 prefs.remove("res_lim_dp"); prefs.remove("res_calib_h");
                 Serial.println("[ENG] Parametros de resistencia restaurados para os padroes de fabrica.");
             } else {
                 float f = jsonDecimal(corpo, "alpha_media", -1.0f);
                 if (f >= 0.0f) {
+                    // Compat: alpha_media aplica aos dois alphas
                     resistenciaAlphaMedia = constrain(f, 0.001f, 1.0f);
+                    resistenciaAlphaDireta = resistenciaAlphaMedia;
+                    resistenciaAlphaReversa = resistenciaAlphaMedia;
                     prefs.putFloat("res_alpha", resistenciaAlphaMedia);
+                }
+                f = jsonDecimal(corpo, "alpha_direta", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaAlphaDireta = constrain(f, 0.001f, 1.0f);
+                    prefs.putFloat("res_al_dir", resistenciaAlphaDireta);
+                }
+                f = jsonDecimal(corpo, "alpha_reversa", -1.0f);
+                if (f >= 0.0f) {
+                    resistenciaAlphaReversa = constrain(f, 0.001f, 1.0f);
+                    prefs.putFloat("res_al_rev", resistenciaAlphaReversa);
                 }
                 f = jsonDecimal(corpo, "limiar_div_pct", -1.0f);
                 if (f >= 0.0f) {
@@ -691,8 +707,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"alpha_media\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
-            resistenciaAlphaMedia, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
+            "{\"status\":\"ok\",\"alpha_media\":%.3f,\"alpha_direta\":%.3f,\"alpha_reversa\":%.3f,\"limiar_div_pct\":%.1f,\"limiar_delta_pol_pct\":%.1f,\"tempo_calib_h\":%.1f}",
+            resistenciaAlphaMedia, resistenciaAlphaDireta, resistenciaAlphaReversa, resistenciaLimiarDivPct, resistenciaLimiarDeltaPolPct, resistenciaTempoCalibH);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -768,6 +784,204 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"ppm_estimado\":%.3f}",
             cuEficiencia, cuDecaimentoPctDia, ppmCobreEstimado());
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    // ==========================================================================
+    // PROTEÇÕES E LIMITES (Engenharia, NVS) — constantes de fábrica viraram
+    // variáveis ajustáveis; cuidado: afetam limites de segurança.
+    // ==========================================================================
+    server.on("/api/eng/protecoes", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"corrente_max_a\":%.2f,\"tensao_min_v\":%.1f,\"tensao_max_v\":%.1f,"
+            "\"temp_max_c\":%.1f,\"temp_autoreset_c\":%.1f,\"sensor_freeze_s\":%u,"
+            "\"bomba_feedback_s\":%u,\"term_rate_c_min\":%.2f,\"term_abs_c\":%.1f,"
+            "\"term_margem_c\":%.1f,\"term_imin_a\":%.2f,\"eletrodo_j_alvo\":%.1f,\"eletrodo_j_max\":%.1f}",
+            protCorrenteMaxA, protTensaoMinV, protTensaoMaxV,
+            protTempMaxC, protTempAutoResetC, (unsigned)(protSensorFreezeMs / 1000UL),
+            (unsigned)protBombaFeedbackS, termRateLimiteCMin, termAbsAlarmeC,
+            termBaselineMargemC, termCorrenteMinA, eletrodoJAlvoMaCm2, eletrodoJMaxMaCm2);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/protecoes", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                protCorrenteMaxA = IonizadorConfig::CORRENTE_MAX_A_PADRAO;
+                protTensaoMinV = IonizadorConfig::TENSAO_MIN_V_PADRAO;
+                protTensaoMaxV = IonizadorConfig::TENSAO_MAX_V_PADRAO;
+                protTempMaxC = IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO;
+                protTempAutoResetC = IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO;
+                protSensorFreezeMs = IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS;
+                protBombaFeedbackS = IonizadorConfig::BOMBA_FEEDBACK_TIMEOUT_S;
+                termRateLimiteCMin = IonizadorConfig::TERM_RATE_LIMITE_C_MIN;
+                termAbsAlarmeC = IonizadorConfig::TERM_ABS_ALARME_C;
+                termBaselineMargemC = IonizadorConfig::TERM_BASELINE_MARGEM_C;
+                termCorrenteMinA = IonizadorConfig::TERM_CORRENTE_MIN_A;
+                eletrodoJAlvoMaCm2 = IonizadorConfig::ELETRODO_J_ALVO_MA_CM2;
+                eletrodoJMaxMaCm2 = IonizadorConfig::ELETRODO_J_MAX_MA_CM2;
+                const char* chaves[] = {"prot_imax","prot_vmin","prot_vmax","prot_tmax","prot_trst",
+                    "prot_frz","prot_bfb","term_rate","term_abs","term_base","term_imin","el_jalvo","el_jmax"};
+                for (unsigned i = 0; i < sizeof(chaves)/sizeof(chaves[0]); i++) prefs.remove(chaves[i]);
+                Serial.println("[ENG] Protecoes restauradas para os padroes de fabrica.");
+            } else {
+                float f;
+                long l;
+                f = jsonDecimal(corpo, "corrente_max_a", -1.0f);
+                if (f >= 0.3f) { protCorrenteMaxA = constrain(f, 0.3f, IonizadorConfig::PROT_I_MAX_LIMIT_A); prefs.putFloat("prot_imax", protCorrenteMaxA); }
+                f = jsonDecimal(corpo, "tensao_min_v", -1.0f);
+                if (f >= 0.0f) { protTensaoMinV = constrain(f, IonizadorConfig::PROT_TENSAO_MIN_LIMIT, 24.0f); prefs.putFloat("prot_vmin", protTensaoMinV); }
+                f = jsonDecimal(corpo, "tensao_max_v", -1.0f);
+                if (f >= 0.0f) { protTensaoMaxV = constrain(f, protTensaoMinV + 1.0f, 36.0f); prefs.putFloat("prot_vmax", protTensaoMaxV); }
+                f = jsonDecimal(corpo, "temp_max_c", -1.0f);
+                if (f >= 0.0f) { protTempMaxC = constrain(f, 30.0f, IonizadorConfig::PROT_TEMP_MAX_LIMIT_C); prefs.putFloat("prot_tmax", protTempMaxC); }
+                f = jsonDecimal(corpo, "temp_autoreset_c", -1.0f);
+                if (f >= 0.0f) { protTempAutoResetC = constrain(f, 20.0f, protTempMaxC - 5.0f); prefs.putFloat("prot_trst", protTempAutoResetC); }
+                l = jsonInteiro(corpo, "sensor_freeze_s", -1);
+                if (l >= 5) { protSensorFreezeMs = (uint32_t)constrain(l, 5L, 300L) * 1000UL; prefs.putULong("prot_frz", protSensorFreezeMs); }
+                l = jsonInteiro(corpo, "bomba_feedback_s", -1);
+                if (l >= 3) { protBombaFeedbackS = (uint32_t)constrain(l, 3L, 120L); prefs.putULong("prot_bfb", protBombaFeedbackS); }
+                f = jsonDecimal(corpo, "term_rate_c_min", -1.0f);
+                if (f >= 0.0f) { termRateLimiteCMin = constrain(f, 0.1f, 10.0f); prefs.putFloat("term_rate", termRateLimiteCMin); }
+                f = jsonDecimal(corpo, "term_abs_c", -1.0f);
+                if (f >= 0.0f) { termAbsAlarmeC = constrain(f, 30.0f, 90.0f); prefs.putFloat("term_abs", termAbsAlarmeC); }
+                f = jsonDecimal(corpo, "term_margem_c", -1.0f);
+                if (f >= 0.0f) { termBaselineMargemC = constrain(f, 0.5f, 30.0f); prefs.putFloat("term_base", termBaselineMargemC); }
+                f = jsonDecimal(corpo, "term_imin_a", -1.0f);
+                if (f >= 0.0f) { termCorrenteMinA = constrain(f, 0.05f, 2.0f); prefs.putFloat("term_imin", termCorrenteMinA); }
+                f = jsonDecimal(corpo, "eletrodo_j_alvo", -1.0f);
+                if (f >= 0.0f) { eletrodoJAlvoMaCm2 = constrain(f, 1.0f, 15.0f); prefs.putFloat("el_jalvo", eletrodoJAlvoMaCm2); }
+                f = jsonDecimal(corpo, "eletrodo_j_max", -1.0f);
+                if (f >= 0.0f) { eletrodoJMaxMaCm2 = constrain(f, 2.0f, IonizadorConfig::ELETRODO_J_MAX_LIMIT); prefs.putFloat("el_jmax", eletrodoJMaxMaCm2); }
+                Serial.printf("[ENG] Protecoes: Imax=%.2fA V=%.1f-%.1fV Tmax=%.0fC reset=%.0fC freeze=%us bfb=%us\n",
+                              protCorrenteMaxA, protTensaoMinV, protTensaoMaxV, protTempMaxC,
+                              protTempAutoResetC, (unsigned)(protSensorFreezeMs/1000UL), (unsigned)protBombaFeedbackS);
+            }
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\"}");
+    });
+
+    // ==========================================================================
+    // SENSORES (NTC) — Beta ajustável (validação em bancada) + leituras atuais
+    // ==========================================================================
+    server.on("/api/eng/sensores", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ntc_beta_k\":%.0f,\"temp_controlador_c\":%.1f,\"temp_terminal_c\":%.1f,"
+            "\"temp_terminal_invalido\":%s}",
+            ntcBetaK, sensorTemperaturaC, sensorTempTerminalC,
+            fluxoTermicoInvalido ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/sensores", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            const char* corpo = server.arg("plain").c_str();
+            if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
+                ntcBetaK = IonizadorConfig::NTC_BETA_K;
+                prefs.remove("ntc_beta");
+            } else {
+                float f = jsonDecimal(corpo, "ntc_beta_k", -1.0f);
+                if (f >= 0.0f) { ntcBetaK = constrain(f, 2000.0f, 6000.0f); prefs.putFloat("ntc_beta", ntcBetaK); }
+            }
+            Serial.printf("[ENG] Sensores: NTC Beta=%.0f K\n", ntcBetaK);
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\"}");
+    });
+
+    // ==========================================================================
+    // GET /api/eng/eletrodo       -> configuração salva + telemetria de decay
+    // POST /api/eng/eletrodo      -> salva bitola/comprimento/pares (NVS)
+    // GET /api/eng/eletrodo/calc  -> dimensionamento (query args com fallback p/ salvo)
+    server.on("/api/eng/eletrodo", HTTP_GET, []() {
+        if (!autenticado()) return;
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
+            "\"decay_pct\":%.2f,\"decay_auto_medicacoes\":%u}",
+            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares,
+            cuDecaimentoPctDia, (unsigned)decayAutoMedicoes);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/eletrodo", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            float f = jsonDecimal(corpo, "diam_mm", -1.0f);
+            if (f > 2.0f && f <= 60.0f) { eletrodoDiamMm = f; prefs.putFloat("el_diam", eletrodoDiamMm); }
+            f = jsonDecimal(corpo, "comp_mm", -1.0f);
+            if (f >= 50.0f && f <= 600.0f) { eletrodoCompMm = f; prefs.putFloat("el_comp", eletrodoCompMm); }
+            long p = jsonInteiro(corpo, "pares", -1);
+            if (p >= 1 && p <= 8) { eletrodoPares = (uint8_t)p; prefs.putUChar("el_pares", eletrodoPares); }
+            Serial.printf("[ENG] Eletrodo: diam=%.2f mm, comp=%.0f mm, pares=%u.\n",
+                          eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u}",
+            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/eletrodo/calc", HTTP_GET, []() {
+        if (!autenticado()) return;
+        // Argumentos opcionais; sem argumento usa a configuração salva/globals
+        float diam  = server.hasArg("diam_mm")   ? server.arg("diam_mm").toFloat()   : eletrodoDiamMm;
+        float comp  = server.hasArg("comp_mm")   ? server.arg("comp_mm").toFloat()   : eletrodoCompMm;
+        int   pares = server.hasArg("pares")     ? server.arg("pares").toInt()       : eletrodoPares;
+        float volL  = server.hasArg("volume_l")  ? server.arg("volume_l").toFloat()  : (float)volumePiscinaLitros;
+        float hDia  = server.hasArg("h_bomba")   ? server.arg("h_bomba").toFloat()   : 4.5f;
+        float ppmAl = server.hasArg("ppm_alvo")  ? server.arg("ppm_alvo").toFloat()  : IonizadorConfig::PPM_DEFAULT_TARGET;
+        float decay = server.hasArg("decay_pct") ? server.arg("decay_pct").toFloat() : cuDecaimentoPctDia;
+        if (pares < 1) pares = 1;
+        if (pares > 8) pares = 8;
+
+        float ppmAtual = ppmCobreEstimado();
+        EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
+            diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual);
+        if (!e.entrada_ok) {
+            // SEM 400 cego: sempre 200 com motivo específico + eco do recebido
+            // (o card mostra o que o servidor recebeu; diferenciável de rota
+            // inexistente/404 e de NaN no parse).
+            const char* motivo = "parametros invalidos";
+            if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
+            else if (comp < 50.0f || comp > 600.0f)    motivo = "comprimento fora de 50-600 mm";
+            else if (pares < 1 || pares > 8)           motivo = "pares fora de 1-8";
+            snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                "{\"ok\":false,\"motivo\":\"%s\","
+                "\"eco\":{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%d,"
+                "\"volume_l\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}}",
+                motivo, diam, comp, pares, volL, hDia, ppmAl, decay);
+            server.send(200, "application/json", jsonBufferEstatico);
+            return;
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ok\":true,\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
+            "\"area_barra_cm2\":%.1f,\"massa_barra_g\":%.0f,\"area_anodo_cm2\":%.1f,\"massa_util_g\":%.0f,"
+            "\"corrente_recomendada_a\":%.2f,\"pwm_recomendado_pct\":%.0f,"
+            "\"corrente_demanda_a\":%.2f,\"pwm_demanda_pct\":%.0f,\"j_demanda_ma_cm2\":%.1f,"
+            "\"j_recomendado_ma_cm2\":%.1f,\"j_atual_ma_cm2\":%.1f,\"j_ok\":%s,"
+            "\"ppm_atual\":%.3f,\"horas_fase_inicial\":%.2f,"
+            "\"capacidade_g_dia\":%.2f,\"demanda_g_dia\":%.2f,\"demanda_ok\":%s,\"horas_necessarias\":%.1f,"
+            "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
+            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}",
+            diam, comp, (unsigned)pares,
+            e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
+            e.corrente_recomendada_a, e.pwm_recomendado_pct,
+            e.corrente_demanda_a, e.pwm_demanda_pct, e.j_demanda_ma_cm2,
+            e.j_recomendado_ma_cm2, e.j_atual_ma_cm2,
+            (e.j_recomendado_ma_cm2 <= IonizadorConfig::ELETRODO_J_MAX_MA_CM2) ? "true" : "false",
+            e.ppm_atual, e.horas_fase_inicial,
+            e.capacidade_g_dia, e.demanda_g_dia, e.demanda_ok ? "true" : "false", e.horas_necessarias,
+            e.vida_dias, e.vida_meses,
+            volL, hDia, ppmAl, decay);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 

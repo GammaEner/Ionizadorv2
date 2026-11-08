@@ -660,6 +660,7 @@
   #modal-btn-ok { background: var(--cyan); color: #020617; box-shadow: 0 0 12px var(--cyan-glow); }
   #modal-btn-ok:active { background: #0891b2; }
 </style>
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -848,8 +849,10 @@
       String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   }
 </script>
+
 </head>
 <body>
+
 <svg id="tabler-icons" xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
   <symbol id="tabler-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5" />
@@ -994,6 +997,7 @@
   <path d="M11 12h1v4h1" />
   </symbol>
 </svg>
+
 
 
   <!-- CONTAINER DE TOASTS VISUAIS -->
@@ -1443,7 +1447,12 @@
     inv: { intervalo: 3600, cargaAlvoMah: 1000, cargaAtual: 230, tempoIon: 840 },
     pid: { kp: 40, ki: 10, kd: 0, inom: 1.2, integ: 0, malhaAberta: false },
     lim: { inom: 1.5, durMin: 10, purgaMin: 5, purgaModo: 1, sesAtiva: false, fase: 0, t0: 0, totalMs: 0 },
-    cu: { ef: 0.9, dec: 10, massa: 0, carga: 0, medPpm: -1, medEp: 0, medUp: 0, hist: [] },
+    cu: { ef: 0.9, dec: 5, massa: 0, carga: 0, medPpm: -1, medEp: 0, medUp: 0, hist: [] },
+    eletrodo: { diam: 12.7, comp: 150, pares: 2 },
+    prot: { imax: 1.5, vmin: 10.5, vmax: 13.8, tmax: 60, trst: 50, frz: 30, bfb: 10,
+            trate: 0.8, tabs: 50, tbase: 3, timin: 0.3, jalvo: 8, jmax: 10 },
+    ntcBeta: 3950,
+    alphas: { dir: 0.05, rev: 0.05 },
     sim: { tensao: null, corrente: null, temp: null },
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, modo: 'Manual' } ],
     agenda: []
@@ -1469,6 +1478,68 @@
   function r2(v){ return Math.round(v*100)/100; }
   function r3(v){ return Math.round(v*1000)/1000; }
   function r4(v){ return Math.round(v*10000)/10000; }
+
+  // ===== Calculadora de eletrodos (replica a matemática do firmware) =====
+  function qget(q, k, d){
+    var m = q.match(new RegExp('[?&]' + k + '=([^&]*)'));
+    return m ? decodeURIComponent(m[1]) : d;
+  }
+  function eletrodoCalc(fullUrl){
+    var q = fullUrl.indexOf('?') >= 0 ? fullUrl.slice(fullUrl.indexOf('?')) : '';
+    var diam = parseFloat(qget(q, 'diam_mm', D.eletrodo.diam));
+    var comp = parseFloat(qget(q, 'comp_mm', D.eletrodo.comp));
+    var pares = parseInt(qget(q, 'pares', D.eletrodo.pares));
+    var volL = parseFloat(qget(q, 'volume_l', D.volume));
+    var hDia = parseFloat(qget(q, 'h_bomba', 4.5));
+    var ppmAl = parseFloat(qget(q, 'ppm_alvo', 0.3));
+    var decay = parseFloat(qget(q, 'decay_pct', D.cu.dec));
+    var ppmAtual = D.cu.medPpm >= 0 ? D.cu.medPpm : 0;
+    if (isNaN(diam) || diam <= 2) diam = D.eletrodo.diam;
+    if (isNaN(comp) || comp < 50) comp = D.eletrodo.comp;
+    if (isNaN(pares) || pares < 1) pares = D.eletrodo.pares;
+    if (isNaN(volL) || volL <= 0) volL = D.volume;
+    if (isNaN(hDia) || hDia <= 0) hDia = 4.5;
+    if (isNaN(ppmAl) || ppmAl <= 0) ppmAl = 0.3;
+    if (isNaN(decay) || decay <= 0) decay = D.cu.dec;
+    if (pares > 8) pares = 8;
+    if (diam > 60 || comp > 600) {
+      return { ok: false, motivo: 'bitola fora de 2-60 mm ou comprimento fora de 50-600 mm',
+        eco: { diam_mm: diam, comp_mm: comp, pares: pares, volume_l: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay } };
+    }
+    var dCm = diam/10, lCm = comp/10;
+    var areaBarra = Math.PI*dCm*lCm + 2*Math.PI*(dCm/2)*(dCm/2);
+    var massaBarra = Math.PI*(dCm/2)*(dCm/2)*lCm*8.96;
+    var areaAnodo = areaBarra*pares;
+    var massaUtil = 2*pares*massaBarra*0.85;
+    var inom = (D.pid && D.pid.inom) ? D.pid.inom : 1.2;
+    var iRec = Math.min(3, Math.max(0.3, 8*areaAnodo/1000));
+    var jRec = iRec*1000/areaAnodo;
+    var jAtual = inom*1000/areaAnodo;
+    var pwmRec = Math.max(1, Math.min(100, iRec/inom*100));
+    var massaInicial = Math.max(0, ppmAl-ppmAtual)*(volL/1000);
+    var taxaInicialGh = iRec*1.185*D.cu.ef;
+    var horasFaseInicial = taxaInicialGh > 0.01 ? massaInicial/taxaInicialGh : 0;
+    var demanda = decay/100*ppmAl*(volL/1000);
+    var capDia = iRec*hDia*1.185*D.cu.ef;
+    var iDem = demanda > 0 ? Math.min(3, demanda/(hDia*1.185*D.cu.ef)) : 0;
+    var jDem = iDem*1000/areaAnodo;
+    var pwmDem = iDem > 0 ? Math.max(0, Math.min(100, iDem/inom*100)) : 0;
+    var capHora = iRec*1.185*D.cu.ef;
+    var horasNec = capHora > 0 ? demanda/capHora : 0;
+    var consumo = (demanda > 0 && demanda <= capDia) ? demanda : capDia;
+    var vidaDias = consumo > 0.01 ? massaUtil/consumo : 0;
+    return { ok: true, diam_mm: r2(diam), comp_mm: Math.round(comp), pares: pares,
+      area_barra_cm2: r1(areaBarra), massa_barra_g: Math.round(massaBarra),
+      area_anodo_cm2: r1(areaAnodo), massa_util_g: Math.round(massaUtil),
+      corrente_recomendada_a: r2(iRec), pwm_recomendado_pct: Math.round(pwmRec),
+      corrente_demanda_a: r2(iDem), pwm_demanda_pct: Math.round(pwmDem), j_demanda_ma_cm2: r1(jDem),
+      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jRec <= 10,
+      ppm_atual: r3(ppmAtual), horas_fase_inicial: r2(horasFaseInicial),
+      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda), demanda_ok: capDia >= demanda,
+      horas_necessarias: r1(horasNec),
+      vida_dias: Math.round(vidaDias), vida_meses: r1(vidaDias/30.44),
+      volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay };
+  }
   function resp(obj, delay, status){
     delay = (delay == null) ? 140 : delay;
     return new Promise(function(res){ setTimeout(function(){
@@ -1642,6 +1713,7 @@
   window.fetch = function(url, opts){
     opts = opts || {};
     var u = String(url).split('?')[0];
+    var fullUrl = String(url);
     var post = (opts.method || 'GET').toUpperCase() === 'POST';
     var body = {};
     try { body = JSON.parse(opts.body || '{}'); } catch(e){}
@@ -1660,6 +1732,17 @@
         corrente_real_a: r3(D.corrente), corrente_estimada_a: r3(D.correnteEst) });
       if (u === '/api/eng/limpeza') return resp(limJson());
       if (u === '/api/eng/cobre') return resp(cobreJson());
+      if (u === '/api/eng/eletrodo') return resp({ diam_mm: D.eletrodo.diam, comp_mm: D.eletrodo.comp,
+        pares: D.eletrodo.pares, decay_pct: D.cu.dec, decay_auto_medicacoes: 0 });
+      if (u === '/api/eng/eletrodo/calc') return resp(eletrodoCalc(fullUrl));
+      if (u === '/api/eng/protecoes') return resp({ corrente_max_a: D.prot.imax, tensao_min_v: D.prot.vmin, tensao_max_v: D.prot.vmax,
+        temp_max_c: D.prot.tmax, temp_autoreset_c: D.prot.trst, sensor_freeze_s: D.prot.frz, bomba_feedback_s: D.prot.bfb,
+        term_rate_c_min: D.prot.trate, term_abs_c: D.prot.tabs, term_margem_c: D.prot.tbase, term_imin_a: D.prot.timin,
+        eletrodo_j_alvo: D.prot.jalvo, eletrodo_j_max: D.prot.jmax });
+      if (u === '/api/eng/sensores') return resp({ ntc_beta_k: D.ntcBeta, temp_controlador_c: D.temp, temp_terminal_c: D.temp,
+        temp_terminal_invalido: false });
+      if (u === '/api/eng/resistencia') return resp({ alpha_media: D.alphas.dir, alpha_direta: D.alphas.dir, alpha_reversa: D.alphas.rev,
+        limiar_div_pct: 50, limiar_delta_pol_pct: 50, tempo_calib_h: 1 });
       if (u === '/api/eng/cobre/historico') return resp(D.cu.hist.map(function(m, i){ return {
         id: i+1, epoch: m.ep, uptime_s: m.up, ppm_medido: m.pm, ppm_estimado: m.pe, massa_acum_g: m.ma, corrente_a: m.ca }; }));
       if (u === '/api/eng/cobre/exportar.csv') {
@@ -1805,6 +1888,44 @@
         D.cu.medPpm = ppm; D.cu.carga = 0;
       }
       return resp({ status: 'ok', eficiencia: D.cu.ef, decaimento_pct: D.cu.dec, ppm_estimado: D.cu.medPpm >= 0 ? D.cu.medPpm : 0 });
+    }
+    if (u === '/api/eng/eletrodo') {
+      if (body.diam_mm > 2 && body.diam_mm <= 60) D.eletrodo.diam = body.diam_mm;
+      if (body.comp_mm >= 50 && body.comp_mm <= 600) D.eletrodo.comp = body.comp_mm;
+      if (body.pares >= 1 && body.pares <= 8) D.eletrodo.pares = body.pares;
+      return resp({ status: 'ok', diam_mm: D.eletrodo.diam, comp_mm: D.eletrodo.comp, pares: D.eletrodo.pares });
+    }
+    if (u === '/api/eng/protecoes') {
+      if (body.padrao_fabrica === true) {
+        D.prot = { imax: 1.5, vmin: 10.5, vmax: 13.8, tmax: 60, trst: 50, frz: 30, bfb: 10, trate: 0.8, tabs: 50, tbase: 3, timin: 0.3, jalvo: 8, jmax: 10 };
+      } else {
+        ['imax','vmin','vmax','tmax','trst','trate','tabs','tbase','timin','jalvo','jmax'].forEach(function(k){
+          var v = parseFloat(body[k == 'imax' ? 'corrente_max_a' : k == 'vmin' ? 'tensao_min_v' : k == 'vmax' ? 'tensao_max_v' :
+            k == 'tmax' ? 'temp_max_c' : k == 'trst' ? 'temp_autoreset_c' : k == 'trate' ? 'term_rate_c_min' :
+            k == 'tabs' ? 'term_abs_c' : k == 'tbase' ? 'term_margem_c' : k == 'timin' ? 'term_imin_a' :
+            k == 'jalvo' ? 'eletrodo_j_alvo' : 'eletrodo_j_max']);
+          if (!isNaN(v)) D.prot[k] = v;
+        });
+        ['frz','bfb'].forEach(function(k){
+          var v = parseInt(body[k === 'frz' ? 'sensor_freeze_s' : 'bomba_feedback_s']);
+          if (!isNaN(v)) D.prot[k] = v;
+        });
+      }
+      return resp({ status: 'ok' });
+    }
+    if (u === '/api/eng/sensores') {
+      if (body.padrao_fabrica === true) D.ntcBeta = 3950;
+      else { var b = parseFloat(body.ntc_beta_k); if (!isNaN(b)) D.ntcBeta = Math.max(2000, Math.min(6000, b)); }
+      return resp({ status: 'ok' });
+    }
+    if (u === '/api/eng/resistencia') {
+      if (body.padrao_fabrica === true) { D.alphas = { dir: 0.05, rev: 0.05 }; }
+      else {
+        var ad = parseFloat(body.alpha_direta); if (!isNaN(ad)) D.alphas.dir = Math.max(0.001, Math.min(1, ad));
+        var ar = parseFloat(body.alpha_reversa); if (!isNaN(ar)) D.alphas.rev = Math.max(0.001, Math.min(1, ar));
+        if (!isNaN(parseFloat(body.alpha_media))) { D.alphas.dir = D.alphas.rev = parseFloat(body.alpha_media); }
+      }
+      return resp({ status: 'ok', alpha_direta: D.alphas.dir, alpha_reversa: D.alphas.rev });
     }
     if (u === '/api/reset') {
       var eletricoOk = (D.sim.tensao == null) && (D.corrente <= 1.5) && (D.tensao >= 10.5) && (D.tensao <= 13.8);
@@ -3438,8 +3559,10 @@ return resp({ status: 'ok', mock: true });
     setInterval(carregarStatusCobre, 30000);
 
   </script>
+
 <div style="text-align:center; margin-top:14px; padding:10px 0 2px; border-top:1px solid #1f2a3f;">
   <a href="/engenharia" style="font-size:0.72rem; color:#f59e0b; font-weight:800;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-tool"></use></svg> Página de Engenharia / Teste (bancada) →</a>
 </div>
+
 </body>
 </html>

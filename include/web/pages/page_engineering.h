@@ -136,6 +136,49 @@ static const char PAGE_TESTE[] PROGMEM =
   </div>
 
   <div class="box">
+    <h3>Volume da Piscina</h3>
+    <div class="row"><span>Volume (litros):</span><div style="width:130px;"><input type="number" id="eng-vol" min="1000" max="1000000" step="1000"></div></div>
+    <button class="act" onclick="salvarVolumeEng()" style="margin-top:6px;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar volume</button>
+    <p style="font-size:0.75rem; color:var(--muted); margin-top:6px;">Mesmo parâmetro da aba Configuração — usado pela calculadora de eletrodos, calculadora PPM e modelo de decaimento.</p>
+  </div>
+
+  <div class="box">
+    <h3>Proteções e Limites (segurança)</h3>
+    <div class="row"><span>Corrente máx (A):</span><div style="width:110px;"><input type="number" id="prot-imax" min="0.3" max="5" step="0.05"></div></div>
+    <div class="row"><span>Tensão mín (V):</span><div style="width:110px;"><input type="number" id="prot-vmin" min="5" max="24" step="0.1"></div></div>
+    <div class="row"><span>Tensão máx (V):</span><div style="width:110px;"><input type="number" id="prot-vmax" min="6" max="36" step="0.1"></div></div>
+    <div class="row"><span>Temp corte (°C):</span><div style="width:110px;"><input type="number" id="prot-tmax" min="30" max="95" step="1"></div></div>
+    <div class="row"><span>Temp rearme (°C):</span><div style="width:110px;"><input type="number" id="prot-trst" min="20" max="90" step="1"></div></div>
+    <div class="row"><span>Freeze INA226 (s):</span><div style="width:110px;"><input type="number" id="prot-frz" min="5" max="300" step="5"></div></div>
+    <div class="row"><span>Feedback bomba (s):</span><div style="width:110px;"><input type="number" id="prot-bfb" min="3" max="120" step="1"></div></div>
+    <div class="row"><span>Fluxo térmico (°C/min):</span><div style="width:110px;"><input type="number" id="prot-trate" min="0.1" max="10" step="0.1"></div></div>
+    <div class="row"><span>Fluxo térmico abs (°C):</span><div style="width:110px;"><input type="number" id="prot-tabs" min="30" max="90" step="1"></div></div>
+    <div class="row"><span>Fluxo margem (°C):</span><div style="width:110px;"><input type="number" id="prot-tbase" min="0.5" max="30" step="0.5"></div></div>
+    <div class="row"><span>Fluxo I mín (A):</span><div style="width:110px;"><input type="number" id="prot-timin" min="0.05" max="2" step="0.05"></div></div>
+    <div class="row"><span>Eletrodo J alvo (mA/cm²):</span><div style="width:110px;"><input type="number" id="prot-jalvo" min="1" max="15" step="0.5"></div></div>
+    <div class="row"><span>Eletrodo J máx (mA/cm²):</span><div style="width:110px;"><input type="number" id="prot-jmax" min="2" max="25" step="0.5"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarProtecoes(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
+      <button class="act" onclick="salvarProtecoes(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+    </div>
+    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Estes valores são LIMITES DE SEGURANÇA (sobrecorrente, tensão, térmica, freeze). Altere só com validação em bancada. Gravados na NVS.</div>
+  </div>
+
+  <div class="box">
+    <h3>Sensores de Temperatura (NTC)</h3>
+    <div class="row"><span>NTC Beta (K):</span><div style="width:110px;"><input type="number" id="sen-beta" min="2000" max="6000" step="25"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarSensores(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar beta</button>
+      <button class="act" onclick="salvarSensores(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Padrão (3950)</button>
+    </div>
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+      <div class="row"><span>Temp controlador (GPIO 32):</span><strong class="kv" id="sen-tctrl">—</strong></div>
+      <div class="row"><span>Temp terminal (GPIO 34):</span><strong class="kv" id="sen-tterm">—</strong></div>
+    </div>
+    <p style="font-size:0.75rem; color:var(--muted); margin-top:6px;">Calibração em bancada: banho quente vs termômetro, ajuste o Beta até as leituras coincidirem (vale para os 2 NTCs).</p>
+  </div>
+
+  <div class="box">
     <h3>Saídas Físicas (bancada)</h3>
     <div class="grid2">
       <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: LIGAR</button>
@@ -165,6 +208,49 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act" onclick="inverterAgora()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Inverter agora</button>
     </div>
     <p style="font-size:0.78rem; color:var(--muted); margin-top:8px;">A inversão ocorre ao atingir a CARGA ALVO (equilibra o desgaste dos eletrodos) ou o TEMPO MÁXIMO, o que vier primeiro — sempre com corrente ativa.</p>
+  </div>
+
+  <div class="box">
+    <h3>Calculadora de Eletrodos (Cu 99,9%)</h3>
+    <div class="row">
+      <span>Bitola da barra:</span>
+      <select id="el-diam" style="width:170px;">
+        <option value="6.35">1/8" (6,35 mm)</option>
+        <option value="9.5">3/8" (9,5 mm)</option>
+        <option value="12.7">1/2" (12,7 mm)</option>
+        <option value="15.875" selected>5/8" (15,9 mm)</option>
+        <option value="19.1">3/4" (19,1 mm)</option>
+        <option value="25.4">1" (25,4 mm)</option>
+      </select>
+    </div>
+    <div class="row">
+      <span>Comprimento imerso (mm):</span>
+      <div style="width:110px;"><input type="number" id="el-comp" min="50" max="600" step="10" value="150"></div>
+    </div>
+    <div class="row">
+      <span>Pares de eletrodos (2 barras/par):</span>
+      <div style="width:110px;"><input type="number" id="el-pares" min="1" max="8" step="1" value="1"></div>
+    </div>
+    <div class="row">
+      <span>Horas de bomba/dia:</span>
+      <div style="width:110px;"><input type="number" id="el-horas" min="1" max="24" step="0.5" value="4.5"></div>
+    </div>
+    <div class="row">
+      <span>PPM alvo:</span>
+      <div style="width:110px;"><input type="number" id="el-ppm" min="0.2" max="0.4" step="0.05" value="0.3"></div>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="calcEletrodo()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-settings"></use></svg> Calcular</button>
+      <button class="act" onclick="salvarEletrodo()" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar eletrodo</button>
+    </div>
+    <div class="aviso" id="el-salvo-aviso" style="display:none; margin-top:8px;"></div>
+    <div class="row"><span>Volume usado nas contas:</span><strong class="kv" id="el-vol-usado">—</strong></div>
+    <div id="el-resultado" style="margin-top:8px; font-size:0.8rem; line-height:1.5; display:none;"></div>
+    <div class="grid2" style="margin-top:6px; display:none;" id="el-aplicar-row">
+      <button class="act" onclick="aplicarEletrodo('demanda')" style="color:#22c55e;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg> Aplicar MANUTENÇÃO</button>
+      <button class="act" onclick="aplicarEletrodo('inicial')" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bolt"></use></svg> Aplicar FASE INICIAL</button>
+    </div>
+    <p style="font-size:0.75rem; color:var(--muted); margin-top:8px;">Recomenda corrente para densidade de 8 mA/cm² (faixa ideal 5–10; pitting acima de 15). O decaimento usado é o valor auto-ajustado pelas suas medições de PPM. Vida útil considera a demanda real da piscina (decay × ppm alvo × volume).</p>
   </div>
 
   <div class="box">
@@ -279,7 +365,8 @@ static const char PAGE_TESTE[] PROGMEM =
   <div class="box">
     <h3>Resistência da Célula por Polaridade (Engenharia)</h3>
     <p class="det" style="margin-bottom:8px;">R = V/I por polaridade, com EMA independente e delta entre polaridades para avaliar desgaste assimétrico dos eletrodos. Parâmetros gravados na NVS.</p>
-    <div class="row"><span>Alpha EMA (suavização):</span><div style="width:110px;"><input type="number" id="res-alpha" min="0.001" max="1" step="0.001"></div></div>
+    <div class="row"><span>Alpha EMA direta:</span><div style="width:110px;"><input type="number" id="res-alpha-dir" min="0.001" max="1" step="0.001"></div></div>
+    <div class="row"><span>Alpha EMA reversa:</span><div style="width:110px;"><input type="number" id="res-alpha-rev" min="0.001" max="1" step="0.001"></div></div>
     <div class="row"><span>Limiar divergência absoluta (%):</span><div style="width:110px;"><input type="number" id="res-limiar-div" min="1" max="200" step="1"></div></div>
     <div class="row"><span>Limiar delta entre polaridades (%):</span><div style="width:110px;"><input type="number" id="res-limiar-delta-pol" min="1" max="200" step="1"></div></div>
     <div class="row"><span>Tempo mínimo calibração (h):</span><div style="width:110px;"><input type="number" id="res-tempo-calib-h" min="0.1" max="24" step="0.1"></div></div>
@@ -291,7 +378,7 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Reiniciar referência dos eletrodos</button>
     </div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
-      <div class="row"><span>Alpha EMA (direta/reversa):</span><strong class="kv" id="res-alpha-atual">—</strong></div>
+      <div class="row"><span>Alpha atual (dir/rev):</span><strong class="kv" id="res-alpha-atual">—</strong></div>
       <div class="row"><span>R média direta:</span><strong class="kv" id="res-media-direta">—</strong> Ω</div>
       <div class="row"><span>R média reversa:</span><strong class="kv" id="res-media-reversa">—</strong> Ω</div>
       <div class="row"><span>Delta entre polaridades:</span><strong class="kv" id="res-delta-pol">—</strong> %</div>
@@ -340,6 +427,44 @@ static const char PAGE_TESTE[] PROGMEM =
   <script>
     const $ = id => document.getElementById(id);
     let est = null, diag = null;
+    let eletrodoSalvo = null;
+    let eletrodoCarregado = false;
+    let eletrodoEditado = false;
+    let versaoEletrodoSalvo = 0;
+    const camposEletrodo = [['el-diam','diam_mm'],['el-comp','comp_mm'],['el-pares','pares']];
+    function atualizarAvisoEletrodo(){
+      const aviso = $('el-salvo-aviso');
+      if (!aviso || !eletrodoSalvo) return;
+      const diferente = camposEletrodo.some(([id,k]) => {
+        const valor = $(id).value.trim();
+        return (valor === '' ? null : Number(valor)) !== eletrodoSalvo[k];
+      });
+      aviso.style.display = diferente ? 'block' : 'none';
+      if (diferente) {
+        aviso.textContent = 'Seleção não salva. Atualmente gravado: ' +
+          eletrodoSalvo.diam_mm.toLocaleString('pt-BR') + ' mm, ' +
+          eletrodoSalvo.comp_mm.toLocaleString('pt-BR') + ' mm, ' +
+          eletrodoSalvo.pares + ' par(es). Use “Salvar eletrodo” para gravar a seleção.';
+      }
+    }
+    function registrarEletrodoSalvo(config, aplicarSelecao){
+      eletrodoSalvo = {};
+      camposEletrodo.forEach(([id,k]) => {
+        if (config[k] == null) return;
+        eletrodoSalvo[k] = Number(config[k]);
+        if (aplicarSelecao) $(id).value = config[k];
+      });
+      eletrodoCarregado = true;
+      if (aplicarSelecao) eletrodoEditado = false;
+      atualizarAvisoEletrodo();
+    }
+    camposEletrodo.forEach(([id]) => {
+      const campo = $(id);
+      ['input','change'].forEach(evento => campo.addEventListener(evento, () => {
+        eletrodoEditado = true;
+        atualizarAvisoEletrodo();
+      }));
+    });
     async function jget(u){ const r = await fetch(u, {cache:'no-store'}); return r.json(); }
     async function jpost(u,b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b||{})}); return r.json(); }
 
@@ -358,6 +483,102 @@ static const char PAGE_TESTE[] PROGMEM =
     }
     async function resetI2C(){ await jpost('/api/i2c/reset', {}); await showAlert('Comunicação com o sensor recuperada.'); }
     async function cenario(n){ await jpost('/api/teste/cenario', {cenario:n}); await showAlert('Cenário injetado: ' + n); }
+
+    // ===== Calculadora de Eletrodos =====
+    let elRec = null;
+    async function salvarVolumeEng(){
+      const v = parseInt($('eng-vol').value) || 0;
+      if (v < 1000 || v > 1000000) { await showAlert('Volume deve estar entre 1.000 e 1.000.000 L.'); return; }
+      await jpost('/api/volume', { volume_litros: v });
+      await showAlert('Volume salvo: ' + v.toLocaleString('pt-BR') + ' L.');
+      lerEstado();
+    }
+    async function salvarProtecoes(padrao){
+      const corpo = padrao ? {padrao_fabrica: true} : {
+        corrente_max_a: parseFloat($('prot-imax').value)||0,
+        tensao_min_v: parseFloat($('prot-vmin').value)||0,
+        tensao_max_v: parseFloat($('prot-vmax').value)||0,
+        temp_max_c: parseFloat($('prot-tmax').value)||0,
+        temp_autoreset_c: parseFloat($('prot-trst').value)||0,
+        sensor_freeze_s: parseInt($('prot-frz').value)||0,
+        bomba_feedback_s: parseInt($('prot-bfb').value)||0,
+        term_rate_c_min: parseFloat($('prot-trate').value)||0,
+        term_abs_c: parseFloat($('prot-tabs').value)||0,
+        term_margem_c: parseFloat($('prot-tbase').value)||0,
+        term_imin_a: parseFloat($('prot-timin').value)||0,
+        eletrodo_j_alvo: parseFloat($('prot-jalvo').value)||0,
+        eletrodo_j_max: parseFloat($('prot-jmax').value)||0
+      };
+      await jpost('/api/eng/protecoes', corpo);
+      await showAlert(padrao ? 'Proteções restauradas aos padrões.' : 'Proteções e limites salvos (NVS).');
+      lerEstado();
+    }
+    async function salvarSensores(padrao){
+      const corpo = padrao ? {padrao_fabrica: true} : { ntc_beta_k: parseFloat($('sen-beta').value)||0 };
+      await jpost('/api/eng/sensores', corpo);
+      await showAlert(padrao ? 'Beta restaurado ao padrão (3950 K).' : 'NTC Beta salvo (NVS).');
+      lerEstado();
+    }
+    async function salvarEletrodo(){
+      const b = { diam_mm: parseFloat($('el-diam').value), comp_mm: parseFloat($('el-comp').value), pares: parseInt($('el-pares').value) };
+      const r = await jpost('/api/eng/eletrodo', b);
+      if (r && r.status === 'ok') {
+        versaoEletrodoSalvo++;
+        registrarEletrodoSalvo(r, true);
+      }
+      await showAlert(r && r.status === 'ok' ? 'Eletrodo salvo (NVS).' : 'Erro ao salvar');
+      lerEstado();
+    }
+    async function calcEletrodo(){
+      const el = $('el-resultado'); const ap = $('el-aplicar-row');
+      el.style.display = 'block';
+      const num = (id, fb) => { const v = parseFloat($(id).value); return isNaN(v) ? fb : v; };
+      const q = 'diam_mm=' + num('el-diam', 12.7) +
+                '&comp_mm=' + num('el-comp', 150) +
+                '&pares=' + (parseInt($('el-pares').value) || 1) +
+                '&h_bomba=' + num('el-horas', 4.5) +
+                '&ppm_alvo=' + num('el-ppm', 0.3) +
+                '&volume_l=' + ((est && typeof est.volume_litros === 'number') ? est.volume_litros : 0);
+      let r = null;
+      try {
+        const resp = await fetch('/api/eng/eletrodo/calc?' + q, {cache:'no-store'});
+        r = await resp.json();
+        if (resp.status !== 200 && !('ok' in r)) { el.innerHTML = '<div class="aviso">⚠️ Servidor respondeu HTTP ' + resp.status + ' — build do firmware desatualizado?</div>'; ap.style.display='none'; return; }
+      } catch(e) {
+        el.innerHTML = '<div class="aviso">⚠️ Falha na requisição: ' + e.message + '</div>'; ap.style.display='none'; return;
+      }
+      if (!r || !r.ok){
+        const eco = r && r.eco ? ' — recebido: ' + JSON.stringify(r.eco) : '';
+        el.innerHTML = '<div class="aviso">⚠️ ' + ((r && r.motivo) || 'Parâmetros inválidos') + eco + '</div>';
+        ap.style.display='none'; return;
+      }
+      elRec = r;
+      const vu = $('el-vol-usado'); if (vu) vu.textContent = Math.round(r.volume_litros).toLocaleString('pt-BR') + ' L';
+      const jOk1 = r.j_demanda_ma_cm2 <= 10 ? '✅' : '⚠️';
+      const jOk2 = r.j_ok ? '✅' : '⚠️ J alta!';
+      el.innerHTML =
+        `<div class="row"><span>Eletrodo (${r.pares} par(es), ${r.area_anodo_cm2.toFixed(0)} cm² anódicos):</span><strong>${r.massa_util_g.toFixed(0)} g úteis</strong></div>` +
+        `<div class="row"><span>▶ MANUTENÇÃO (p/ ${r.h_bomba.toFixed(1)} h/dia):</span><strong style="color:#22c55e;">${r.corrente_demanda_a.toFixed(2)} A → PWM ${r.pwm_demanda_pct.toFixed(0)} %</strong> (J=${r.j_demanda_ma_cm2.toFixed(1)} mA/cm² ${jOk1})</div>` +
+        `<div class="row"><span>▶ FASE INICIAL (J=8, subir ppm):</span><strong style="color:#06b6d4;">${r.corrente_recomendada_a.toFixed(2)} A → PWM ${r.pwm_recomendado_pct.toFixed(0)} %</strong> (J=${r.j_recomendado_ma_cm2.toFixed(1)} ${jOk2})</div>` +
+        `<div class="row"><span>Tempo estimado para atingir ${r.ppm_alvo.toFixed(2)} ppm:</span><strong>${r.horas_fase_inicial.toFixed(1)} h de ionização acumulada</strong></div>` +
+        `<div class="row"><span>PPM usado como início:</span><strong>${r.ppm_atual.toFixed(3)} ppm (estimado)</strong></div>` +
+        `<div class="row"><span>Dosagem p/ manutenção / demanda:</span><strong>${r.capacidade_g_dia.toFixed(1)} / ${r.demanda_g_dia.toFixed(1)} g/dia ${r.demanda_ok ? '✅' : '⚠️'}</strong></div>` +
+        `<div class="row"><span>Vida útil estimada:</span><strong style="color:#06b6d4;">${r.vida_meses.toFixed(1)} meses</strong> (decay ${r.decay_pct.toFixed(1)}%/dia)</div>` +
+        (!r.demanda_ok ? '<div class="aviso">⚠️ Nas ' + r.h_bomba.toFixed(1) + ' h/dia a capacidade não cobre a demanda de manutenção. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia de bomba na corrente da fase inicial — ou aumente pares/bitola.</div>' : '') +
+        '<div class="aviso">O tempo da fase inicial é estimado em horas acumuladas com corrente aplicada; não é o tempo diário da bomba. As horas de bomba/dia servem somente ao cálculo de manutenção. Confirme o PPM com o kit de teste.</div>' +
+        (!r.j_ok ? '<div class="aviso">⚠️ Densidade de corrente acima de 10 mA/cm² na fase inicial: aumente a área (pares/bitola).</div>' : '');
+      ap.style.display = 'grid';
+    }
+    async function aplicarEletrodo(tipo){
+      if (!elRec) return;
+      const inom = (diag && diag.pid && diag.pid.inom) ? diag.pid.inom : ((diag && diag.inom_a) ? diag.inom_a : 1.2);
+      const alvo = (tipo === 'inicial') ? elRec.corrente_recomendada_a : elRec.corrente_demanda_a;
+      const rotulo = (tipo === 'inicial') ? 'FASE INICIAL' : 'MANUTENÇÃO';
+      const pct = Math.max(0, Math.min(100, Math.round(alvo / inom * 100)));
+      await jpost('/api/eng/modo', { acompanha_corrente_pct: pct });
+      await showAlert(`Modo Acompanha ajustado p/ ${rotulo}: ${pct}% (${alvo.toFixed(2)} A de ${inom.toFixed(2)} A nominal).`);
+      lerEstado();
+    }
 
     async function cmdBomba(ligar){
       try { const r = await jpost('/api/eng/bomba', {ligar: ligar}); if (r && r.status === 'erro') await showAlert(r.mensagem || 'Recusado'); } catch(e){}
@@ -579,9 +800,10 @@ static const char PAGE_TESTE[] PROGMEM =
       let corpo;
       if (padrao) corpo = {padrao_fabrica: true};
       else corpo = {
-        alpha_media: parseFloat($('res-alpha').value)||0,
-        limiar_div: parseFloat($('res-limiar-div').value)||0,
-        limiar_delta_pol: parseFloat($('res-limiar-delta-pol').value)||0,
+        alpha_direta: parseFloat($('res-alpha-dir').value)||0,
+        alpha_reversa: parseFloat($('res-alpha-rev').value)||0,
+        limiar_div_pct: parseFloat($('res-limiar-div').value)||0,
+        limiar_delta_pol_pct: parseFloat($('res-limiar-delta-pol').value)||0,
         tempo_calib_h: parseFloat($('res-tempo-calib-h').value)||0
       };
       await jpost('/api/eng/resistencia', corpo);
@@ -709,7 +931,19 @@ static const char PAGE_TESTE[] PROGMEM =
         const btnResetFalha = $('btn-reset-falha');
         const temFalha = (est.estado === 'FAULT') || !!(est.falha_codigo);
         if (btnResetFalha) btnResetFalha.style.display = temFalha ? 'block' : 'none';
+        const ev = $('eng-vol');
+        if (ev && !ev.matches(':focus') && est.volume_litros) ev.value = est.volume_litros;
       }
+      try {
+        const versaoLida = versaoEletrodoSalvo;
+        const ec = await jget('/api/eng/eletrodo');
+        if (versaoLida === versaoEletrodoSalvo) {
+          const aplicarSelecao = !eletrodoCarregado &&
+            !eletrodoEditado &&
+            camposEletrodo.every(([id]) => !$(id).matches(':focus'));
+          registrarEletrodoSalvo(ec, aplicarSelecao);
+        }
+      } catch(e){}
       if (diag) {
         const si = diag.sistema || {};
         $('d-tensao').textContent = (diag.tensao_v||0).toFixed(3);
@@ -784,6 +1018,22 @@ static const char PAGE_TESTE[] PROGMEM =
         $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
       } catch(e){}
       try {
+        const pr = await jget('/api/eng/protecoes');
+        [['prot-imax','corrente_max_a'],['prot-vmin','tensao_min_v'],['prot-vmax','tensao_max_v'],
+         ['prot-tmax','temp_max_c'],['prot-trst','temp_autoreset_c'],['prot-frz','sensor_freeze_s'],
+         ['prot-bfb','bomba_feedback_s'],['prot-trate','term_rate_c_min'],['prot-tabs','term_abs_c'],
+         ['prot-tbase','term_margem_c'],['prot-timin','term_imin_a'],['prot-jalvo','eletrodo_j_alvo'],
+         ['prot-jmax','eletrodo_j_max']]
+          .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && pr[k]!=null) c.value = pr[k]; });
+      } catch(e){}
+      try {
+        const se = await jget('/api/eng/sensores');
+        const sb = $('sen-beta');
+        if (sb && !sb.matches(':focus') && se.ntc_beta_k != null) sb.value = se.ntc_beta_k;
+        const tc = $('sen-tctrl'); if (tc) tc.textContent = (se.temp_controlador_c != null) ? se.temp_controlador_c.toFixed(1) + ' °C' : '—';
+        const tt = $('sen-tterm'); if (tt) tt.textContent = (se.temp_terminal_c != null) ? se.temp_terminal_c.toFixed(1) + ' °C' : '—';
+      } catch(e){}
+      try {
         const m = await jget('/api/eng/modo');
         const mp = $('modo-ac-pct');
         if (mp && !mp.matches(':focus') && m.acompanha_corrente_pct != null) mp.value = m.acompanha_corrente_pct;
@@ -800,9 +1050,9 @@ static const char PAGE_TESTE[] PROGMEM =
       } catch(e){}
       try {
         const r = await jget('/api/eng/resistencia');
-        [['res-alpha','alpha_media'],['res-limiar-div','limiar_div_pct'],['res-limiar-delta-pol','limiar_delta_pol_pct'],['res-tempo-calib-h','tempo_calib_h']]
+        [['res-alpha-dir','alpha_direta'],['res-alpha-rev','alpha_reversa'],['res-limiar-div','limiar_div_pct'],['res-limiar-delta-pol','limiar_delta_pol_pct'],['res-tempo-calib-h','tempo_calib_h']]
           .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && r[k]!=null) el.value = r[k]; });
-        $('res-alpha-atual').textContent = (r && r.alpha_media != null) ? r.alpha_media.toFixed(3) : '—';
+        $('res-alpha-atual').textContent = ((r && r.alpha_direta != null) ? r.alpha_direta.toFixed(3) : '—') + ' / ' + ((r && r.alpha_reversa != null) ? r.alpha_reversa.toFixed(3) : '—');
         $('res-media-direta').textContent = (est && est.resistencia_media_direta_ohm != null) ? est.resistencia_media_direta_ohm.toFixed(1) + ' Ω' : '—';
         $('res-media-reversa').textContent = (est && est.resistencia_media_reversa_ohm != null) ? est.resistencia_media_reversa_ohm.toFixed(1) + ' Ω' : '—';
         $('res-delta-pol').textContent = (est && est.delta_polaridade_pct != null) ? est.delta_polaridade_pct.toFixed(1) + ' %' : '—';

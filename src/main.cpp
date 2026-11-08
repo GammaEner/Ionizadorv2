@@ -19,6 +19,8 @@
 #include "hw_potencia.h"
 #include "hw_ina226.h"
 #include "hw_ntc.h"
+#include "hw_sense_bomba.h"
+#include "fluxo_termico.h"
 #include "sensores.h"
 
 // Módulos de controle
@@ -208,6 +210,26 @@ void setup() {
     cuEficiencia = constrain(cuEficiencia, IonizadorConfig::CU_EFICIENCIA_MIN, IonizadorConfig::CU_EFICIENCIA_MAX);
     cuDecaimentoPctDia = prefs.getFloat("cu_dec", IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA);
     cuDecaimentoPctDia = constrain(cuDecaimentoPctDia, IonizadorConfig::CU_DECAY_MIN_PCT, IonizadorConfig::CU_DECAY_MAX_PCT);
+    // Configuração do eletrodo (calculadora de Engenharia)
+    eletrodoDiamMm = prefs.getFloat("el_diam", 15.875f);
+    eletrodoCompMm = prefs.getFloat("el_comp", 150.0f);
+    eletrodoPares  = prefs.getUChar("el_pares", 1);
+    // Proteções e limites (Engenharia, NVS)
+    protCorrenteMaxA    = prefs.getFloat("prot_imax", IonizadorConfig::CORRENTE_MAX_A_PADRAO);
+    protTensaoMinV      = prefs.getFloat("prot_vmin", IonizadorConfig::TENSAO_MIN_V_PADRAO);
+    protTensaoMaxV      = prefs.getFloat("prot_vmax", IonizadorConfig::TENSAO_MAX_V_PADRAO);
+    protTempMaxC        = prefs.getFloat("prot_tmax", IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO);
+    protTempAutoResetC  = prefs.getFloat("prot_trst", IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO);
+    protSensorFreezeMs  = prefs.getULong("prot_frz", IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS);
+    protBombaFeedbackS  = prefs.getULong("prot_bfb", IonizadorConfig::BOMBA_FEEDBACK_TIMEOUT_S);
+    // Fluxo térmico / eletrodo J / NTC beta
+    termRateLimiteCMin  = prefs.getFloat("term_rate", IonizadorConfig::TERM_RATE_LIMITE_C_MIN);
+    termAbsAlarmeC      = prefs.getFloat("term_abs", IonizadorConfig::TERM_ABS_ALARME_C);
+    termBaselineMargemC = prefs.getFloat("term_base", IonizadorConfig::TERM_BASELINE_MARGEM_C);
+    termCorrenteMinA    = prefs.getFloat("term_imin", IonizadorConfig::TERM_CORRENTE_MIN_A);
+    eletrodoJAlvoMaCm2  = prefs.getFloat("el_jalvo", IonizadorConfig::ELETRODO_J_ALVO_MA_CM2);
+    eletrodoJMaxMaCm2   = prefs.getFloat("el_jmax", IonizadorConfig::ELETRODO_J_MAX_MA_CM2);
+    ntcBetaK            = prefs.getFloat("ntc_beta", IonizadorConfig::NTC_BETA_K);
     ppmUltimaMedida = prefs.getFloat("cu_med_ppm", -1.0f);
     cuMedidaEpoch = prefs.getUInt("cu_med_ep", 0);
     cuMedidaUptime = prefs.getUInt("cu_med_up", 0);
@@ -299,6 +321,8 @@ void setup() {
     Serial.println("Sensor Temp: NTC 10k GPIO 32 (Beta 3950K - VALIDAR EM BANCADA)");
     Serial.println("LED Status: GPIO 23 (Pino limpo sem strapping)");
     Serial.println("Relé Bomba: GPIO 26 (Optoisolado Active-Low)");
+    Serial.println("Sensor Bomba: opto PC817 GPIO 33 (110/220VAC lado da bomba)");
+    Serial.println("NTC Terminal: GPIO 34 (fluxo indireto, lado seco - VALIDAR EM BANCADA)");
     Serial.println("Strapping Pins: GPIO 2, 0, 12, 15 mantidos livres");
     Serial.println("Resistividade: R = V / I com alarme de desvio >50%");
     Serial.printf("Watchdog Wi-Fi: %s (Reseta 15m a 48h, cessa >48h)\n",
@@ -325,8 +349,16 @@ void loop() {
     // 0. Aplica o que a camada de rede pediu (fila de comandos)
     comandosProcessar();
 
+    // 0b. Detecção da bomba externa (opto GPIO 33) + reação dos modos:
+    //     ACOMPANHA_BOMBA segue as bordas; Manual/Semanal verifica o feedback do relé.
+    atualizarSenseBomba();
+    atualizarModoBomba();
+
     // 1. Leitura dos Sensores Digitais e Analógicos
     atualizarLeiturasSensores();
+
+    // 1b. Monitor de fluxo indireto (NTC do terminal, lado seco — GPIO 34)
+    atualizarFluxoTermico();
 
     // 2. Acúmulo do tempo de ionização e Rampa Suave de Corrente / Inversão da Ponte H
     atualizarTempoIonizacao();

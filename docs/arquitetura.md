@@ -11,7 +11,7 @@
 |------|---------|
 | **MCU** | ESP32 DevKit 38 pinos (Arduino-ESP32 core 3.x) |
 | **Topologia** | Corrente Contínua pura (PWM 20 kHz no **LD24AJTA — apenas protótipo**; futuro: conversor Buck dedicado, modelo a definir) + Inversão estática 0 Hz na Ponte H DRV8871 |
-| **Sensores** | INA226 (tensão/corrente high-side, shunt 10 mΩ, I2C 400 kHz), NTC 10k opcional (ADC1) — conversão ratiométrica Beta (B=3950 K padrão, **validar em bancada**) |
+| **Sensores** | INA226 (tensão/corrente high-side, shunt 10 mΩ, I2C 400 kHz), NTC 10k opcional (ADC1 GPIO 32) + **NTC terminal lado seco (GPIO 34, fluxo indireto — v1.2)** + **opto PC817 detecção de bomba 110/220 VAC (GPIO 33 — v1.2)** — conversão ratiométrica Beta (B=3950 K padrão, **validar em bancada**) |
 | **Atuadores** | **LD24AJTA (corrente — protótipo temporário)**, DRV8871 (polaridade), Relé bomba aux. (active-low), LEDs status/falha |
 | **Conectividade** | Wi-Fi STA + AP fallback, mDNS `ionizador.local`, API HTTP Basic Auth, WebServer embarcado |
 | **Persistência** | Preferences (NVS): Wi-Fi, senha API/AP, agenda, volume, PID, tempos, calibrações, histórico Cu |
@@ -274,7 +274,7 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 | `/api/wifi/scan` | GET | Basic | Lista redes (RSSI, criptografia) |
 | `/api/wifi/ap` | POST | Basic | `{senha}` — senha AP |
 | `/api/ppm/calcular` | POST | Basic | `{ppm_atual, ppm_alvo, fase}` → massa/horas |
-| `/api/eng/*` | GET/POST | Basic | Página Engenharia: pid, tempos, inversao, limpeza, cobre, diagnostico, relatorio, reset_fabrica, leds, bomba (só com `FIRMWARE_ENGENHARIA=1`) |
+| `/api/eng/*` | GET/POST | Basic | Página Engenharia: pid, tempos, inversao, limpeza, cobre, **protecoes**, **sensores (NTC beta)**, **eletrodo (calculadora)**, diagnostico, relatorio, reset_fabrica, leds, bomba (só com `FIRMWARE_ENGENHARIA=1`) |
 | `/api/teste/potencia_hab` | POST | Basic | `{habilitada}` — libera/bloqueia potência física (só Engenharia); registra evento na auditoria; recusa com FAULT ativo |
 | `/api/auditoria/exportar.csv` | GET | Basic | CSV histórico falhas |
 | `/api/reset` | POST | Basic | Tenta limpar latch FAULT (valida condições elétricas/térmicas) |
@@ -316,3 +316,49 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 | `WATCHDOG_HARDWARE_ENABLED` | `1` / `0` | Task WDT 30s |
 
 > **Produção**: `FIRMWARE_ENGENHARIA=0` remove ~40 KB flash, não expõe controles de bancada.
+
+---
+
+## 18. Detecção de Bomba Externa e Fluxo Indireto (v1.2)
+
+### 18.1 Módulos novos
+
+| Módulo | Responsabilidade |
+|---|---|
+| `hw_sense_bomba.{h,cpp}` | Leitura do opto PC817 (GPIO 33, LOW = AC presente) + debounce de 400 ms com exigência de estabilidade; publica `bombaSenseBruta`/`bombaExternaLigada` |
+| `fluxo_termico.{h,cpp}` | Monitor de fluxo indireto: EMA do NTC terminal (GPIO 34), taxa °C/min em janela de 1 min, alarme sustentado por 3 min → `E_SEM_FLUXO_TERMICO`; armado só em `RUNNING` com I ≥ 0,3 A, inerte durante limpeza |
+| `modos.cpp :: atualizarModoBomba()` | Bordas da bomba detectada (ACOMPANHA_BOMBA segue o opto; relé GPIO 26 inativo) e timeout de feedback do relé (Manual/Semanal → `E_BOMBA_SEM_TENSAO`) |
+
+### 18.2 Comportamento da FSM no modo ACOMPANHA_BOMBA
+
+- **Borda de subida** do opto → `solicitarInicioIonizacao(false)` (a bomba é externa; o relé não é acionado).
+- **Borda de descida** → `RAMP_DOWN`; a purga pós-ionização (`WAIT_PUMP_POST`) vira **timer de espera** (sem `desligarBombaAux()` — o relé só é tocado quando comanda a bomba).
+
+### 18.3 Matriz de intertravamento (fusão de sinais)
+
+| Bomba (opto) | Corrente | Térmica terminal | Diagnóstico | Ação |
+|---|---|---|---|---|
+| OFF | 0 | — | Ciclo encerrado | Normal |
+| ON | OK | estável | Operação normal | Normal |
+| ON | OK | subida sustentada 3 min | **Sem fluxo real** | `E_SEM_FLUXO_TERMICO` (FAULT latch) |
+| ON (Manual/Semanal, relé) | — | — | Relé sem rede AC | `E_BOMBA_SEM_TENSAO` (FAULT latch, timeout 10 s) |
+| ON | ≈0 (sondagem) | — | Célula sem água | `E_CELULA_SEMA_AGUA` (existente) |
+
+### 18.4 Campos novos em `GET /api/estado`
+
+`bomba_sense` (bruto), `bomba_externa_ligada` (filtrado), `temp_terminal_c` (EMA), `taxa_terminal_c_min`. Buffer JSON: `BUFFER_JSON_ESTATICO_BYTES = 1664`.
+
+### 18.5 Calculadora de eletrodos (v1.2)
+
+`calcularDimensionamentoEletrodo()` (função pura em `cobre.cpp`): dimensiona corrente/PWM por densidade de corrente (alvo 8 mA/cm²) para a bitola/comprimento/pares configurados, verifica demanda de manutenção (decay × ppm_alvo × volume) e estima vida útil. Rotas `/api/eng/eletrodo[*/calc]` (Engenharia) + card na página. `CU_DECAY_PADRAO_PCT_DIA = 5%` com **auto-ajuste** pelas medições PPM (`registrarMedicaoCobre`, EMA α=0.3, clamp 0,5–15%). Estudo completo: `docs/HARDWARE_PROTOTIPO.md` seção 12.
+
+### 18.6 Parâmetros ajustáveis na Engenharia (v1.2)
+
+Constantes de fábrica promovidas a variáveis NVS + rotas/cards (sem recompilar):
+- **`/api/eng/protecoes`** — corrente máx, tensão mín/máx, temp corte/rearme, freeze INA226, feedback da bomba, limiares do fluxo térmico (rate/abs/margem/I mín) e J alvo/máx da calculadora (`prot_*`/`term_*`/`el_j*` na NVS);
+- **`/api/eng/sensores`** — NTC Beta (calibração em bancada dos 2 NTCs, `ntc_beta`);
+- **Alpha por polaridade** — `resistenciaAlphaDireta/Reversa` (NVS `res_al_dir`/`res_al_rev`; `alpha_media` legado aplica aos dois); `calcularTempNTC_C(raw, ok, betaK)` recebe o beta por parâmetro;
+- **Card "Volume da Piscina"** na Engenharia (mesmo parâmetro da aba Configuração, `/api/volume`); a calculadora mostra o volume usado.
+- Pré-existentes: tempos/FSM, rampa, inversão, PID, limpeza, cobre (eficiência/decay), resistência (limiares/calib), modo acompanha, eletrodo (bitola/pares).
+
+> Detalhes de hardware e BoM/custos: `docs/HARDWARE_PROTOTIPO.md`, seções 9–11.

@@ -142,10 +142,34 @@ extern unsigned long msUltimoStrobe;
 #endif
 
 // Parâmetros de resistência da célula (ajustáveis em Engenharia, persistidos na NVS)
-extern float resistenciaAlphaMedia;
+extern float resistenciaAlphaMedia;       // legado/compat: aplica aos dois alphas
+extern float resistenciaAlphaDireta;      // EMA da polaridade direta
+extern float resistenciaAlphaReversa;     // EMA da polaridade reversa
 extern float resistenciaLimiarDivPct;
 extern float resistenciaLimiarDeltaPolPct;
 extern float resistenciaTempoCalibH;
+
+// --- Proteções e limites (Engenharia, NVS — padrões de fábrica em config.h) ---
+extern float protCorrenteMaxA;
+extern float protTensaoMinV;
+extern float protTensaoMaxV;
+extern float protTempMaxC;
+extern float protTempAutoResetC;
+extern uint32_t protSensorFreezeMs;
+extern uint32_t protBombaFeedbackS;
+
+// --- Fluxo térmico (Engenharia, NVS) ---
+extern float termRateLimiteCMin;
+extern float termAbsAlarmeC;
+extern float termBaselineMargemC;
+extern float termCorrenteMinA;
+
+// --- Calculadora de eletrodos (Engenharia, NVS) ---
+extern float eletrodoJAlvoMaCm2;
+extern float eletrodoJMaxMaCm2;
+
+// --- Sensor NTC (Engenharia, NVS — beta pendente de validação em bancada) ---
+extern float ntcBetaK;
 
 // --- Balanceamento de limpeza (1:2:1 por eletrodo) ---
 // Qual eletrodo deve ser limpo na próxima execução BEM-SUCEDIDA.
@@ -213,6 +237,7 @@ extern unsigned long msUltimoAcumuloHorimetro;
 // --- Dosagem de Cobre: modelo Faraday + decaimento + histórico de medições ---
 extern float cuEficiencia;
 extern float cuDecaimentoPctDia;
+extern uint8_t decayAutoMedicoes;   // nº de auto-ajustes já aplicados pelas medições PPM
 extern float massaCuAcumuladaG;
 extern float cuCargaDesdeMedidaAh;
 extern float ppmUltimaMedida;
@@ -225,6 +250,17 @@ extern uint8_t cuHistInd, cuHistTotal;
 extern bool bombaLigada;
 extern unsigned long msInicioFaseBomba;
 extern unsigned long msInicioProbe;
+
+// --- Detecção da bomba externa (opto PC817, GPIO 33) e feedback do relé ---
+extern bool bombaSenseBruta;               // leitura instantânea do opto (LOW = AC presente)
+extern bool bombaExternaLigada;            // estado filtrado (debounce 400 ms)
+extern unsigned long msReleSemConfirmacao; // base do timeout de feedback (Manual/Semanal)
+
+// --- Sensor térmico do terminal (fluxo indireto, NTC lado seco GPIO 34) ---
+extern float sensorTempTerminalC;          // EMA da temperatura do terminal (°C)
+extern float taxaTempTerminalCMin;         // taxa de subida da janela de 1 min (°C/min)
+extern bool fluxoTermicoInvalido;          // leitura do NTC terminal fora da faixa plausível
+extern bool sensorTermHabilitado;          // segue o flag opcional do sensor de temperatura
 
 // --- Temporizações Não-Bloqueantes ---
 extern unsigned long msInicioBoot;
@@ -247,6 +283,11 @@ extern int8_t agendaJanelaAtiva;
 extern bool agendaRodando;
 extern unsigned long msUltimaTentativaReconexao;
 extern bool watchdogSuspensoPorTempo;
+
+// --- Configuração do eletrodo (calculadora de Engenharia, persistida NVS) ---
+extern float eletrodoDiamMm;    // diâmetro da barra (12.7 = 1/2", 15.875 = 5/8", 25.4 = 1")
+extern float eletrodoCompMm;    // comprimento imerso (mm)
+extern uint8_t eletrodoPares;   // nº de pares ânodo+cátodo em paralelo (2 barras por par)
 
 // --- Registro de Falha Ativa ---
 extern const char* codigoFalhaAtiva;

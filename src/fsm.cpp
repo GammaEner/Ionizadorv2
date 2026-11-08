@@ -83,7 +83,9 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::WAIT_PUMP_POST) {
         aplicarSaidaPotencia(0);
         if (millis() - msInicioFaseBomba >= tempoPospurgaS * 1000UL) {
-            desligarBombaAux();
+            // Só toca o relé quando ele comanda a bomba (Manual/Semanal). No modo
+            // Acompanha a Bomba a bomba é externa: WAIT_PUMP_POST é só espera.
+            if (bombaLigada) desligarBombaAux();
             estadoSistema = SystemState::OFF;
             Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
         }
@@ -120,7 +122,7 @@ void atualizarRampaCorrente() {
                 return;
             }
         }
-        if (leituraSensorValida && sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
+        if (leituraSensorValida && sensorCorrenteA > protCorrenteMaxA) {
             registrarFalha("E_SHORT_CIRCUIT", "Sobrecorrente na sondagem inicial (possivel curto-circuito)");
             return;
         }
@@ -196,8 +198,10 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::RAMP_UP && correnteAtualPct == alvoReal) {
         estadoSistema = SystemState::RUNNING;
     } else if (estadoSistema == SystemState::RAMP_DOWN && correnteAtualPct == 0) {
-        // Sequência de desligamento: ionização já em zero; purga a bomba antes de desligá-la
-        if (bombaLigada) {
+        // Sequência de desligamento: ionização já em zero; purga a bomba antes de desligá-la.
+        // No modo Acompanha a Bomba a purga vira timer de espera (a bomba é
+        // externa e pode já ter sido desenergizada pelo timer/contator).
+        if (bombaLigada || modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
             msInicioFaseBomba = millis();
             estadoSistema = SystemState::WAIT_PUMP_POST;
             Serial.println("[SEQ] Ionizacao desligada. Aguardando purga pos-ionizacao...");

@@ -2,6 +2,7 @@
 #include "estado.h"
 #include "hw_ina226.h"
 #include "hw_ntc.h"
+#include "fluxo_termico.h"
 #include "protecoes.h"
 #include "persistencia.h"
 
@@ -36,7 +37,7 @@ void atualizarLeiturasSensores() {
     potenciaEstavaAtiva = potenciaAtiva;
 
     if (leituraSensorValida && potenciaAtiva &&
-        (millis() - msUltimaMudancaSensor >= IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS)) {
+        (millis() - msUltimaMudancaSensor >= protSensorFreezeMs)) {
         leituraSensorValida = false;
         registrarFalha("E_SENSOR_FREEZE", "Leitura do INA226 congelada com potencia aplicada");
         return; // não propaga dados suspeitos para os cálculos
@@ -50,12 +51,28 @@ void atualizarLeiturasSensores() {
     if (sensorTempHabilitado) {
         int rawTemp = analogRead(IonizadorConfig::PIN_SENSOR_TEMP);
         bool tempPlausivel = false;
-        sensorTemperaturaC = calcularTempNTC_C(rawTemp, tempPlausivel);
+        sensorTemperaturaC = calcularTempNTC_C(rawTemp, tempPlausivel, ntcBetaK);
         // Plausibilidade: leitura nos extremos indica sensor aberto/curto-circuito
         sensorTempInvalido = !tempPlausivel; // extremos do ADC ou T fora da faixa calculada
     } else {
         sensorTemperaturaC = IonizadorConfig::TEMP_FALLBACK_PADRAO_C;
         sensorTempInvalido = false;
+    }
+
+    // Leitura do NTC do terminal (fluxo indireto, lado seco — GPIO 34).
+    // Usa o mesmo divisor/conversão Beta do NTC principal e o mesmo flag
+    // opcional (sensor_temp_ativo): com o sensor principal desligado, o
+    // monitor de fluxo térmico fica inerte (fallback neutro 25 °C).
+    sensorTermHabilitado = sensorTempHabilitado;
+    if (sensorTermHabilitado) {
+        int rawTerm = analogRead(IonizadorConfig::PIN_SENSOR_TERM_NTC);
+        bool termPlausivel = false;
+        float tTerm = calcularTempNTC_C(rawTerm, termPlausivel, ntcBetaK);
+        fluxoTermicoInvalido = !termPlausivel;
+        fluxoTermicoAmostra(tTerm);
+    } else {
+        fluxoTermicoInvalido = false;
+        fluxoTermicoAmostra(IonizadorConfig::TEMP_FALLBACK_PADRAO_C);
     }
 
     // Monitoramento da Resistência da Célula (R = V / I) por polaridade
@@ -65,14 +82,14 @@ void atualizarLeiturasSensores() {
     if (potenciaValidaParaResistencia) {
         resistividadeOhm = sensorTensaoV / sensorCorrenteA;
 
-        // Atualiza a EMA da polaridade em uso (alpha ajustável em Engenharia)
+        // Atualiza a EMA da polaridade em uso (alpha por polaridade, Engenharia)
         if (polaridadeDireta) {
-            resistividadeMediaDiretaOhm = (resistividadeMediaDiretaOhm * (1.0f - resistenciaAlphaMedia)) +
-                                          (resistividadeOhm * resistenciaAlphaMedia);
+            resistividadeMediaDiretaOhm = (resistividadeMediaDiretaOhm * (1.0f - resistenciaAlphaDireta)) +
+                                          (resistividadeOhm * resistenciaAlphaDireta);
             resistividadeMediaOhm = resistividadeMediaDiretaOhm; // compatibilidade com relatórios existentes
         } else {
-            resistividadeMediaReversaOhm = (resistividadeMediaReversaOhm * (1.0f - resistenciaAlphaMedia)) +
-                                           (resistividadeOhm * resistenciaAlphaMedia);
+            resistividadeMediaReversaOhm = (resistividadeMediaReversaOhm * (1.0f - resistenciaAlphaReversa)) +
+                                           (resistividadeOhm * resistenciaAlphaReversa);
             resistividadeMediaOhm = resistividadeMediaReversaOhm; // compatibilidade com relatórios existentes
         }
 

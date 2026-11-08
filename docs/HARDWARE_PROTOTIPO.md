@@ -15,6 +15,8 @@
 | **I2C SDA (INA226)** | **GPIO 21** | I2C Dados (400 kHz) | Pino **SDA** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
 | **I2C SCL (INA226)** | **GPIO 22** | I2C Clock (400 kHz) | Pino **SCL** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
 | **Sensor Temp (NTC)** | **GPIO 32** | Entrada Analógica ADC1_CH4 | Divisor NTC 10k ao +3.3V / resistor fixo 10k ao GND + 100 nF cerâmico | **Opcional** (desativável via web → fallback 25°C). Conversão: modelo Beta ratiométrico (B=3950 K padrão — **validar em bancada**) |
+| **Sensor Bomba (Opto PC817)** | **GPIO 33** | Entrada Digital (LOW = AC presente) | Coletor do PC817; lado AC: 2×33 kΩ/1W em série + 1N4007 em antiparalelo nas linhas 110/220 VAC da bomba | Pull-up 10 kΩ ao +3.3V + filtro 10 µF; INPUT_PULLUP interno como redundância (ver seção 9) |
+| **NTC Terminal (fluxo indireto)** | **GPIO 34** | Entrada Analógica ADC1_CH6 (input-only) | Divisor NTC 10k ao +3.3V / 10k ao GND + 100 nF, sensor fixado ao terminal do eletrodo (lado seco) | Mesmo flag opcional do NTC principal; isolar eletricamente do cobre energizado (ver seção 10) |
 | **Relé Bomba Auxiliar** | **GPIO 26** | Saída Digital (Active-Low) | Módulo Relé 5V/12V com optoacoplador | Pull-up 10 kΩ ao +3.3V no pino do opto |
 | **LED Status Onboard** | **GPIO 2** | Saída Digital | LED Azul na placa ESP32 | — |
 | **LED Status Operacional** | **GPIO 23** | Saída Digital | LED Verde no painel via resistor 330Ω | Pino **livre de strapping** |
@@ -259,6 +261,8 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 | Item | v1.0 (Antigo) | v1.1 (Atual) |
 |------|---------------|--------------|
 | Fluxostato | GPIO 33 (contato seco) | **Removido** — intertravamento elétrico via sondagem corrente ≈ 0 |
+| Detecção de bomba | — | **v1.2: opto PC817 GPIO 33** (110/220 VAC lado da bomba) + feedback do relé |
+| Fluxo | — | **v1.2: fluxo indireto** — NTC terminal lado seco GPIO 34 (era reservado p/ backup de tensão) |
 | Modo Choque | 100% PWM bruto, 1–6 h | **Limpeza 1:2:1** corrente regulada PID, 1–30 min |
 | PID | Apenas página Engenharia | **Loop de controle normal** (Manual + Semanal + Limpeza) |
 | I2C Proteção | Contador simples | **Heartbeat janela deslizante + 9 pulsos SCL + freeze detection** |
@@ -270,4 +274,198 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 
 ---
 
-> **Documento vivo** — Atualize a cada release de firmware. Próxima revisão planejada: circuito final Buck dedicado (GPIO 27, 50 kHz + filtro RC no FB) e NTC terminal lado seco (GPIO 33 reservado).
+## 9. Detecção de Bomba Externa — Optoacoplador PC817 (GPIO 33)
+
+### 9.1 Circuito
+
+```
+ L (linha da bomba 110/220 VAC) ──[R1 33k 1W]──[R2 33k 1W]──►|── pin1 PC817
+                                     ┌──|◄── 1N4007 (antiparalelo com o LED)
+                                     │            pin2 ◄── N (outro condutor)
+                                              3.3V
+                                               │
+                                              [10k] pull-up
+                                               ├────────────► GPIO 33
+                                          C do PC817
+                                               │
+                                          [C1 10 µF]
+                                               │
+                                              GND
+```
+
+### 9.2 Dimensionamento
+
+| Parâmetro | Cálculo | Resultado |
+|---|---|---|
+| Corrente no LED (220 VAC, pico 311 V) | (311 − 1,2) / 66 kΩ (2×33k) | ≈ 4,7 mA |
+| Corrente no LED (110 VAC, pico 156 V) | (156 − 1,2) / 66 kΩ | ≈ 2,3 mA |
+| Potência em R1/R2 (220 VAC) | 220² / 66 k ≈ 0,73 W total | 0,37 W por resistor → usar **1 W cada** |
+| Saturação do coletor | CTR do PC817 ≥ 50% a 5 mA | ~1 mA de coletor >> 0,33 mA do pull-up de 10 kΩ ✅ |
+| Filtro anti-ripple | τ = 10 kΩ × 10 µF = 100 ms; meio ciclo (~10 ms) descarrega <10% | Nível estável LOW entre semiciclos ✅ |
+| Debounce digital | `BOMBA_SENSE_DEBOUNCE_MS = 400` (estabilidade exigida) | Imune a repiques de contator ✅ |
+| Isolação | PC817: 5 kVrms | **Creepage ≥ 6 mm** entre lado AC e lado ESP32 na PCB |
+
+### 9.3 Papel por modo de operação
+
+| Modo | Papel do opto (GPIO 33) | Papel do relé (GPIO 26) |
+|---|---|---|
+| **ACOMPANHA_BOMBA** | **Fonte de verdade**: borda de subida → inicia ionização; borda de descida → RAMP_DOWN + timer pós-ionização | Inativo |
+| **MANUAL/AGENDADO** com `bomba_aux_ativa` | **Feedback da saída**: relé ligado sem AC confirmada por `BOMBA_FEEDBACK_TIMEOUT_S` (10 s) → `E_BOMBA_SEM_TENSAO` (latch FAULT) | Comanda a bomba |
+
+### 9.4 Diagnóstico na API
+
+`GET /api/estado` expõe `bomba_sense` (leitura bruta instantânea) e `bomba_externa_ligada` (estado filtrado). Em bancada, energizar/desenergizar a linha AC e observar o log serial `[BOMBA-SENSE]` valida o circuito sem multímetro.
+
+---
+
+## 10. Fluxo Indireto — NTC no Terminal (lado seco, GPIO 34)
+
+**Física**: com fluxo, a água leva o calor da célula; sem fluxo, o calor sobe por condução pelo cobre até o terminal e a temperatura do lado seco sobe de forma sustentada. O firmware (`src/fluxo_termico.cpp`) avalia a **taxa de subida** condicionada à corrente real, não o valor absoluto isolado.
+
+| Parâmetro (`config.h`) | Padrão | Significado |
+|---|---|---|
+| `TERM_RATE_LIMITE_C_MIN` | 0,8 °C/min | Subida sustentada na janela de 1 min |
+| `TERM_ABS_ALARME_C` | 50 °C | Limiar absoluto do lado seco |
+| `TERM_CORRENTE_MIN_A` | 0,3 A | Só avalia com a célula conduzindo |
+| `TERM_BASELINE_MARGEM_C` | 3,0 °C | Terminal > controlador + margem também arma |
+| `TERM_JANELA_SUSTENTADA_MS` | 180 s | Subida sustentada por 3 min → `E_SEM_FLUXO_TERMICO` (latch FAULT) |
+
+**Montagem**: NTC 10k fixado ao terminal/barra de cobre **acima da linha d'água**, com epóxi térmico ou braçadeira + pasta térmica, **isolado eletricamente do cobre** (terminal energizado). Divisor idêntico ao do GPIO 32; conversão reutiliza `calcularTempNTC_C()`. Habilitação atrelada ao mesmo flag opcional do sensor de temperatura (`sensor_temp_ativo`); o monitor fica inerte durante a limpeza 1:2:1 e fora de `RUNNING`.
+
+**⚠️ Validação obrigatória em bancada**: (1) confirmar B=3950 K do NTC em banho quente vs termômetro; (2) calibrar `TERM_RATE_LIMITE_C_MIN` simulando sem-fluxo (bomba ligada, válvula fechada) — os 0,8 °C/min são premissa inicial e dependem da qualidade do acoplamento térmico.
+
+---
+
+## 11. BoM e Estimativa de Custos (protótipo e produção)
+
+### 11.1 Incremento da nova função (opto + NTC terminal)
+
+| Item | Qtde | Preço unit. (R$, varejo BR) | Subtotal |
+|---|---|---|---|
+| PC817 (DIP-4) | 1 | 1,50 | 1,50 |
+| 1N4007 | 1 | 0,20 | 0,20 |
+| Resistor 33 kΩ 1 W metalfilme | 2 | 0,50 | 1,00 |
+| Resistor 10 kΩ ¼ W | 1 | 0,10 | 0,10 |
+| Capacitor 10 µF | 1 | 0,30 | 0,30 |
+| NTC 10k (com folha de dados) | 1 | 1,50 | 1,50 |
+| Resistor 10 kΩ + cap 100 nF (divisor NTC) | — | 0,50 | 0,50 |
+| Conector borna 2 vias (entrada AC) | 1 | 1,50 | 1,50 |
+| **Total incremental** | | | **≈ R$ 7–12** |
+
+> Alternativa H11AA1 (opto bidirecional AC): +R$ 5–8, elimina o 1N4007, conduz nos dois semiciclos — **descartada por custo-benefício**; filtro RC + debounce cobrem o meio-ciclo do PC817.
+
+### 11.2 Cenários de produção
+
+**Cenário A — Protótipo com módulos (comprados no Brasil):**
+
+| Item | Fonte | R$ |
+|---|---|---|
+| ESP32 DevKit 38 pinos | BR | 45–70 |
+| Módulo INA226 | BR/AliExpress | 15–25 |
+| Módulo DRV8871 | BR/AliExpress | 25–45 |
+| LD24AJTA (buck corrente) | AliExpress | 25–40 |
+| Módulo relé 5V optoisolado | BR | 8–15 |
+| Fonte 12 V 2 A + buck 3,3 V | BR | 33–55 |
+| NTCs, passivos, opto, conectores | BR | 15–25 |
+| Fios, caixa, fixação | — | 20–40 |
+| **Total** | | **≈ R$ 190–320** |
+
+**Cenário B — PCB fabricada na China + montagem manual local (recomendado p/ poucas unidades):**
+
+| Item | R$ |
+|---|---|
+| PCB 2 camadas 100×80 mm, 5 un. (JLCPCB/PCBWay: US$2–8 + frete US$15–25) | 60–120 (≈12–25/un.) |
+| Componentes SMD (kit LCSC ou BR: regulador, PC817, passivos) | 30–60 |
+| Partes de potência/through-hole soldadas aqui (DRV8871 SOIC, bornes AC, terminais, relé) | 40–80 |
+| ESP32 (DevKit encaixado ou módulo soldado) | 45–70 |
+| INA226 + fonte 12 V + NTCs + fixação | 60–95 |
+| **Lote 5 un.** | **≈ R$ 235–425 → ≈ 47–85/un.** |
+
+**Cenário C — PCB + PCBA completa na China (montagem na fábrica):**
+
+| Item | R$ |
+|---|---|
+| PCB | 12–25/un. |
+| Setup PCBA + stencil (fixo por lote) | 130–260 |
+| Componentes SMD via LCSC + mão de obra | 40–70/un. |
+| Through-hole/potência soldados localmente (bornes AC, opto sense, relé) | 15–30/un. |
+| ESP32-WROOM | 30–60/un. |
+| **A partir de ~30 un. (setup diluído)** | **≈ R$ 110–180/un.** |
+
+### 11.3 Recomendação custo-benefício
+
+| Cenário | Custo/un. | Quando |
+|---|---|---|
+| A — módulos | 190–320 | Validação de firmware/bancada (fase atual) |
+| **B — PCB chinesa + solda manual híbrida** | **47–85** | **Próxima fase: poucas unidades** |
+| C — PCBA completa | 110–180 (c/ setup) | Somente > 30 unidades |
+
+> **Recomendação**: Cenário B híbrido — fábrica entrega a placa nua ou com só os SMD críticos (PC817, regulador, INA226); a **parte de 110/220 VAC fica 100% sob inspeção local** (creepage ≥ 6 mm, solda, torque dos bornes). O DRV8871 em SOIC-8 é soldável manualmente, eliminando o setup de PCBA.
+
+---
+
+## 12. Dimensionamento de Eletrodos (Cu 99,9%) — estudo v1.2
+
+### 12.1 Área e massa por bitola comercial (barra cilíndrica, 150 mm imersos)
+
+| Bitola | Ø (mm) | Área/barra (cm²) | Massa/barra (g) |
+|---|---|---|---|
+| 1/8" | 6,35 | 30 | 38 |
+| 3/8" | 9,5 | 45 | 85 |
+| 1/2" | 12,7 | 60 | 170 |
+| **5/8"** | **15,9** | **75** | **267** |
+| 3/4" | 19,1 | 90 | 383 |
+| 1" | 25,4 | 120 | 679 |
+
+### 12.2 Densidade de corrente — a restrição dominante
+
+| J (mA/cm²) | Comportamento anódico |
+|---|---|
+| ≤ 5 | Dissolução uniforme, Cu²⁺ solúvel, eficiência alta |
+| **5–10** | **Faixa ideal (alvo do firmware: 8)** |
+| 10–15 | Início de Cu(OH)₂/CuO (lodo, manchas) |
+| > 15 | Pitting, precipitação coloidal, manchas, eficiência cai |
+
+### 12.3 Piscina de 200.000 L — balanço de massa (η ≈ 0,85 → ~1,0 g Cu/Ah)
+
+| Demanda | Massa de Cu |
+|---|---|
+| Fase inicial 0 → 0,5 ppm | 100 g |
+| Manutenção a 5%/dia (padrão v1.2) | 7,5 g/dia ≈ 7,5 Ah/dia |
+
+| Configuração | Corrente | J | Fase inicial | Manutenção |
+|---|---|---|---|---|
+| 1 par ½" | 0,5 A | 8,3 | ~200 h | ~20 h/dia ❌ |
+| **4 pares 5/8"** | **2,5 A** | **8,3** | **~40 h** | **~4 h/dia ✅** |
+
+**Recomendação**: 4 pares de 5/8" (8 barras, ânodos/cátodos em paralelo) a 2,0–2,5 A totais. A inversão de polaridade (FSM, carga alvo em Ah) equilibra o desgaste das 8 barras. Bitolas eletrônica v2.0 (TPS5450 + DRV8874) já dimensionadas para 3 A.
+
+### 12.4 Vida útil do eletrodo
+
+```
+Vida (dias) = M_usável ÷ (Cu demandado/dia)
+M_usável ≈ 85% da massa total das barras (desgaste radial a ~70% do raio + linha d'água)
+Cu demandado/dia = decay% × ppm_alvo × volume(m³) / 1000   [g/dia]
+```
+
+| Cenário de decay | Cu/ano (200 m³) | Vida: 2 barras ½" (~290 g úteis) | Vida: 4 pares 5/8" (~1,8 kg úteis) |
+|---|---|---|---|
+| 1,5%/dia (realista) | ~0,55 kg | ~7 meses | **~3 anos** |
+| 5%/dia (padrão v1.2) | ~1,8 kg | ~2,3 meses | **~12 meses** |
+| 10%/dia (pessimista) | ~3,6 kg | ~1 mês | ~6 meses |
+
+> O firmware v1.2 parte de **5%/dia** e **auto-ajusta** a taxa com as medições de PPM do usuário (EMA α=0.3, clamp 0,5–15%/dia) — `decay_auto_medicacoes` em `/api/estado` mostra quantos ajustes já convergiram.
+
+### 12.5 Calculadora no firmware (Engenharia)
+
+- `GET /api/eng/eletrodo` — config salva + decay atual; `POST` salva bitola/comprimento/pares (NVS: `el_diam`/`el_comp`/`el_pares`).
+- `GET /api/eng/eletrodo/calc?diam_mm=&comp_mm=&pares=&volume_l=&h_bomba=&ppm_alvo=&decay_pct=` → corrente recomendada (A), PWM recomendado (%), J resultante, capacidade vs demanda e vida útil (meses). Função pura: `calcularDimensionamentoEletrodo()` em `src/cobre.cpp`.
+- UI: card "Calculadora de Eletrodos" na página de Engenharia, com botão "Aplicar corrente recomendada ao modo Acompanha".
+- A calculadora é **consultiva** (sugere e adverte J > 10 mA/cm² e demanda insuficiente); o comissionamento permanece livre.
+- **Dois pontos de operação** no resultado: **MANUTENÇÃO** (corrente exata p/ repor a demanda nas horas de bomba indicadas — J resultante ≤ 8) e **FASE INICIAL** (J=8, subir ppm rápido), cada um com botão "Aplicar" que grava o alvo do modo Acompanha. A calculadora estima também as horas acumuladas de ionização para atingir o PPM alvo a partir do PPM atual estimado; as horas de bomba/dia são usadas somente na manutenção. Validar o PPM com kit de teste.
+- Erros nunca são 400 cego: `/calc` sempre responde 200 com `motivo` específico + eco dos valores recebidos (o card exibe ambos) — diferenciável de rota inexistente (build desatualizado).
+- O preview offline (`engenharia.html`) replica essas rotas em `mock/fetch-mock.js` (`eletrodoCalc()`), incluindo o ponto de manutenção.
+
+---
+
+> **Documento vivo** — Atualize a cada release de firmware. Próxima revisão planejada: circuito final Buck dedicado (GPIO 27, 50 kHz + filtro RC no FB).

@@ -82,9 +82,33 @@ uint32_t deadTimeInversaoMs   = IonizadorConfig::DRV8871_DEAD_TIME_MS;
 // no firmware de produção ficam nos padrões de fábrica de config.h)
 // Parâmetros de resistência da célula (ajustáveis em Engenharia, NVS)
 float resistenciaAlphaMedia        = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+float resistenciaAlphaDireta       = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
+float resistenciaAlphaReversa      = IonizadorConfig::RESISTIVIDADE_ALPHA_MEDIA;
 float resistenciaLimiarDivPct      = IonizadorConfig::RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT;
 float resistenciaLimiarDeltaPolPct = IonizadorConfig::RESISTIVIDADE_DELTA_POLARIDADE_LIMIAR_PCT;
 float resistenciaTempoCalibH       = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_MIN_H;
+
+// Proteções e limites (Engenharia, NVS)
+float protCorrenteMaxA    = IonizadorConfig::CORRENTE_MAX_A_PADRAO;
+float protTensaoMinV      = IonizadorConfig::TENSAO_MIN_V_PADRAO;
+float protTensaoMaxV      = IonizadorConfig::TENSAO_MAX_V_PADRAO;
+float protTempMaxC        = IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO;
+float protTempAutoResetC  = IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO;
+uint32_t protSensorFreezeMs = IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS;
+uint32_t protBombaFeedbackS = IonizadorConfig::BOMBA_FEEDBACK_TIMEOUT_S;
+
+// Fluxo térmico (Engenharia, NVS)
+float termRateLimiteCMin   = IonizadorConfig::TERM_RATE_LIMITE_C_MIN;
+float termAbsAlarmeC       = IonizadorConfig::TERM_ABS_ALARME_C;
+float termBaselineMargemC  = IonizadorConfig::TERM_BASELINE_MARGEM_C;
+float termCorrenteMinA     = IonizadorConfig::TERM_CORRENTE_MIN_A;
+
+// Calculadora de eletrodos (Engenharia, NVS)
+float eletrodoJAlvoMaCm2 = IonizadorConfig::ELETRODO_J_ALVO_MA_CM2;
+float eletrodoJMaxMaCm2  = IonizadorConfig::ELETRODO_J_MAX_MA_CM2;
+
+// Sensor NTC (Engenharia, NVS)
+float ntcBetaK = IonizadorConfig::NTC_BETA_K;
 
 uint8_t  rampaIncSubidaPct  = IonizadorConfig::RAMP_INC_PERCENT;
 uint8_t  rampaIncDescidaPct = IonizadorConfig::RAMP_INC_PERCENT;
@@ -187,7 +211,8 @@ unsigned long msUltimoAcumuloHorimetro = 0;
 
 // ---- Dosagem de Cobre: modelo Faraday + decaimento + histórico de medições ----
 float cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;      // fração da carga que vira Cu2+ dissolvido
-float cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA; // perda diária estimada
+float cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA; // perda diária estimada (auto-ajustada)
+uint8_t decayAutoMedicoes = 0;         // nº de auto-ajustes de decaimento aplicados
 float massaCuAcumuladaG = 0.0f;        // massa total de Cu dissolvida (vida útil)
 float cuCargaDesdeMedidaAh = 0.0f;     // carga integrada desde a última medição do usuário
 float ppmUltimaMedida = -1.0f;         // última medição do kit de teste (-1 = nenhuma)
@@ -200,6 +225,17 @@ uint8_t cuHistInd = 0, cuHistTotal = 0;
 bool bombaLigada = false;
 unsigned long msInicioFaseBomba = 0; // início das fases WAIT_PUMP_PRE / WAIT_PUMP_POST
 unsigned long msInicioProbe = 0;     // início das fases PROBING_OVERCURRENT / WAIT_VOLTAGE_STABILIZATION
+
+// Detecção da bomba externa (opto PC817, GPIO 33) e feedback do relé
+bool bombaSenseBruta = false;        // leitura instantânea (LOW = 110/220VAC presente)
+bool bombaExternaLigada = false;     // estado filtrado pelo debounce de 400 ms
+unsigned long msReleSemConfirmacao = 0;
+
+// Sensor térmico do terminal (fluxo indireto, NTC lado seco GPIO 34)
+float sensorTempTerminalC = 25.0f;
+float taxaTempTerminalCMin = 0.0f;
+bool fluxoTermicoInvalido = false;
+bool sensorTermHabilitado = true;    // efetivado a cada ciclo por configPerifericos.sensor_temp_ativo
 
 // Temporizações Não-Bloqueantes
 unsigned long msInicioBoot = 0;
@@ -224,6 +260,11 @@ int8_t agendaJanelaAtiva = -1; // índice da janela em curso (-1 = nenhuma)
 bool agendaRodando = false;    // true quando a AGENDA iniciou a ionização atual
 unsigned long msUltimaTentativaReconexao = 0;
 bool watchdogSuspensoPorTempo = false;
+
+// Configuração do eletrodo (calculadora de Engenharia, persistida NVS)
+float eletrodoDiamMm = 15.875f;  // 5/8" (bitola comercial recomendada p/ grandes volumes)
+float eletrodoCompMm = 150.0f;   // comprimento imerso
+uint8_t eletrodoPares = 1;
 
 // Registro de Falha Ativa
 const char* codigoFalhaAtiva = nullptr;

@@ -108,7 +108,8 @@ namespace IonizadorConfig {
     constexpr float TEMP_CALC_MAX_C = 110.0f;
 
     // Canais Analógicos Backup Opcionais (ADC1 dedicada)
-    constexpr uint8_t PIN_SENSOR_TENSAO_BACKUP   = 34; // ADC1_CH6 (Divisor resistivo de backup)
+    // GPIO 34 repurposeado: NTC do terminal do eletrodo (fluxo indireto, lado seco)
+    constexpr uint8_t PIN_SENSOR_TERM_NTC        = 34; // ADC1_CH6 (NTC 10k lado seco — fluxo indireto)
     constexpr uint8_t PIN_SENSOR_CORRENTE_BACKUP = 35; // ADC1_CH7 (Sensor Hall/Shunt de backup)
 
     // ========================================================================
@@ -126,6 +127,20 @@ namespace IonizadorConfig {
     // Lógica do Relé Optoisolado (Active-Low)
     constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)
     constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
+
+    // ========================================================================
+    // 2b. DETECÇÃO DA BOMBA EXTERNA (110/220 VAC) — PC817 sentido único, GPIO 33
+    // Lado AC: 2x33k/1W em série + 1N4007 em antiparalelo com o LED do opto.
+    // Lado lógico: pull-up 10k + filtro 10 µF (tau ~100 ms contra o ripple de
+    // 50 Hz da condução em meio ciclo) + debounce digital com exigência de
+    // estabilidade. Papel: ACOMPANHA_BOMBA = fonte de verdade (bomba energizada
+    // externamente); MANUAL/AGENDADO com bomba_aux_ativa = feedback da saída do
+    // relé (sem confirmação de AC no prazo -> E_BOMBA_SEM_TENSAO).
+    // ========================================================================
+    constexpr uint8_t PIN_BOMBA_SENSE            = 33;  // Coletor do PC817 (LOW = AC presente)
+    constexpr uint8_t BOMBA_SENSE_NIVEL_LIGADO   = LOW; // Nível lógico com a bomba energizada
+    constexpr uint32_t BOMBA_SENSE_DEBOUNCE_MS   = 400; // Estabilidade exigida p/ mudar o estado filtrado
+    constexpr uint32_t BOMBA_FEEDBACK_TIMEOUT_S  = 10;  // Relé ligado sem AC confirmada -> E_BOMBA_SEM_TENSAO
 
     // ========================================================================
     // RESET DE FÁBRICA POR BOTÃO (segurar no boot apaga a NVS: Wi-Fi/senhas/agenda/volume)
@@ -202,12 +217,18 @@ namespace IonizadorConfig {
     // Fallback de Temperatura quando Desativada
     constexpr float TEMP_FALLBACK_PADRAO_C     = 25.0f; // Temperatura de referência neutra
 
-    // Limites de Segurança Elétrica e Térmica (Padrões de Fábrica)
+    // Limites de Segurança Elétrica e Térmica (Padrões de Fábrica — ajustáveis
+    // na Engenharia via /api/eng/protecoes; NVS)
     constexpr float TENSAO_MIN_V_PADRAO        = 10.5f;
     constexpr float TENSAO_MAX_V_PADRAO        = 13.8f;
     constexpr float CORRENTE_MAX_A_PADRAO      = 1.50f; // Teto operacional seguro para módulo até ~1.2A
     constexpr float TEMP_MAX_OPERA_C_PADRAO    = 60.0f; // Corte térmico por sobretemperatura
     constexpr float TEMP_AUTO_RESET_C_PADRAO   = 50.0f; // Histerese para rearme térmico automático
+    // Limites de ajuste (Engenharia) — não permitir valores inseguros
+    constexpr float PROT_I_MAX_LIMIT_A    = 5.0f;
+    constexpr float PROT_TENSAO_MIN_LIMIT = 5.0f;   // piso: abaixo disso proteção deixa de ser útil
+    constexpr float PROT_TEMP_MAX_LIMIT_C = 95.0f;
+    constexpr float PROT_TEMP_RESET_MAX_C = 90.0f;
 
     // Intertravamento Hidráulico da Bomba Auxiliar (GPIO 26)
     // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS)
@@ -262,6 +283,16 @@ namespace IonizadorConfig {
     constexpr int TEMP_ADC_MIN_PLAUSIVEL = 3;
     constexpr int TEMP_ADC_MAX_PLAUSIVEL = 4092;
 
+    // Fluxo indireto — NTC no terminal do eletrodo, lado seco (GPIO 34).
+    // Física: sem fluxo, o calor da célula sobe pelo cobre e a temperatura do
+    // terminal sobe de forma sustentada. LIMIARES A VALIDAR EM BANCADA
+    // (simulação: bomba ligada com válvula fechada).
+    constexpr float TERM_RATE_LIMITE_C_MIN           = 0.8f;       // subida sustentada (°C/min)
+    constexpr float TERM_ABS_ALARME_C                = 50.0f;      // limiar absoluto do lado seco
+    constexpr float TERM_CORRENTE_MIN_A              = 0.3f;       // só avalia com corrente real
+    constexpr float TERM_BASELINE_MARGEM_C           = 3.0f;       // margem sobre a temp. do controlador
+    constexpr unsigned long TERM_JANELA_SUSTENTADA_MS = 180000UL;  // 3 min de subida sustentada
+
     // ========================================================================
     // 7. LIMPEZA DE ELETRODOS (substitui o antigo "Modo Choque")
     // Corrente ELEVADA e REGULADA pelo PID por tempo CURTO, com esquema de
@@ -307,10 +338,22 @@ namespace IonizadorConfig {
     constexpr float    CU_EFICIENCIA_PADRAO     = 0.90f;  // fração real da carga que vira Cu2+ dissolvido
     constexpr float    CU_EFICIENCIA_MIN        = 0.80f;
     constexpr float    CU_EFICIENCIA_MAX        = 1.00f;
-    constexpr float    CU_DECAY_PADRAO_PCT_DIA  = 10.0f;  // perda diária (filtração/precipitação/diluição)
+    constexpr float    CU_DECAY_PADRAO_PCT_DIA  = 5.0f;   // perda diária (auto-ajustada pelas medições PPM)
     constexpr float    CU_DECAY_MIN_PCT         = 0.0f;
     constexpr float    CU_DECAY_MAX_PCT         = 50.0f;
+    constexpr float    CU_DECAY_AUTO_MIN_PCT    = 0.5f;   // clamp do auto-ajuste pelas medições
+    constexpr float    CU_DECAY_AUTO_MAX_PCT    = 15.0f;
     constexpr uint8_t  CU_HISTORICO_MAX         = 60;     // registros de medição do usuário (NVS)
+
+    // Dimensionamento de eletrodos (calculadora da Engenharia) — ver docs/
+    // HARDWARE_PROTOTIPO.md seção 12. Cob 99,9%, barras cilíndricas.
+    constexpr float    ELETRODO_J_ALVO_MA_CM2   = 8.0f;   // densidade alvo (faixa ideal 5-10)
+    constexpr float    ELETRODO_J_MAX_MA_CM2    = 10.0f;  // teto saudável (pitting >15) — ajustável na Engenharia
+    constexpr float    ELETRODO_J_MAX_LIMIT     = 25.0f;  // limite de ajuste
+    constexpr float    ELETRODO_RHO_CU_G_CM3    = 8.96f;  // densidade do cobre
+    constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.85f;  // fração utilizável (desgaste a ~70% do raio + linha d'água)
+    constexpr float    ELETRODO_I_MIN_A         = 0.3f;
+    constexpr float    ELETRODO_I_MAX_A         = 3.0f;   // compatível com TPS5450/DRV8874 (v2.0)
 
     // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
@@ -356,7 +399,7 @@ namespace IonizadorConfig {
     constexpr const char* API_PASS_PADRAO = "ionizador";
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
-    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1536; // margem p/ /api/estado (antes 1024, perto do limite)
+    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1792; // margem p/ /api/estado (bomba_sense, temp_terminal, decay, eletrodo)
     constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
 

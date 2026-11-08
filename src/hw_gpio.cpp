@@ -1,4 +1,5 @@
 #include "hw_gpio.h"
+#include "hw_sense_bomba.h"
 #include "estado.h"
 
 // ============================================================================
@@ -27,4 +28,9 @@ void inicializarHardware() {
     // ratiometrica do NTC (nao depender do default do core)
     analogReadResolution(12);
     analogSetPinAttenuation(IonizadorConfig::PIN_SENSOR_TEMP, ADC_11db);
+
+    // 5. Detecção da bomba externa (opto PC817, GPIO 33) — entrada isolada das
+    //    linhas 110/220 VAC da bomba; e NTC do terminal lado seco (GPIO 34).
+    inicializarSenseBomba();
+    analogSetPinAttenuation(IonizadorConfig::PIN_SENSOR_TERM_NTC, ADC_11db);
 }

@@ -26,12 +26,12 @@ void verificarProtecoes() {
     // com leitura do INA226 confirmada como confiável; dados obsoletos/fallback
     // não devem mascarar nem disparar falsos positivos.
     if (leituraSensorValida) {
-        if (sensorCorrenteA > IonizadorConfig::CORRENTE_MAX_A_PADRAO) {
+        if (sensorCorrenteA > protCorrenteMaxA) {
             registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
             return;
         }
 
-        if (sensorTensaoV > IonizadorConfig::TENSAO_MAX_V_PADRAO) {
+        if (sensorTensaoV > protTensaoMaxV) {
             registrarFalha("E_OVERVOLTAGE", "Sobretensão de barramento (>13.8V)");
             return;
         }
@@ -40,7 +40,7 @@ void verificarProtecoes() {
         bool emOperacaoAtiva = (estadoSistema == SystemState::RUNNING ||
                                 estadoSistema == SystemState::RAMP_UP ||
                                 estadoSistema == SystemState::RAMP_DOWN);
-        if (sensorTensaoV < IonizadorConfig::TENSAO_MIN_V_PADRAO && emOperacaoAtiva) {
+        if (sensorTensaoV < protTensaoMinV && emOperacaoAtiva) {
             registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
             return;
         }
@@ -54,7 +54,7 @@ void verificarProtecoes() {
     }
     // 4b. Sobretemperatura: entra em espera térmica com rearme automático (histerese).
     // Não é uma falha latcheada: ao esfriar abaixo de TEMP_AUTO_RESET_C_PADRAO, retoma sozinho.
-    if (sensorTempHabilitado && sensorTemperaturaC > IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO) {
+    if (sensorTempHabilitado && sensorTemperaturaC > protTempMaxC) {
         Serial.println("[TEMP] Sobretemperatura. Potencia cortada; aguardando resfriamento (rearme automatico).");
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
@@ -117,11 +117,11 @@ void aplicarResetFalha() {
     // Reset seguro: exige LEITURA VÁLIDA (não apenas valores em cache) e
     // condições elétricas/térmicas confirmadas com histerese.
     bool eletricoOk = leituraSensorValida &&
-                      sensorCorrenteA <= IonizadorConfig::CORRENTE_MAX_A_PADRAO &&
-                      sensorTensaoV >= IonizadorConfig::TENSAO_MIN_V_PADRAO &&
-                      sensorTensaoV <= IonizadorConfig::TENSAO_MAX_V_PADRAO;
+                      sensorCorrenteA <= protCorrenteMaxA &&
+                      sensorTensaoV >= protTensaoMinV &&
+                      sensorTensaoV <= protTensaoMaxV;
     bool termicoOk = !sensorTempHabilitado ||
-                     (!sensorTempInvalido && sensorTemperaturaC < IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO);
+                     (!sensorTempInvalido && sensorTemperaturaC < protTempAutoResetC);
 
     if (eletricoOk && termicoOk) {
         estadoSistema = SystemState::OFF;
