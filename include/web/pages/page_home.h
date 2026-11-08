@@ -1489,30 +1489,17 @@ static const char PAGE_INDEX[] PROGMEM =
         
         // Status da célula para o usuário final (sem expor Ω bruto)
         const statusEl = document.getElementById('diag-r-status');
-        const calibEl = document.getElementById('diag-r-calib');
         if (statusEl) {
-          const temAlarme = alarmeR || alarmePol;
-          if (temAlarme) {
-            statusEl.className = 'badge';
+          statusEl.className = 'badge';
+          if (alarmeR || alarmePol) {
             statusEl.style.background = '#4c0519';
-            statusEl.textContent = 'VERIFICAR ELETRODOS';
+            statusEl.textContent = '⚠️ Eletrodo precisa de atenção';
           } else if (!resCalibrado) {
-            statusEl.className = 'badge';
             statusEl.style.background = '#1e293b';
-            statusEl.textContent = 'CALIBRANDO…';
+            statusEl.textContent = '⏳ Avaliando eletrodo…';
           } else {
-            statusEl.className = 'badge';
             statusEl.style.background = '#064e3b';
-            statusEl.textContent = 'NORMAL';
-          }
-        }
-        if (calibEl) {
-          if (!resCalibrado) {
-            const h = Math.floor(msCalib / 3600000);
-            const m = Math.floor((msCalib % 3600000) / 60000);
-            calibEl.textContent = h + 'h ' + m + 'min de ionização (calibrando…)';
-          } else {
-            calibEl.textContent = 'Referência estabilizada';
+            statusEl.textContent = '✅ Eletrodo saudável';
           }
         }
 
