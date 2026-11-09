@@ -83,11 +83,13 @@ void atualizarRampaCorrente() {
     if (estadoSistema == SystemState::WAIT_PUMP_POST) {
         aplicarSaidaPotencia(0);
         if (millis() - msInicioFaseBomba >= tempoPospurgaS * 1000UL) {
-            // Só toca o relé quando ele comanda a bomba (Manual/Semanal). No modo
-            // Acompanha a Bomba a bomba é externa: WAIT_PUMP_POST é só espera.
-            if (bombaLigada) desligarBombaAux();
+            // Só desliga o relé se a FSM foi quem iniciou a bomba (msInicioFaseBomba != 0)
+            // e a bomba não foi ligada por janela "somente bomba" da agenda.
+            if (bombaLigada && !bombaLigadaPorAgenda && msInicioFaseBomba != 0) {
+                desligarBombaAux();
+            }
             estadoSistema = SystemState::OFF;
-            Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
+            Serial.println("[SEQ] Purga concluida. Sistema em Standby.");
         }
         return;
     }
