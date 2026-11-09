@@ -514,12 +514,7 @@ static const char PAGE_INDEX[] PROGMEM =
       const avisoEl = document.getElementById('manual-modo-aviso');
       const modoAtualEl = document.getElementById('manual-modo-atual');
       if (avisoEl && modoAtualEl) {
-        if (modo === 'MANUAL') {
-          avisoEl.style.display = 'none';
-        } else {
-          avisoEl.style.display = 'block';
-          modoAtualEl.textContent = MODO_NOMES[modo];
-        }
+        avisoEl.style.display = 'none';
       }
     }
 
