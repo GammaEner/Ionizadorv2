@@ -225,8 +225,8 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 
 | GPIO | Função | Proteção |
 |------|--------|----------|
-| 18 | DRV8871 IN1 | Pull-down 10k externo |
-| 19 | DRV8871 IN2 | Pull-down 10k externo |
+| 18 | DRV8874PWPR IN1 | Pull-down 10k externo |
+| 19 | DRV8874PWPR IN2 | Pull-down 10k externo |
 | 25 | **LD24AJTA VI/ADJ (PWM 20kHz) — PROTÓTIPO TEMPORÁRIO** | Pull-down 10k externo |
 | 27 | **Buck dedicado futuro FB (PWM 50kHz + filtro RC)** | Modelo a definir, pull-down 10k |
 | 21 | I2C SDA | Pull-up 4k7 externo |
