@@ -10,8 +10,8 @@
 | :--- | :--- | :--- | :--- | :--- |
 | **PWM Buck LD24AJTA (Protótipo)** | **GPIO 25** | Saída LEDC Ch 2 (20 kHz) | Pino **VI / ADJ** do módulo LD24AJTA | Pull-down 10 kΩ externo ao GND |
 | **PWM Buck Dedicado (Futuro/Final)** | **GPIO 27** | Saída LEDC Ch 3 (50 kHz) | Injeção via filtro RC no pino **FB** do Buck dedicado | Pull-down 10 kΩ externo ao GND (reservado) |
-| **Ponte H IN1** | **GPIO 18** | Saída LEDC Ch 0 (5 kHz / 0 Hz estático) | Pino **IN1** do módulo DRV8871 | Pull-down 10 kΩ externo ao GND |
-| **Ponte H IN2** | **GPIO 19** | Saída LEDC Ch 1 (5 kHz / 0 Hz estático) | Pino **IN2** do módulo DRV8871 | Pull-down 10 kΩ externo ao GND |
+| **Ponte H IN1** | **GPIO 18** | Saída LEDC Ch 0 (5 kHz / 0 Hz estático) | Pino **IN1** do módulo DRV8874PWPR | Pull-down 10 kΩ externo ao GND |
+| **Ponte H IN2** | **GPIO 19** | Saída LEDC Ch 1 (5 kHz / 0 Hz estático) | Pino **IN2** do módulo DRV8874PWPR | Pull-down 10 kΩ externo ao GND |
 | **I2C SDA (INA226)** | **GPIO 21** | I2C Dados (400 kHz) | Pino **SDA** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
 | **I2C SCL (INA226)** | **GPIO 22** | I2C Clock (400 kHz) | Pino **SCL** do sensor INA226 | Pull-up 4.7 kΩ externo ao +3.3V |
 | **Sensor Temp (NTC)** | **GPIO 32** | Entrada Analógica ADC1_CH4 | Divisor NTC 10k ao +3.3V / resistor fixo 10k ao GND + 100 nF cerâmico | **Opcional** (desativável via web → fallback 25°C). Conversão: modelo Beta ratiométrico (B=3950 K padrão — **validar em bancada**) |
