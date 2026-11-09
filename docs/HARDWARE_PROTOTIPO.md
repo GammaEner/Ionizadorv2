@@ -196,7 +196,7 @@
 - [ ] NTC 10k + 100nF em GPIO 32 (ou desativado na web)
 - [ ] **Validar conversão de temperatura em bancada** (banho quente vs. termômetro; B=3950 K é padrão não confirmado do componente)
 - [ ] Fonte 12V estável 11.5–13.5 V sob carga
-- [ ] DRV8871 VM conectado **pós-INA226** (lado alto do shunt)
+- [ ] DRV8874PWPR VM conectado **pós-INA226** (lado alto do shunt)
 - [ ] Eletrodos de cobre: fixação mecânica, sem tensão residual
 - [ ] Dry-run: `POWER_STAGE_ENABLED = false` → sensores OK, sem falhas
 - [ ] Liberação de potência (Engenharia) registra evento na auditoria e é recusada com FAULT ativo
