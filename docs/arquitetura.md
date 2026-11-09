@@ -292,6 +292,7 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 > - PWM 50 kHz no GPIO 27 (LEDC Ch 3) + filtro RC injetando offset no pino **FB** do regulador
 > - Maior precisão de corrente, melhor eficiência, menor ripple, integração mecânica customizada
 > - Eliminação de módulo externo (LD24AJTA) — tudo em PCB próprio
+> - **Alternativa provável na China:** **MP1584EN** (3 A, 1,5 MHz, current-mode, SOIC-8/EPSOP8, baixo custo na LCSC/JLCPCB). Outras opções: AP63203 (3 A, 1,4 MHz) e TPS54331 (mesma família TI do TPS5450).
 > - Pinagem já reservada no firmware (GPIO 27, `PIN_BUCK_FUTURO_CTRL`, `LEDC_CH_BUCK_FUTURO`, `PWM_BUCK_FUTURO_FREQ_HZ = 50000`)
 > - Transição de firmware: apenas troca de canal LEDC e calibração `PID_INOMINAL_A`; PID, FSM, proteções e web **permanecem inalterados**
 
