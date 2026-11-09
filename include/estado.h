@@ -210,6 +210,7 @@ extern float horasDesdeLimpeza;
 // --- Histerese da agenda: janela "consumida" por override manual ---
 extern int8_t agendaJanelaConsumidaDia;
 extern int8_t agendaJanelaConsumidaSlot;
+extern bool bombaLigadaPorAgenda;    // bomba ligada por janela "somente bomba" da agenda
 
 // --- Ponte H / controle de corrente contínua ---
 extern bool polaridadeDireta;
