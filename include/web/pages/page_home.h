@@ -487,11 +487,10 @@ static const char PAGE_INDEX[] PROGMEM =
     // =========================================================================
     // MODO DE OPERAÇÃO DO USUÁRIO (Acompanha a Bomba / Agendado / Manual)
     // =========================================================================
-    const MODO_NOMES = { ACOMPANHA_BOMBA: 'Acompanha a Bomba', AGENDADO: 'Agendado', MANUAL: 'Manual' };
+    const MODO_NOMES = { ACOMPANHA_BOMBA: 'Acompanha a Bomba', AGENDADO: 'Agendado' };
     const MODO_DESC = {
       ACOMPANHA_BOMBA: 'O ionizador segue a energização (junto com a bomba, por timer externo).',
-      AGENDADO: 'Opera apenas nas janelas semanais programadas.',
-      MANUAL: 'Liga somente por comando manual.'
+      AGENDADO: 'Opera apenas nas janelas semanais programadas.'
     };
     const ESTADO_LABEL = {
       BOOT: 'INICIANDO', OFF: 'EM ESPERA', PRE_BOMBA: 'PREPARANDO',
