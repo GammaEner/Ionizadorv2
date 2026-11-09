@@ -12,7 +12,7 @@
 | **MCU** | ESP32 DevKit 38 pinos (Arduino-ESP32 core 3.x) |
 | **Topologia** | Corrente Contínua pura (PWM 20 kHz no **LD24AJTA — apenas protótipo**; futuro: conversor Buck dedicado, modelo a definir — alternativa provável **MP1584EN**) + Inversão estática 0 Hz na Ponte H DRV8874PWPR |
 | **Sensores** | INA226 (tensão/corrente high-side, shunt 10 mΩ, I2C 400 kHz), NTC 10k opcional (ADC1 GPIO 32) + **NTC terminal lado seco (GPIO 34, fluxo indireto — v1.2)** + **opto PC817 detecção de bomba 110/220 VAC (GPIO 33 — v1.2)** — conversão ratiométrica Beta (B=3950 K padrão, **validar em bancada**) |
-| **Atuadores** | **LD24AJTA (corrente — protótipo temporário)**, DRV8871 (polaridade), Relé bomba aux. (active-low), LEDs status/falha |
+| **Atuadores** | **LD24AJTA (corrente — protótipo temporário)**, DRV8874PWPR (polaridade), Relé bomba aux. (active-low), LEDs status/falha |
 | **Conectividade** | Wi-Fi STA + AP fallback, mDNS `ionizador.local`, API HTTP Basic Auth, WebServer embarcado |
 | **Persistência** | Preferences (NVS): Wi-Fi, senha API/AP, agenda, volume, PID, tempos, calibrações, histórico Cu |
 | **Watchdogs** | Task WDT (30 s), Rede refinado (15 min–48 h, cessa >48 h, inativo em AP) |
