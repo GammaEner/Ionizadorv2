@@ -503,13 +503,13 @@ static const char PAGE_INDEX[] PROGMEM =
     function atualizarModoUI(modo) {
       if (!modo || !MODO_NOMES[modo]) return;
       modoUsuarioUI = modo;
-      const map = { ACOMPANHA_BOMBA: 'modo-btn-acompanha', AGENDADO: 'modo-btn-agendado', MANUAL: 'modo-btn-manual' };
+      const map = { ACOMPANHA_BOMBA: 'modo-btn-acompanha', AGENDADO: 'modo-btn-agendado' };
       Object.keys(map).forEach(k => { const el = document.getElementById(map[k]); if (el) el.classList.remove('active'); });
       const ativo = document.getElementById(map[modo]);
       if (ativo) ativo.classList.add('active');
       const nomeEl = document.getElementById('top-modo-nome');
       if (nomeEl) nomeEl.textContent = MODO_NOMES[modo];
-      
+
       // Atualiza aviso de modo incompatível na aba Manual
       const avisoEl = document.getElementById('manual-modo-aviso');
       const modoAtualEl = document.getElementById('manual-modo-atual');
