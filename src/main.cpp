@@ -193,7 +193,7 @@ void setup() {
 
     // Modo de operação do usuário + parâmetros do modo "Acompanha a Bomba"
     modoUsuario = (ModoUsuario)prefs.getUChar("modo_user", (uint8_t)ModoUsuario::ACOMPANHA_BOMBA);
-    if ((uint8_t)modoUsuario > (uint8_t)ModoUsuario::MANUAL)
+    if ((uint8_t)modoUsuario > (uint8_t)ModoUsuario::AGENDADO)
         modoUsuario = ModoUsuario::ACOMPANHA_BOMBA;
     modoAcompanhaCorrentePct = prefs.getUChar("modo_ac_pct", IonizadorConfig::MODO_ACOMPANHA_CORRENTE_PCT_PADRAO);
     if (modoAcompanhaCorrentePct > 100) modoAcompanhaCorrentePct = 100;
