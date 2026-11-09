@@ -27,7 +27,6 @@ enum class ModoOperacao {
 enum class ModoUsuario {
     ACOMPANHA_BOMBA, // default: segue a energização (timer externo em paralelo)
     AGENDADO,        // opera apenas nas janelas semanais habilitadas
-    MANUAL           // opera somente por comando manual explícito
 };
 
 enum class SystemState {
