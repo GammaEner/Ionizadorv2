@@ -37,8 +37,10 @@ void registrarRotasSemanal() {
                 JanelaOperacao &j = agendaSemanal[d][i];
                 if (i) server.sendContent(",");
                 snprintf(bufJanela, sizeof(bufJanela),
-                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
-                    j.habilitada ? "true" : "false", j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
+                    "{\"hab\":%s,\"bomba_sem_ion\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
+                    j.habilitada ? "true" : "false",
+                    j.bomba_sem_ionizacao ? "true" : "false",
+                    j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
                     j.potencia_pwm);
                 server.sendContent(bufJanela);
             }
