@@ -1562,6 +1562,7 @@ static const char PAGE_INDEX[] PROGMEM =
 
         // Exclusão mútua Manual x Choque (estado vindo do ESP32)
         manualAtivoUI = (d.manual_ativo !== undefined) ? d.manual_ativo : false;
+        bombaLigadaSeparadaUI = (d.bomba_por_agenda !== undefined) ? d.bomba_por_agenda : false;
         atualizarBloqueiosModo();
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
