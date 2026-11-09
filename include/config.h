@@ -412,6 +412,7 @@ struct PerifericosConfig {
 // Estrutura de cada janela horária de operação com controle de corrente e periféricos individuais
 struct JanelaOperacao {
     bool habilitada;
+    bool bomba_sem_ionizacao;   // true: aciona somente a bomba, sem ionização
     uint8_t hora_inicio;
     uint8_t minuto_inicio;
     uint8_t hora_fim;
