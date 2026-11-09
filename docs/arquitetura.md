@@ -71,7 +71,7 @@ RUNNING ──┬──► RAMP_DOWN (alvo 0%) ──► WAIT_PUMP_POST ──�
 
 ---
 
-## 4. Inversão Anti-Desgaste (Ponte H DRV8871)
+## 4. Inversão Anti-Desgaste (Ponte H DRV8874PWPR)
 
 | Gatilho | Ação |
 |---------|------|
