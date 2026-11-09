@@ -168,6 +168,16 @@ void atualizarAgendaSemanal() {
             agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
         }
     } else {
+        // Janela fechou: se era "somente bomba", desligar o relé (se foi a agenda quem ligou).
+        if (agendaRodando && agendaDiaAtivo >= 0 && agendaJanelaAtiva >= 0) {
+            JanelaOperacao &j = agendaSemanal[agendaDiaAtivo][agendaJanelaAtiva];
+            if (j.bomba_sem_ionizacao && bombaLigadaPorAgenda) {
+                desligarBombaAux();
+                bombaLigadaPorAgenda = false;
+                Serial.printf("[AGENDA] Janela somente-bomba encerrada (dia %d, slot %d). Bomba desligada.\n",
+                              (int)agendaDiaAtivo, (int)agendaJanelaAtiva);
+            }
+        }
         if (agendaRodando) {
             comandosEnfileirar(Cmd::AGENDA_ENCERROU);
         }
