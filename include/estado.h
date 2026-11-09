@@ -178,7 +178,7 @@ extern bool proximoEletrodoLimpezaDireta;
 
 // --- Limpeza de eletrodos (1:2:1) ---
 extern bool modoLimpezaAtivo;
-extern bool modoManualAtivo;
+extern bool modoManualFuncaoAtiva;   // Função Manual (ionizador) ativada em qualquer modo principal
 extern uint8_t limpezaDuracaoMin;
 extern unsigned long msInicioLimpeza;
 extern ModoOperacao modoOrigemLimpeza;
