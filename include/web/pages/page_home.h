@@ -1158,6 +1158,13 @@ static const char PAGE_INDEX[] PROGMEM =
               <input type="range" min="0" max="100" value="${j.pwm}"
                 oninput="document.getElementById('pwm-val-${idx}').textContent = this.value + '%'; agenda[${diaAtivo}][${idx}].pwm = parseInt(this.value); agendaModificada = true; verificarEExibirAlertaConflito();">
             </div>
+            <div class="win-fields" style="margin-top:8px;">
+              <label class="switch" style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" ${j.bomba_sem_ion ? 'checked' : ''} onchange="agenda[${diaAtivo}][${idx}].bomba_sem_ion = this.checked; agendaModificada = true;">
+                <span class="slider"></span>
+                <span style="font-size:0.72rem; color:var(--muted);">Somente bomba (sem ionização)</span>
+              </label>
+            </div>
             <div id="win-err-${idx}" class="win-error" style="display:none;"></div>
           </div>
         `;
