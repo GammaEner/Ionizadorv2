@@ -139,7 +139,7 @@
 3. **Verifique pull-up 10 kΩ** no pino do optoacoplador do relé (GPIO 26 → +3.3V).
 4. **Conferir shunt 10 mΩ** no INA226 (marcação R010 ou 0.010).
 5. **NTC 10k + 100 nF** em GPIO 32 (se usar sensor temp; caso contrário, desative na web).
-6. **Carga resistiva dummy**: resistor 10–15 Ω / 25–50 W entre OUT1 e OUT2 do DRV8871.
+6. **Carga resistiva dummy**: resistor 10–15 Ω / 25–50 W entre OUT1 e OUT2 do DRV8874PWPR.
 
 ### 5.2 Teste Sem Carga (Dry-Run) — `POWER_STAGE_ENABLED = false` (padrão)
 1. Alimente com 12V. ESP32 sobe AP `IONIZADOR-SMART-AP` (senha `12345678`).
