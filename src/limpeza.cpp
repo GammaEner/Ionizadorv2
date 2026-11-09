@@ -78,14 +78,14 @@ void iniciarLimpeza(ModoOperacao origem) {
         Serial.println("[LIMPEZA] Recusado: limpeza já em andamento.");
         return;
     }
-    if (modoManualAtivo) {
-        Serial.println("[LIMPEZA] Recusado: controle Manual ativo. Desligue o manual antes.");
+    if (modoManualFuncaoAtiva) {
+        Serial.println("[LIMPEZA] Recusado: Função Manual de Ionização ativa. Desligue antes.");
         return;
     }
     modoLimpezaAtivo = true;
-    modoManualAtivo = false;
+    modoManualFuncaoAtiva = false;
     modoOrigemLimpeza = origem;
-    modoAtivo = ModoOperacao::CHOQUE;
+    modoAtivo = ModoOperacao::LIMPEZA;
     msInicioLimpeza = millis();
 
     bool emRepouso = (estadoSistema == SystemState::OFF || estadoSistema == SystemState::BOOT_WAIT);
