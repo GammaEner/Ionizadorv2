@@ -586,30 +586,14 @@ static const char PAGE_INDEX[] PROGMEM =
       
       // A confirmação é obrigatória ao entrar ou sair de Acompanha a Bomba.
       if (modo === 'ACOMPANHA_BOMBA') {
-        let mensagem = 'Ao ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?\n\n' + MODO_DESC.ACOMPANHA_BOMBA;
-        if (manualAtivoUI) {
-          mensagem = 'O modo Manual está ativo (ionizando) e será parado.\n\nAo ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?';
-        } else if (ionizandoUI) {
-          mensagem = 'O sistema está ionizando agora. A troca pode interromper a ionização em curso.\n\nAo ativar "Acompanha a Bomba", a ionização pode iniciar automaticamente quando a bomba externa/timer energizar.\n\nDeseja continuar?';
-        }
+        let mensagem = 'Ao ativar "Acompanha a Bomba", a Função Manual de Ionização e o controle separado de Bomba serão desligados.\n\nDeseja continuar?\n\n' + MODO_DESC.ACOMPANHA_BOMBA;
         if (!(await showConfirm(mensagem))) return;
-        if (manualAtivoUI) {
-          await pararManual();
-          await new Promise(r => setTimeout(r, 300));
-        }
       } else if (modoUsuarioUI === 'ACOMPANHA_BOMBA') {
         let mensagem = 'Deseja sair de "Acompanha a Bomba" e alterar para "' + (MODO_NOMES[modo] || modo) + '"?';
         if (ionizandoUI) {
           mensagem = 'O sistema está ionizando no modo "Acompanha a Bomba". Sair deste modo pode interromper a ionização.\n\nDeseja alterar para "' + (MODO_NOMES[modo] || modo) + '"?';
         }
         if (!(await showConfirm(mensagem))) return;
-      } else if (manualAtivoUI) {
-        // Ao sair do modo Manual ativo, confirme e pare antes de trocar.
-        if (!(await showConfirm('O modo Manual está ativo (ionizando).\n\nDeseja PARAR o modo manual e alterar para "' + (MODO_NOMES[modo] || modo) + '"?\n\n' + (MODO_DESC[modo] || '')))) {
-          return;
-        }
-        await pararManual();
-        await new Promise(r => setTimeout(r, 300));
       } else if (ionizandoUI) {
         if (!(await showConfirm('O sistema está ionizando agora. Trocar para "' + (MODO_NOMES[modo] || modo) + '" pode interromper a ionização em curso. Deseja continuar?'))) {
           return;
@@ -626,7 +610,7 @@ static const char PAGE_INDEX[] PROGMEM =
         atualizarModoUI(d.modo || modo);
         
         // Auto-navegação para aba correspondente ao modo
-        const abaPorModo = { MANUAL: 'manual', AGENDADO: 'semanal' };
+        const abaPorModo = { AGENDADO: 'semanal' };
         if (abaPorModo[modo]) {
           trocarAba(abaPorModo[modo]);
         }
