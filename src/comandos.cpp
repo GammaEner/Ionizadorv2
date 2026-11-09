@@ -55,10 +55,12 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             break;
         }
 
-        case Cmd::MODO_USUARIO:
+        case Cmd::MODO_USUARIO: {
+        if (a != (uint8_t)ModoUsuario::ACOMPANHA_BOMBA && a != (uint8_t)ModoUsuario::AGENDADO) break;
             modoUsuario = (ModoUsuario)a;
             aplicarModoUsuario(false);
             break;
+        }
 
         case Cmd::ALVO_CORRENTE:
             correnteTargetPct = a;
