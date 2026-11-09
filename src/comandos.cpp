@@ -44,11 +44,11 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             agendaRodando = false;
             correnteTargetPct = a;
             if (a > 0) {
-                modoManualAtivo = true;
+                modoManualFuncaoAtiva = true;
                 registrarJanelaConsumidaAgora();
                 solicitarInicioIonizacao(obterPerifericosAtivos().bomba_aux_ativa);
             } else {
-                modoManualAtivo = false;
+                modoManualFuncaoAtiva = false;
                 registrarHistereseManual();
                 estadoSistema = SystemState::RAMP_DOWN;
             }
