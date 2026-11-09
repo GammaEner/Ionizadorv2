@@ -14,9 +14,8 @@ const char* nomeModoUsuario(ModoUsuario m) {
     switch (m) {
         case ModoUsuario::ACOMPANHA_BOMBA: return "ACOMPANHA_BOMBA";
         case ModoUsuario::AGENDADO:        return "AGENDADO";
-        case ModoUsuario::MANUAL:          return "MANUAL";
     }
-    return "MANUAL";
+    return "AGENDADO";
 }
 
 void aplicarModoUsuario(bool noBoot) {
