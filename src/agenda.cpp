@@ -82,7 +82,7 @@ void iniciarJanelaAgenda(int dia, int slot) {
     agendaDiaAtivo = (int8_t)dia;
     agendaJanelaAtiva = (int8_t)slot;
     agendaRodando = true;
-    modoManualAtivo = false;
+    modoManualFuncaoAtiva = false;
     modoAtivo = ModoOperacao::SEMANAL;
 
     // Janela "somente bomba": aciona apenas o relé, sem sequência de ionização.
