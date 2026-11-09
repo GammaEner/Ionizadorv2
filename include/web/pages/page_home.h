@@ -459,7 +459,8 @@ static const char PAGE_INDEX[] PROGMEM =
   <script>
     let diaAtivo = 1; // Segunda
     let modoChoqueAtivo = false;
-    let manualAtivoUI = false; // estado do controle manual informado pelo ESP32
+    let manualAtivoUI = false; // estado da Função Manual de Ionização informado pelo ESP32
+    let bombaLigadaSeparadaUI = false; // estado do botão separado de Bomba
     let ionizandoUI = false;   // true quando ionizando em QUALQUER modo (atualizado pelo polling)
     let tempoRestanteChoqueSeg = 0;
     let intervaloChoqueLocal = null;
