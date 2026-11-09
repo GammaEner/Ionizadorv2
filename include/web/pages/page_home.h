@@ -803,43 +803,42 @@ static const char PAGE_INDEX[] PROGMEM =
     }
 
     // Bloqueios mútuos Manual x Modo Choque + aparência do botão de controle manual
-    // Também desabilita controles manuais quando o modo NÃO é MANUAL
+    // A Função Manual de Ionização pode ser ativada em qualquer modo (Acompanha ou Agendado)
     function atualizarBloqueiosModo() {
       const btnLigar = document.getElementById('btn-manual-ligar');
       const btnParar = document.getElementById('btn-manual-parar');
       const btnChoque = document.getElementById('btn-choque-toggle');
       const slider = document.getElementById('pwm-slider');
+      const btnBomba = document.getElementById('btn-bomba-ligar');
+      const btnBombaTxt = document.getElementById('btn-bomba-ligar-txt');
 
-      const modoNaoManual = modoUsuarioUI !== 'MANUAL';
-      const desabilitarManual = modoChoqueAtivo || modoNaoManual;
+      // Limpeza ativa -> inibe o controle Manual de Ionização
+      const desabilitarManual = modoChoqueAtivo;
 
-      // Manual ativo -> inibe o Modo Choque
       if (btnChoque) {
         btnChoque.disabled = manualAtivoUI;
         btnChoque.style.opacity = manualAtivoUI ? '0.45' : '1';
-        btnChoque.title = manualAtivoUI ? 'Indisponível com o controle Manual ativo' : '';
+        btnChoque.title = manualAtivoUI ? 'Indisponível com Função Manual ativa' : '';
       }
-      // Limpeza ativa OU modo não-Manual -> inibe o controle Manual
       if (slider) slider.disabled = desabilitarManual;
       if (btnLigar) {
         btnLigar.disabled = desabilitarManual;
         btnLigar.style.opacity = desabilitarManual ? '0.45' : '1';
-        if (modoNaoManual) {
-          btnLigar.title = 'Selecione o modo Manual para usar este controle';
-        } else if (modoChoqueAtivo) {
-          btnLigar.title = 'Indisponível durante Limpeza de Eletrodos';
-        } else {
-          btnLigar.title = '';
-        }
+        btnLigar.title = desabilitarManual ? 'Indisponível durante Limpeza de Eletrodos' : '';
         btnLigar.classList.toggle('manual-on', manualAtivoUI);
         btnLigar.innerHTML = manualAtivoUI
           ? '<span class="control-icon" aria-hidden="true">●</span><span>Ativo</span>'
           : '<span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span>';
       }
       if (btnParar) {
-        // Parar sempre disponível se manual ativo (segurança), exceto durante choque
         btnParar.disabled = !manualAtivoUI || modoChoqueAtivo;
         btnParar.style.opacity = modoChoqueAtivo ? '0.45' : '1';
+      }
+
+      // Botão separado Bomba (independente do ionizador)
+      if (btnBomba && btnBombaTxt) {
+        btnBomba.innerHTML = '<span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-plug"></use></svg></span><span id="btn-bomba-ligar-txt">' + (bombaLigadaSeparadaUI ? 'Desligar Bomba' : 'Ligar Bomba') + '</span>';
+        btnBomba.classList.toggle('bomba-on', bombaLigadaSeparadaUI);
       }
     }
 
