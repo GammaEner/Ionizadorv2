@@ -81,10 +81,21 @@ void iniciarJanelaAgenda(int dia, int slot) {
     JanelaOperacao &j = agendaSemanal[dia][slot];
     agendaDiaAtivo = (int8_t)dia;
     agendaJanelaAtiva = (int8_t)slot;
-    correnteTargetPct = j.potencia_pwm;
     agendaRodando = true;
     modoManualAtivo = false;
     modoAtivo = ModoOperacao::SEMANAL;
+
+    // Janela "somente bomba": aciona apenas o relé, sem sequência de ionização.
+    if (j.bomba_sem_ionizacao) {
+        if (configPerifericos.bomba_aux_ativa) {
+            ligarBombaAux();
+            bombaLigadaPorAgenda = true;
+        }
+        Serial.printf("[AGENDA] Janela somente-bomba iniciada (dia %d, slot %d).\n", dia, slot);
+        return;
+    }
+
+    correnteTargetPct = j.potencia_pwm;
     solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
     if (purgaJanelaMin > 0 &&
         (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
