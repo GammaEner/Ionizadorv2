@@ -88,9 +88,10 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             break;
 
         case Cmd::BOMBA:
-            // Acionamento direto só em repouso (mesma regra da rota, agora com força
-            // de lei no ponto de aplicação).
-            if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) break;
+            // Acionamento direto de bomba independente do ionizador.
+            // Recusa apenas em FAULT (segurança) — permite ligar/desligar mesmo
+            // com ionização em curso (coexistência bomba + ionizador).
+            if (estadoSistema == SystemState::FAULT) break;
             if (a) ligarBombaAux();
             else desligarBombaAux();
             break;
