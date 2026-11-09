@@ -63,7 +63,7 @@ Três contratos sustentam a divisão:
 |---|---|
 | `web_base.cpp` | Instância do `WebServer`, HTTP Basic (`autenticado`), anti-CSRF (`origemConfiavel`), `jsonBufferEstatico[1536]` e a **composição** `setupServidorWeb()` |
 | `rotas_estado.cpp` | `/`, `/engenharia`, `/api/estado`, `/api/diagnostico/config`, `/api/reset` |
-| `rotas_manual.cpp` | `/api/volume`, `/api/choque`, `/api/perifericos`, `/api/manual/pwm`, `/api/modo`, `/api/manual/polaridade`¹, `/api/manual/bomba` |
+| `rotas_manual.cpp` | `/api/volume`, `/api/choque` (compat, internamente `LIMPEZA`), `/api/perifericos`, `/api/manual/pwm` (Função Manual), `/api/modo` (ACOMPANHA_BOMBA / AGENDADO), `/api/manual/polaridade`¹, `/api/manual/bomba` (LIGA/DESLIGA BOMBA separado) |
 | `rotas_semanal.cpp` | `/api/semanal` (GET/POST) |
 | `rotas_config.cpp` | `/api/ppm/calcular`, `/api/auth/senha`, `/api/wifi/scan`, `/api/wifi/config`, `/api/wifi/ap` |
 | `rotas_cobre.cpp` | `/api/cobre/{status,registrar,historico,exportar.csv}` |
