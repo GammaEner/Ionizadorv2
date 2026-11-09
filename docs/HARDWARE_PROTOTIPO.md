@@ -365,7 +365,7 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 |---|---|---|
 | ESP32 DevKit 38 pinos | BR | 45–70 |
 | Módulo INA226 | BR/AliExpress | 15–25 |
-| Módulo DRV8871 | BR/AliExpress | 25–45 |
+| Módulo DRV8874PWPR | BR/AliExpress | 25–45 |
 | LD24AJTA (buck corrente) | AliExpress | 25–40 |
 | Módulo relé 5V optoisolado | BR | 8–15 |
 | Fonte 12 V 2 A + buck 3,3 V | BR | 33–55 |
