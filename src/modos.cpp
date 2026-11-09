@@ -20,12 +20,21 @@ const char* nomeModoUsuario(ModoUsuario m) {
 }
 
 void aplicarModoUsuario(bool noBoot) {
-    if (estadoSistema == SystemState::FAULT || modoLimpezaAtivo) return;
+    if (estadoSistema == SystemState::FAULT) return;
+
+    // Regra 3.4: se limpeza ativa e trocando para Acompanha Bomba,
+    // terminar limpeza primeiro antes de aplicar o novo modo.
+    if (modoLimpezaAtivo && modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+        cancelarLimpeza(true);
+    } else if (modoLimpezaAtivo) {
+        return; // limpeza ativa bloqueia outras trocas de modo
+    }
 
     if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
         if (noBoot && estadoSistema == SystemState::BOOT_WAIT) return;
         modoAtivo = ModoOperacao::MANUAL; // rótulo de origem (acionamento local automático)
-        modoManualAtivo = false;          // não bloqueia a limpeza de eletrodos
+        modoManualFuncaoAtiva = false;    // desliga Função Manual ao entrar em Acompanha Bomba
+        desligarBombaAux();               // desliga botão separado de Bomba (se não houver outra razão)
         correnteTargetPct = modoAcompanhaCorrentePct;
         solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
         Serial.println("[MODO] Acompanha a Bomba: ionizacao automatica ativa.");
@@ -38,14 +47,14 @@ void aplicarModoUsuario(bool noBoot) {
         if (agendaJanelaAberta(d, s)) { iniciarJanelaAgenda(d, s); return; }
     }
 
-    // Sem comando automático: encerra a run em curso e aguarda (Manual/Agendado ocioso).
+    // Sem comando automático: encerra a run em curso e aguarda (Agendado ocioso).
     if (estadoSistema != SystemState::OFF && estadoSistema != SystemState::BOOT_WAIT) {
         correnteTargetPct = 0;
-        modoManualAtivo = false;
+        modoManualFuncaoAtiva = false;
         estadoSistema = SystemState::RAMP_DOWN;
     }
     Serial.printf("[MODO] %s: aguardando %s.\n", nomeModoUsuario(modoUsuario),
-                  (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "comando manual");
+                  (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "sem comando automático");
 }
 
 // ============================================================================
