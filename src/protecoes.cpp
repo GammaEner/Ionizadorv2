@@ -80,7 +80,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
     // Corte imediato de potência
     correnteTargetPct = 0;
     correnteAtualPct = 0;
-    modoManualAtivo = false;
+    modoManualFuncaoAtiva = false;
     emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
     aplicarSaidaPotencia(0);
     // Desliga a bomba auxiliar em qualquer falha
