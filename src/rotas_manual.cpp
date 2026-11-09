@@ -160,7 +160,6 @@ void registrarRotasManual() {
                 ModoUsuario novo = modoUsuario; // string desconhecida mantém o modo atual
                 if (strcmp(m, "ACOMPANHA_BOMBA") == 0) novo = ModoUsuario::ACOMPANHA_BOMBA;
                 else if (strcmp(m, "AGENDADO") == 0) novo = ModoUsuario::AGENDADO;
-                else if (strcmp(m, "MANUAL") == 0) novo = ModoUsuario::MANUAL;
                 comandosExecutar(Cmd::MODO_USUARIO, (uint8_t)novo);
                 prefs.putUChar("modo_user", (uint8_t)modoUsuario);
                 Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
