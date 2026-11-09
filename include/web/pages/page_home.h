@@ -666,18 +666,8 @@ static const char PAGE_INDEX[] PROGMEM =
 
     async function iniciarManual() {
       if (modoChoqueAtivo) {
-        exibirToast("Modo Choque ativo: desligue-o para usar o controle Manual.", "aviso");
+        exibirToast("Desligue a Limpeza de Eletrodos antes de ativar a Função Manual de Ionização.", "aviso");
         return;
-      }
-      
-      // Bloqueio: só permite iniciar manual se o modo selecionado for MANUAL
-      if (modoUsuarioUI !== 'MANUAL') {
-        if (!(await showConfirm('O modo atual é "' + MODO_NOMES[modoUsuarioUI] + '".\n\nPara usar o controle manual, o modo deve ser "<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Manual".\n\nDeseja alternar para o modo Manual agora?'))) {
-          return;
-        }
-        await selecionarModo('MANUAL');
-        // Aguarda a troca de modo ser processada
-        await new Promise(r => setTimeout(r, 500));
       }
       
       const pwm = parseInt(document.getElementById('pwm-slider').value);
