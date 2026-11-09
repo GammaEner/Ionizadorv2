@@ -712,6 +712,30 @@ static const char PAGE_INDEX[] PROGMEM =
     }
 
     // =========================================================================
+    // CONTROLE SEPARADO DE BOMBA (LIGA/DESLIGA independente do Ionizador)
+    // =========================================================================
+    async function toggleBombaSeparada() {
+      const ligar = !bombaLigadaSeparadaUI;
+      try {
+        const res = await fetch('/api/manual/bomba', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ligar: ligar ? 1 : 0})
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          exibirToast(d.mensagem || "Falha ao controlar bomba", "erro");
+          return;
+        }
+        bombaLigadaSeparadaUI = d.bomba_ligada === true;
+        atualizarBloqueiosModo();
+        exibirToast(bombaLigadaSeparadaUI ? "Bomba ligada" : "Bomba desligada", "sucesso");
+      } catch (e) {
+        exibirToast("Sem comunicação com o ESP32.", "erro");
+      }
+    }
+
+    // =========================================================================
     // BLOCO 1A: MODO CHOQUE INTERTRAVADO (1-6H, 100% PWM, CONTAGEM REGRESSIVA)
     // =========================================================================
     async function toggleModoChoque() {
