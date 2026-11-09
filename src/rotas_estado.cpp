@@ -123,7 +123,7 @@ void registrarRotasEstado() {
             modoLimpezaAtivo ? "true" : "false",
             (unsigned)restanteChoqueS,
             configPerifericos.bomba_aux_ativa ? "true" : "false",
-            modoManualAtivo ? "true" : "false",
+            modoManualFuncaoAtiva ? "true" : "false",
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
             WiFi.SSID().c_str(),
             WiFi.localIP().toString().c_str(),
