@@ -19,7 +19,7 @@
 enum class ModoOperacao {
     MANUAL,
     SEMANAL,
-    CHOQUE
+    LIMPEZA
 };
 
 // Modo de operação escolhido pelo usuário (persistido na NVS). É separado de
