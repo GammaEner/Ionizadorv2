@@ -94,7 +94,7 @@ static const char PAGE_INDEX[] PROGMEM =
     </div>
   </div>
 
-  <!-- SELETOR DE MODO DE OPERAÇÃO (MANUAL · AGENDADO · ACOMPANHA A BOMBA) -->
+  <!-- SELETOR DE MODO DE OPERAÇÃO (ACOMPANHA A BOMBA · AGENDADO) -->
   <div class="modo-hint">Selecione o modo de funcionamento</div>
   <div class="modo-bar" id="modo-bar">
     <button class="modo-btn active" id="modo-btn-acompanha" onclick="selecionarModo('ACOMPANHA_BOMBA')">
@@ -102,9 +102,6 @@ static const char PAGE_INDEX[] PROGMEM =
     </button>
     <button class="modo-btn" id="modo-btn-agendado" onclick="selecionarModo('AGENDADO')">
       <span class="modo-ico"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-calendar-time"></use></svg></span><span class="modo-txt">Agendado</span>
-    </button>
-    <button class="modo-btn" id="modo-btn-manual" onclick="selecionarModo('MANUAL')">
-      <span class="modo-ico"><svg class="icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg></span><span class="modo-txt">Manual</span>
     </button>
   </div>
 
