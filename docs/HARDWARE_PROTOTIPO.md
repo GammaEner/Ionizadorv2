@@ -84,6 +84,8 @@
 > **Futuramente será substituído por um conversor Buck dedicado (modelo a definir),
 > com controle via PWM filtrado (RC) injetando offset no pino FB do regulador,
 > operando a 50 kHz (GPIO 27, LEDC Ch 3), para maior precisão, eficiência e integração mecânica.**
+>
+> **Alternativa provável (v2.0):** **MP1584EN** (buck síncrono 3 A, 1,5 MHz, current-mode, SOIC-8/EPSOP8), disponível na LCSC/JLCPCB a baixo custo. Frequência alta permite filtro RC pequeno no FB, mantendo a resposta rápida do PID de corrente fechado pelo INA226. Outras opções na China: AP63203 (Diodes Inc., 3 A, 1,4 MHz) e TPS54331 (TI, mesma família do TPS5450, frequência ajustável).
 
 * **VCC / VIN:** Conectado diretamente nos +12V da fonte principal.
 * **GND:** Ponto comum com o terra do ESP32 e da fonte 12V.
