@@ -66,7 +66,7 @@ void aplicarModoUsuario(bool noBoot) {
 //   • Borda de descida -> desce a corrente (RAMP_DOWN); a FSM conclui com o
 //     timer pós-ionização (WAIT_PUMP_POST vira espera, sem tocar o relé).
 //
-// MANUAL/AGENDADO com bomba_aux_ativa: o relé (GPIO 26) comanda a bomba e o
+// AGENDADO com bomba_aux_ativa: o relé (GPIO 26) comanda a bomba e o
 // opto vira FEEDBACK da saída — relé ligado sem 110/220 VAC confirmada dentro
 // do prazo -> E_BOMBA_SEM_TENSAO (latch FAULT: corta potência e bomba).
 // ============================================================================
