@@ -1,4 +1,3 @@
-
 <style>
   :root {
     color-scheme: dark;
@@ -35,7 +34,6 @@
     body { padding: 12px; }
   }
 </style>
-
 <style>
   .icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
 
@@ -614,7 +612,6 @@
   .win-slider-header { font-weight: 500; }
   .card-label { color: #c1ccdc; font-weight: 500; }
 </style>
-
 <style>
   #modal-backdrop {
     position: fixed; inset: 0;
@@ -660,7 +657,6 @@
   #modal-btn-ok { background: var(--cyan); color: #020617; box-shadow: 0 0 12px var(--cyan-glow); }
   #modal-btn-ok:active { background: #0891b2; }
 </style>
-
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -698,7 +694,6 @@
     #pwm-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
     #pwm-slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
   </style>
-
 <script>
   const $m = id => document.getElementById(id);
   let modalResolve = null;
@@ -768,7 +763,6 @@
   window.showConfirm = (msg, title = 'Confirmação') => modalShow({title, message: msg, type: 'confirm'});
   window.showPrompt = (msg, title = 'Entrada', def = '') => modalShow({title, message: msg, type: 'prompt', input: true});
 </script>
-
 <script>
   // =========================================================================
   // FEEDBACK VISUAL NÃO-BLOQUEANTE (SISTEMA DE TOASTS LEVES)
@@ -835,7 +829,6 @@
     return digitos ? parseInt(digitos, 10) : 0;
   }
 </script>
-
 <script>
   // Rastreamento resiliente de conexão e heartbeat com o ESP32
   let ultimaAtualizacaoSucesso = Date.now();
@@ -880,10 +873,8 @@
       String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
   }
 </script>
-
 </head>
 <body>
-
 <svg id="tabler-icons" xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
   <symbol id="tabler-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5" />
@@ -1028,7 +1019,6 @@
   <path d="M11 12h1v4h1" />
   </symbol>
 </svg>
-
 
 
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2619,6 +2609,5 @@ return resp({ status: 'ok', mock: true });
     lerEstado();
     setInterval(lerEstado, 2000);
   </script>
-
 </body>
 </html>

@@ -79,7 +79,7 @@ void iniciarLimpeza(ModoOperacao origem) {
         return;
     }
     if (modoManualFuncaoAtiva) {
-        Serial.println("[LIMPEZA] Recusado: Função Manual de Ionização ativa. Desligue antes.");
+        Serial.println("[LIMPEZA] Recusado: Função Manual de Ionização ativa. Desligue o modo manual antes.");
         return;
     }
     modoLimpezaAtivo = true;
