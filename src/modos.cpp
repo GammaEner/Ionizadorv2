@@ -85,7 +85,7 @@ void atualizarModoBomba() {
                     estadoSistema == SystemState::RAMP_UP)) {
             Serial.println("[MODO] Bomba externa desenergizada: encerrando ionizacao.");
             correnteTargetPct = 0;
-            modoManualAtivo = false;
+            modoManualFuncaoAtiva = false;
             estadoSistema = SystemState::RAMP_DOWN;
         }
         ultimaBombaDetectada = atual;
