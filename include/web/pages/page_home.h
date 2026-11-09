@@ -1612,6 +1612,7 @@ static const char PAGE_INDEX[] PROGMEM =
         if (d && Array.isArray(d.agenda) && d.agenda.length === 7) {
           agenda = d.agenda.map(dia => dia.map(j => ({
             hab: !!j.hab,
+            bomba_sem_ion: !!j.bomba_sem_ion,
             ini: j.ini || "00:00",
             fim: j.fim || "00:00",
             pwm: (typeof j.pwm === 'number') ? j.pwm : 100
