@@ -186,6 +186,7 @@ float horasDesdeLimpeza = 0.0f;   // horas de ionização acumuladas desde a úl
 // --- Histerese da agenda: janela "consumida" por override manual ---
 int8_t agendaJanelaConsumidaDia = -1;
 int8_t agendaJanelaConsumidaSlot = -1;
+bool bombaLigadaPorAgenda = false;   // bomba ligada por janela "somente bomba" da agenda
 
 // Controle de Corrente Contínua (LD24AJTA / Buck Driver) e DRV8871
 bool polaridadeDireta = true; // true = IN1 ativo (100%), false = IN2 ativo (100%)
