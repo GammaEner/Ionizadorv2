@@ -226,6 +226,7 @@ bool parsearAgendaJSON(const char* corpo) {
                 j.minuto_fim = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
             }
             j.potencia_pwm = (uint8_t)constrain(jsonInteiro(obj, "pwm", 100), 0, 100);
+            j.bomba_sem_ionizacao = (jsonBooleano(obj, "bomba_sem_ion") == 1);
         }
         p = fe + 1;
         if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }
