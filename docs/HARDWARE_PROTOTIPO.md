@@ -379,7 +379,7 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 |---|---|
 | PCB 2 camadas 100×80 mm, 5 un. (JLCPCB/PCBWay: US$2–8 + frete US$15–25) | 60–120 (≈12–25/un.) |
 | Componentes SMD (kit LCSC ou BR: regulador, PC817, passivos) | 30–60 |
-| Partes de potência/through-hole soldadas aqui (DRV8871 SOIC, bornes AC, terminais, relé) | 40–80 |
+| Partes de potência/through-hole soldadas aqui (DRV8874PWPR HTSSOP-20 com PowerPAD, bornes AC, terminais, relé) | 40–80 |
 | ESP32 (DevKit encaixado ou módulo soldado) | 45–70 |
 | INA226 + fonte 12 V + NTCs + fixação | 60–95 |
 | **Lote 5 un.** | **≈ R$ 235–425 → ≈ 47–85/un.** |
