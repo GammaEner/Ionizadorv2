@@ -138,8 +138,9 @@ void registrarRotasManual() {
                 }
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
-                 correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s,\"funcao_manual_ativa\":%s}",
+                 correnteTargetPct, potenciaManualPct, modoManualFuncaoAtiva ? "true" : "false",
+                 modoManualFuncaoAtiva ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
