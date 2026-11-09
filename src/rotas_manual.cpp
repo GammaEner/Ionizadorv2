@@ -181,12 +181,31 @@ void registrarRotasManual() {
     });
 #endif
 
-    // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
+    // 13. Controle separado de Bomba (LIGA/DESLIGA independente do Ionizador)
     server.on("/api/manual/bomba", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        comandosExecutar(Cmd::BOMBA_TOGGLE);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            int ligar = jsonBooleano(corpo, "ligar");
+            int acao = jsonBooleano(corpo, "acao");
+            if (ligar >= 0) {
+                comandosExecutar(ligar ? Cmd::BOMBA : Cmd::BOMBA, (uint8_t)(ligar == 1));
+            } else if (acao >= 0) {
+                comandosExecutar(Cmd::BOMBA, (uint8_t)(acao == 1));
+            } else {
+                comandosExecutar(Cmd::BOMBA_TOGGLE);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s,\"bomba_por_agenda\":%s}",
+                 bombaLigada ? "true" : "false",
+                 bombaLigadaPorAgenda ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
