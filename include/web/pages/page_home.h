@@ -546,16 +546,7 @@ static const char PAGE_INDEX[] PROGMEM =
       let text = '';
       let detail = '';
 
-      if (modo === 'MANUAL') {
-        icon = 'hand-stop';
-        if (ionizando) {
-          text = 'Manual ativo · IONIZANDO';
-          detail = pwmAtual + '%';
-        } else {
-          text = 'Manual · parado';
-          detail = 'Aguardando comando';
-        }
-      } else if (modo === 'AGENDADO') {
+      if (modo === 'AGENDADO') {
         icon = 'calendar-time';
         // Se firmware expõe agenda_rodando, usa; senão calcula localmente
         const agendaRodando = d.agenda_rodando === true;
