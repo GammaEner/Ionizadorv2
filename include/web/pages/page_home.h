@@ -170,9 +170,10 @@ static const char PAGE_INDEX[] PROGMEM =
         </div>
       </div>
 
-      <div class="manual-control-actions" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+      <div class="manual-control-actions" style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; margin-top:12px;">
         <button id="btn-manual-ligar" class="btn-act btn-start control-action" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span></button>
         <button id="btn-manual-parar" class="btn-act btn-stop control-action" onclick="pararManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg></span><span>Parar</span></button>
+        <button id="btn-bomba-ligar" class="btn-act btn-aux control-action" onclick="toggleBombaSeparada()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-plug"></use></svg></span><span id="btn-bomba-ligar-txt">Ligar Bomba</span></button>
       </div>
 
     </div>
