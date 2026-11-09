@@ -101,17 +101,18 @@
   * 5 falhas consecutivas **OU** taxa ≥ 25% em janela 10 s **OU** 2 s sem leitura válida → dispara 9 pulsos clock em SCL (GPIO 22) + condição STOP → retry → se persistir: latch `E_I2C_FAILURE` + corte potência imediato.
   * Detecção de leitura **congelada**: par V/I bit-exato sem variação por 30 s com potência aplicada → `E_SENSOR_FREEZE`.
 
-### 3.3 Módulo Ponte H DRV8871
+### 3.3 Módulo Ponte H DRV8874PWPR (substituto do DRV8871)
 * **VM:** Recebe a linha positiva já regulada em corrente que sai do INA226 (pós-shunt).
 * **GND:** Retorno ao terra de potência (comum com ESP32 e fonte 12V).
 * **IN1 (GPIO 18) e IN2 (GPIO 19):** Comutação **estática a 0 Hz** durante o ciclo de ionização (nível lógico estável).
   * Pull-downs 10 kΩ externos garantem Hi-Z (desligado) durante boot/reset.
   * **Inversão de polaridade** com dead-time 2000 ms:
-    1. Corrente → 0 no LD24AJTA (duty 0%)
+    1. Corrente → 0 no módulo buck (duty 0%)
     2. IN1=0, IN2=0 (Hi-Z) por 2000 ms
     3. Inverte lado ativo (IN1↔IN2)
     4. Retoma rampa de corrente
 * **OUT1 e OUT2:** Conectados diretamente aos dois eletrodos de cobre da tubulação.
+* **Nota:** O DRV8874PWPR usa pacote HTSSOP-20 com PowerPAD; exige vias térmicas e área de cobre para dissipação em PCB própria. Não é drop-in num módulo/mezzanine desenhado para DRV8871.
 
 ---
 
