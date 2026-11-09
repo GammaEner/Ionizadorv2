@@ -144,11 +144,10 @@ static const char PAGE_INDEX[] PROGMEM =
     <div class="section-box">
       <div class="section-title">Controle Manual de Ionização</div>
       
-      <!-- Aviso quando modo não é MANUAL -->
+      <!-- Aviso quando modo não permite iniciar ionização manual -->
       <div id="manual-modo-aviso" style="display:none; padding:10px; background:#1e293b; border:1px solid var(--border); border-radius:8px; margin-bottom:10px; color:var(--amber); font-size:0.7rem; line-height:1.5;">
-        <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Modo incompatível:</strong> O controle manual só funciona no modo <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Manual</strong>.<br>
-        Modo atual: <span id="manual-modo-atual" style="color:var(--cyan);"></span>.<br>
-        <button onclick="selecionarModo('MANUAL')" style="margin-top:8px; padding:6px 12px; background:var(--cyan); color:#020617; border:none; border-radius:6px; font-weight:700; font-size:0.7rem;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-hand-stop"></use></svg> Alternar para Modo Manual</button>
+        <strong><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Função Manual indisponível:</strong> a Função Manual (ionizador) e a Limpeza de Eletrodos são intertravadas quando há uma <strong>Limpeza em andamento</strong> ou falha ativa.<br>
+        Status: <span id="manual-modo-atual" style="color:var(--cyan);"></span>.
       </div>
       
       <div class="slider-container">
