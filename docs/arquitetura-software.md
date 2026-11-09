@@ -243,3 +243,54 @@ só para si; a rede vive no core 0, junto do Wi-Fi/lwIP.
 5. Rotas novas entram no `rotas_*.cpp` do domínio + `registrarRotas*()` correspondente;
    rota de bancada fica sob `#if FIRMWARE_ENGENHARIA`.
 6. `web_pages.h` só em quem serve HTML.
+
+---
+
+## 8. Reavaliação dos Modos de Operação — planejado para v05.1
+
+> Este documento descreve o estado atual. As mudanças abaixo estão **planejadas** em
+> `docs/plano_reavaliacao_modos_operacao.md` e ainda não foram implementadas no código.
+
+### 8.1 Modos de operação principais
+
+`ModoUsuario` passa a ter apenas dois valores:
+
+| Valor | Comportamento |
+|---|---|
+| `ACOMPANHA_BOMBA` | Segue a bomba externa (opto GPIO 33). GPIO 33 ativo aciona ionização; inativo encerra via `RAMP_DOWN`. |
+| `AGENDADO` | Opera apenas nas janelas semanais habilitadas. GPIO 33 é ignorado. |
+
+O valor `MANUAL` deixa de existir como modo principal. A **Função Manual** (ionização e/ou bomba) é uma função separada que pode ser ativada em qualquer um dos dois modos acima.
+
+### 8.2 Função Manual
+
+- Pode ser ligada em `ACOMPANHA_BOMBA` ou `AGENDADO`.
+- Botão Iniciar Manual: mantém a lógica atual — se `configPerifericos.bomba_aux_ativa` estiver selecionado na aba Config, liga **Ionizador + Bomba** juntos.
+- Novo botão separado **LIGA BOMBA / DESLIGA BOMBA**: aciona só o relé GPIO 26, independente do ionizador.
+- Prioridade sobre janela de agenda ativa: a janela vira "consumida" (mecanismo existente). Ao desligar a Manual, a agenda **não** retoma naquela janela; aguarda a próxima.
+
+### 8.3 Troca para Acompanha Bomba
+
+- Desliga a Função Manual de Ionização e o botão separado de Bomba.
+- Se uma **Limpeza** estiver ativa: termina a limpeza primeiro, depois:
+  - GPIO 33 inativo → desliga tudo, aguarda GPIO ativar.
+  - GPIO 33 ativo → mantém ionização ativa enquanto GPIO estiver ativo.
+
+### 8.4 Limpeza (ex-CHOQUE)
+
+- `ModoOperacao::CHOQUE` renomeado para `LIMPEZA`.
+- Continua na ABA Manual como função separada, com prioridade sobre "Acompanha" e "Agendado".
+- Mutuamente exclusiva com a Função Manual (lógica já existente).
+
+### 8.5 Agenda — janela "Somente Bomba"
+
+- Novo campo `bomba_sem_ionizacao` em `JanelaOperacao` (`include/config.h`).
+- Checkbox por janela na UI (`web_pages.h`). Só ativo se "acionar BOMBA" selecionado na aba Config.
+- Janela aberta com este campo: relé liga, corrente 0, sem sequência de ionização. Fechamento desliga o relé.
+- Conflito com ionização em curso: **coexistem** (bomba e ionização funcionam simultâneo).
+
+### 8.6 Arquivos impactados (planejados)
+
+`include/estado.h`, `src/estado.cpp`, `include/config.h`, `include/modos.h`, `src/modos.cpp`,
+`src/agenda.cpp`, `src/comandos.cpp`, `src/fsm.cpp`, `src/rotas_manual.cpp`,
+`src/rotas_semanal.cpp`, `include/web_pages.h`. Sem criar arquivos novos. Sem alterar previews HTML.
