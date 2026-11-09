@@ -150,7 +150,7 @@ unsigned long msUltimoStrobe = 0;
 // frente alcalina + H2 reduz/exfolia o filme de óxido do ânodo.
 // ============================================================================
 bool modoLimpezaAtivo = false;  // limpeza única (manual/agenda) solicitada/em curso
-bool modoManualAtivo = false;   // controle manual ligado (mutuamente exclusivo com a Limpeza)
+bool modoManualFuncaoAtiva = false;   // Função Manual (ionizador) ativada em qualquer modo principal
 uint8_t limpezaDuracaoMin = IonizadorConfig::LIMPEZA_DURACAO_PADRAO_MIN;
 unsigned long msInicioLimpeza = 0;
 ModoOperacao modoOrigemLimpeza = ModoOperacao::MANUAL;
