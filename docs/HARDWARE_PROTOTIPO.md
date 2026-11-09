@@ -403,7 +403,7 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 | **B — PCB chinesa + solda manual híbrida** | **47–85** | **Próxima fase: poucas unidades** |
 | C — PCBA completa | 110–180 (c/ setup) | Somente > 30 unidades |
 
-> **Recomendação**: Cenário B híbrido — fábrica entrega a placa nua ou com só os SMD críticos (PC817, regulador, INA226); a **parte de 110/220 VAC fica 100% sob inspeção local** (creepage ≥ 6 mm, solda, torque dos bornes). O DRV8871 em SOIC-8 é soldável manualmente, eliminando o setup de PCBA.
+> **Recomendação**: Cenário B híbrido — fábrica entrega a placa nua ou com só os SMD críticos (PC817, regulador, INA226); a **parte de 110/220 VAC fica 100% sob inspeção local** (creepage ≥ 6 mm, solda, torque dos bornes). O DRV8874PWPR em HTSSOP-20 com PowerPAD exige vias térmicas na PCB; se for soldar manualmente, use estêncil e pasta de solda no pad térmico, eliminando o setup de PCBA.
 
 ---
 
