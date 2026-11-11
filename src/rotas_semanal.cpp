@@ -60,6 +60,9 @@ void registrarRotasSemanal() {
         const char* corpo = corpoStr.c_str();
         if (parsearAgendaJSON(corpo)) {
             prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
+            // Força reavaliação imediata: se houver uma janela ativa agora,
+            // inicia a ionização sem esperar o próximo ciclo de 1 segundo.
+            atualizarAgendaSemanal();
             server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
         } else {
             server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"JSON da agenda invalido\"}");

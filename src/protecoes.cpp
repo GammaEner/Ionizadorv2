@@ -2,6 +2,7 @@
 #include "estado.h"
 #include "hw_potencia.h"
 #include "limpeza.h"
+#include <string.h>
 
 // ============================================================================
 // Proteções e auditoria — movidas de src/main.cpp na Fase A3 (mecânica).
@@ -114,13 +115,28 @@ void registrarFalha(const char* codigo, const char* motivo) {
 void aplicarResetFalha() {
     if (estadoSistema != SystemState::FAULT) return;
 
-    // Reset seguro: exige LEITURA VÁLIDA (não apenas valores em cache) e
-    // condições elétricas/térmicas confirmadas com histerese.
-    bool eletricoOk = leituraSensorValida &&
+    // O reset sempre inicia com as saídas desenergizadas. Com potência cortada,
+    // tensão baixa na célula é esperada e não deve impedir a recuperação.
+    correnteTargetPct = 0;
+    correnteAtualPct = 0;
+    modoManualFuncaoAtiva = false;
+    emDeadTimeInversao = false;
+    aplicarSaidaPotencia(0);
+    bombaLigada = false;
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+
+    // Falta de tensão da bomba é um erro do feedback AC da bomba, não da leitura
+    // INA da célula; após desligar as saídas, esse feedback ausente é esperado.
+    const bool falhaFeedbackBomba = codigoFalhaAtiva &&
+        strcmp(codigoFalhaAtiva, "E_BOMBA_SEM_TENSAO") == 0;
+    const bool segurancaEletricaINA = leituraSensorValida &&
                       sensorCorrenteA <= protCorrenteMaxA &&
-                      sensorTensaoV >= protTensaoMinV &&
                       sensorTensaoV <= protTensaoMaxV;
-    bool termicoOk = !sensorTempHabilitado ||
+    const bool resetBombaSemINA = falhaFeedbackBomba &&
+        !leituraSensorValida &&
+        IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE;
+    const bool eletricoOk = segurancaEletricaINA || resetBombaSemINA;
+    const bool termicoOk = !configPerifericos.sensor_temp_ativo ||
                      (!sensorTempInvalido && sensorTemperaturaC < protTempAutoResetC);
 
     if (eletricoOk && termicoOk) {

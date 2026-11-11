@@ -7,6 +7,15 @@
 #include <Arduino.h>
 #include "config.h"
 
+// Status da dosagem — indica se o plano é executável, insuficiente ou inválido
+enum DosagemStatus : uint8_t {
+    DOSAGEM_OK                     = 0,  // capacidade suficiente, dentro dos limites
+    DOSAGEM_CAPACIDADE_INSUFICIENTE,      // demanda ultrapassa a capacidade máxima
+    DOSAGEM_ABAIXO_FAIXA_MINIMA,          // corrente necessária abaixo do mínimo controlável
+    DOSAGEM_J_EXCEDIDO,                   // densidade de corrente ultrapassa o limite configurado
+    DOSAGEM_ENTRADA_INVALIDA              // parâmetros de entrada inconsistentes
+};
+
 // Calculadora de 2 fases (inicial/manutenção): massa de Cu e horas recomendadas.
 PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseInicial);
 
@@ -45,6 +54,15 @@ struct EletrodoDimensionamento {
     float horas_necessarias;    // h/dia de bomba p/ atender a demanda na I recomendada
     float vida_dias;            // vida útil do conjunto na corrente recomendada
     float vida_meses;
+    // --- novos campos (auditoria das condições de operação) ---
+    float corrente_maxima_a;        // corrente máxima configurada / limitante (A)
+    float corrente_necessaria_a;    // corrente limpa para repor a demanda (sem silenciamento)
+    float pwm_necessario_pct;       // PWM correspondente sem constrain silencioso
+    float j_limite_ma_cm2;          // limite de densidade configurado
+    bool   j_ok;                    // true se J_demanda ≤ J_limite
+    float capacidade_maxima_g_dia;  // produção máxima possível nas horas de bomba
+    float diferenca_g_dia;          // demanda - capacidade (positivo = déficit)
+    uint8_t status;                 // DosagemStatus
 };
 
 EletrodoDimensionamento calcularDimensionamentoEletrodo(

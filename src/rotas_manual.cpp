@@ -148,11 +148,6 @@ void registrarRotasManual() {
     server.on("/api/modo", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (estadoSistema == SystemState::FAULT) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
-            return;
-        }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             char m[24];
@@ -160,6 +155,8 @@ void registrarRotasManual() {
                 ModoUsuario novo = modoUsuario; // string desconhecida mantém o modo atual
                 if (strcmp(m, "ACOMPANHA_BOMBA") == 0) novo = ModoUsuario::ACOMPANHA_BOMBA;
                 else if (strcmp(m, "AGENDADO") == 0) novo = ModoUsuario::AGENDADO;
+                // A preferência pode mudar em FAULT; aplicarModoUsuario mantém
+                // as saídas bloqueadas enquanto a falha não for resetada.
                 comandosExecutar(Cmd::MODO_USUARIO, (uint8_t)novo);
                 prefs.putUChar("modo_user", (uint8_t)modoUsuario);
                 Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));

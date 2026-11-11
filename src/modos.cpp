@@ -19,6 +19,11 @@ const char* nomeModoUsuario(ModoUsuario m) {
 }
 
 void aplicarModoUsuario(bool noBoot) {
+    if (modoUsuario != ModoUsuario::AGENDADO || estadoSistema == SystemState::FAULT) {
+        agendaRodando = false;
+        agendaDiaAtivo = -1;
+        agendaJanelaAtiva = -1;
+    }
     if (estadoSistema == SystemState::FAULT) return;
 
     // Regra 3.4: se limpeza ativa e trocando para Acompanha Bomba,
@@ -33,10 +38,20 @@ void aplicarModoUsuario(bool noBoot) {
         if (noBoot && estadoSistema == SystemState::BOOT_WAIT) return;
         modoAtivo = ModoOperacao::MANUAL; // rótulo de origem (acionamento local automático)
         modoManualFuncaoAtiva = false;    // desliga Função Manual ao entrar em Acompanha Bomba
-        desligarBombaAux();               // desliga botão separado de Bomba (se não houver outra razão)
+        desligarBombaAux();               // o relé auxiliar não é comandado neste modo
+        agendaRodando = false;
+        agendaDiaAtivo = -1;
+        agendaJanelaAtiva = -1;
         correnteTargetPct = modoAcompanhaCorrentePct;
-        solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
-        Serial.println("[MODO] Acompanha a Bomba: ionizacao automatica ativa.");
+        if (!bombaExternaLigada &&
+            estadoSistema != SystemState::OFF &&
+            estadoSistema != SystemState::BOOT_WAIT &&
+            estadoSistema != SystemState::WAIT_PUMP_POST &&
+            estadoSistema != SystemState::OVERTEMP_HOLD) {
+            correnteTargetPct = 0;
+            estadoSistema = SystemState::RAMP_DOWN;
+        }
+        Serial.println("[MODO] Acompanha a Bomba: aguardando o sinal da bomba externa.");
         return;
     }
 
@@ -44,6 +59,9 @@ void aplicarModoUsuario(bool noBoot) {
     if (modoUsuario == ModoUsuario::AGENDADO) {
         int d, s;
         if (agendaJanelaAberta(d, s)) { iniciarJanelaAgenda(d, s); return; }
+        agendaRodando = false;
+        agendaDiaAtivo = -1;
+        agendaJanelaAtiva = -1;
     }
 
     // Sem comando automático: encerra a run em curso e aguarda (Agendado ocioso).
@@ -76,12 +94,17 @@ void atualizarModoBomba() {
         static bool ultimaBombaDetectada = false;
         bool atual = bombaExternaLigada;
 
-        if (atual && !ultimaBombaDetectada) {
+        if (atual && (!ultimaBombaDetectada ||
+                      estadoSistema == SystemState::OFF ||
+                      estadoSistema == SystemState::RAMP_DOWN ||
+                      estadoSistema == SystemState::WAIT_PUMP_POST)) {
             Serial.println("[MODO] Bomba externa energizada: iniciando ionizacao.");
             solicitarInicioIonizacao(false); // a bomba NÃO é comandada pelo relé aqui
         } else if (!atual && ultimaBombaDetectada &&
-                   (estadoSistema == SystemState::RUNNING ||
-                    estadoSistema == SystemState::RAMP_UP)) {
+                   estadoSistema != SystemState::OFF &&
+                   estadoSistema != SystemState::BOOT_WAIT &&
+                   estadoSistema != SystemState::WAIT_PUMP_POST &&
+                   estadoSistema != SystemState::OVERTEMP_HOLD) {
             Serial.println("[MODO] Bomba externa desenergizada: encerrando ionizacao.");
             correnteTargetPct = 0;
             modoManualFuncaoAtiva = false;

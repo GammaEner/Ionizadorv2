@@ -11,6 +11,9 @@ static const char PAGE_INDEX_ENG_LINK[] PROGMEM = R"rawliteral(
 #endif
 
 static const char PAGE_INDEX_FIM[] PROGMEM = R"rawliteral(
+<div class="theme-footer">
+  <button type="button" class="theme-toggle" onclick="alternarTema()" aria-label="Mudar tema"></button>
+</div>
 </body>
 </html>
 )rawliteral";

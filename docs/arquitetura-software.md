@@ -189,7 +189,7 @@ o que o Nível 1 (2 tasks: controle no core 1, rede no core 0) exige.
 | Task | Core | Prioridade | Conteúdo |
 |---|---|---|---|
 | **Controle** (`loopTask`) | 1 | 1 | fila de comandos, sensores, FSM/PID, proteções, dead-time, limpeza, horímetro, WDT |
-| **Rede** (`taskRede`) | 0 | 2 | `handleClient()`, Wi-Fi/watchdog de rede, AP, NTP, agenda, flush da NVS, WDT |
+| **Rede** (`taskRede`) | 0 | 2 | `handleClient()`, Wi-Fi/watchdog de rede, AP, NTP, agenda, flush da NVS; fora do TWDT porque o HTTP síncrono pode esperar clientes lentos |
 
 O motivo: antes, um POST lento (página grande, celular com sinal ruim) ou uma
 escrita de flash rodavam no mesmo laço das proteções. Agora o controle tem o core 1

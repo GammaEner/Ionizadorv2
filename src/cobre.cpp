@@ -7,28 +7,105 @@
 #include "tempo_ntp.h"
 
 // ============================================================================
-// Dosagem de cobre — movida de src/main.cpp na Fase A4 (mecânica).
+// Dosagem de cobre — Lei de Faraday, decaimento diário, duas fases.
+// Auditoria completa conforme especificação v1.2 (revisão calculadora).
 // ============================================================================
 
 #ifndef M_PI
 #define M_PI 3.14159265358979323846f
 #endif
 
-// Cálculo e Dosagem de Cobre (PPM)
+static float taxaEfetiva_g_Ah() {
+    return IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+}
+
+static float areaBarraCm2(float diamMm, float compMm) {
+    float dCm = diamMm / 10.0f;
+    float lCm = compMm / 10.0f;
+    float lateral = (float)M_PI * dCm * lCm;
+    float pontas  = 2.0f * (float)M_PI * (dCm / 2.0f) * (dCm / 2.0f);
+    return lateral + pontas;
+}
+
+static float densidadeCorrente_mA_cm2(float correnteA, float areaCm2) {
+    return (areaCm2 > 0.001f) ? correnteA * 1000.0f / areaCm2 : 0.0f;
+}
+
+// ============================================================================
+// FASE 1 — DOSAGEM INICIAL
+//   Massa necessária (Δppm × L/1000).
+//   Tempo na corrente máxima configurada (pidINominalA, 100% PWM).
+//   Margem configurável 10–15% aplicada uma única vez.
+//   Sem decaimento diário. Verifica J e sinaliza J_EXCEDIDO (não limita).
+// ============================================================================
 PpmCalculoResultado calcularDosagemPpm(float ppmAtual, float ppmAlvo, bool faseInicial) {
-    PpmCalculoResultado res;
-    res.ppm_atual = ppmAtual;
+    PpmCalculoResultado res = {};
+
+    res.status = (uint8_t)DOSAGEM_ENTRADA_INVALIDA;
+    res.ppm_atual = (ppmAtual >= 0.0f && ppmAtual <= 5.0f) ? ppmAtual : -1.0f;
     res.ppm_alvo = (ppmAlvo >= IonizadorConfig::PPM_MIN_TARGET && ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET)
                    ? ppmAlvo : IonizadorConfig::PPM_DEFAULT_TARGET;
     res.fase_inicial = faseInicial;
 
-    float deltaPpm = (res.ppm_alvo > ppmAtual) ? (res.ppm_alvo - ppmAtual) : 0.0f;
-    // 1 ppm = 1 mg/L = 1 g / 1000 L
-    res.massa_cu_g = (deltaPpm * (float)volumePiscinaLitros) / 1000.0f;
+    if (volumePiscinaLitros < 100) return res;
+    if (res.ppm_atual < 0.0f) return res;
+    if (pidINominalA <= 0.01f) return res;
+    if (cuEficiencia <= 0.0f || cuEficiencia > 1.0f) return res;
+    res.status = (uint8_t)DOSAGEM_OK;
 
-    // Em 1.0A de corrente nominal, taxa teórica ~1.185 g/h
-    float taxaGh = 1.0f * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH;
-    res.horas_recomendadas = (taxaGh > 0.01f && res.massa_cu_g > 0.0f) ? (res.massa_cu_g / taxaGh) : 0.0f;
+    float deltaPpm = (res.ppm_alvo > res.ppm_atual) ? (res.ppm_alvo - res.ppm_atual) : 0.0f;
+    res.massa_cu_g = deltaPpm * (float)volumePiscinaLitros / 1000.0f;
+
+    if (faseInicial) {
+        if (res.massa_cu_g <= 0.001f) {
+            res.corrente_maxima_a = pidINominalA;
+            res.pwm_considerado_pct = 0.0f;
+            res.horas_teoricas = 0.0f;
+            res.margem_pct = 0.0f;
+            res.horas_estimadas = 0.0f;
+            res.horas_recomendadas = 0.0f;
+            res.eficiencia_adotada = cuEficiencia;
+            res.j_max_ma_cm2 = 0.0f;
+            res.j_limite_ma_cm2 = eletrodoJMaxMaCm2;
+            res.j_ok = true;
+            return res;
+        }
+
+        res.corrente_maxima_a = pidINominalA;
+        res.pwm_considerado_pct = 100.0f;
+        res.eficiencia_adotada = cuEficiencia;
+
+        float taxa = taxaEfetiva_g_Ah();
+        if (taxa <= 0.0f) { res.status = (uint8_t)DOSAGEM_ENTRADA_INVALIDA; return res; }
+
+        res.horas_teoricas = res.massa_cu_g / (res.corrente_maxima_a * taxa);
+
+        res.margem_pct = IonizadorConfig::CU_MARGEM_FASE_INICIAL_PADRAO_PCT;
+        if (res.margem_pct < IonizadorConfig::CU_MARGEM_FASE_INICIAL_MIN_PCT)
+            res.margem_pct = IonizadorConfig::CU_MARGEM_FASE_INICIAL_MIN_PCT;
+        if (res.margem_pct > IonizadorConfig::CU_MARGEM_FASE_INICIAL_MAX_PCT)
+            res.margem_pct = IonizadorConfig::CU_MARGEM_FASE_INICIAL_MAX_PCT;
+
+        res.horas_estimadas = res.horas_teoricas * (1.0f + res.margem_pct / 100.0f);
+        res.horas_recomendadas = res.horas_estimadas;
+
+        res.j_limite_ma_cm2 = eletrodoJMaxMaCm2;
+        float areaAnodoCm2 = areaBarraCm2(eletrodoDiamMm, eletrodoCompMm) * (float)eletrodoPares;
+        res.j_max_ma_cm2 = densidadeCorrente_mA_cm2(res.corrente_maxima_a, areaAnodoCm2);
+        res.j_ok = (res.j_max_ma_cm2 <= res.j_limite_ma_cm2 + 0.001f);
+        if (!res.j_ok) res.status = (uint8_t)DOSAGEM_J_EXCEDIDO;
+    } else {
+        res.corrente_maxima_a = pidINominalA;
+        res.pwm_considerado_pct = 0.0f;
+        res.horas_teoricas = 0.0f;
+        res.margem_pct = 0.0f;
+        res.horas_estimadas = 0.0f;
+        res.horas_recomendadas = 0.0f;
+        res.eficiencia_adotada = cuEficiencia;
+        res.j_max_ma_cm2 = 0.0f;
+        res.j_limite_ma_cm2 = eletrodoJMaxMaCm2;
+        res.j_ok = true;
+    }
 
     return res;
 }
@@ -43,15 +120,40 @@ float diasDesdeMedida() {
     return (float)((upAgora > cuMedidaUptime) ? (upAgora - cuMedidaUptime) : 0) / 86400.0f;
 }
 
+// ============================================================================
+// ppmCobreEstimado — modelo exponencial contínuo
+//   C_novo = C_ant × e^(-k×Δt)
+//            + ΔC_dose × (1 - e^(-k×Δt)) / (k×Δt)   (k×Δt > 0)
+//   Limite: (1 - e^(-x))/x → 1 quando x → 0
+//   k = -ln(1 - decay_pct/100)
+// ============================================================================
 float ppmCobreEstimado() {
     if (ppmUltimaMedida < 0.0f) return 0.0f;
-    float ppmBase = ppmUltimaMedida * powf(1.0f - cuDecaimentoPctDia / 100.0f, diasDesdeMedida());
-    float massaG = cuCargaDesdeMedidaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
-    float ppmAdd = massaG / ((float)volumePiscinaLitros / 1000.0f);
+    if (volumePiscinaLitros < 100) return 0.0f;
+    float dias = diasDesdeMedida();
+    if (dias <= 0.0f) return ppmUltimaMedida;
+    float decayPct = cuDecaimentoPctDia;
+    float massaDoseG = cuCargaDesdeMedidaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+    float ppmDose = massaDoseG / ((float)volumePiscinaLitros / 1000.0f);
+    if (decayPct <= 0.0f) return ppmUltimaMedida + ppmDose;
+    float k = -logf(1.0f - decayPct / 100.0f);
+    float kDt = k * dias;
+    float ppmBase = ppmUltimaMedida * expf(-kDt);
+    float ppmAdd;
+    if (kDt < 0.001f) {
+        ppmAdd = ppmDose;
+    } else {
+        ppmAdd = ppmDose * (1.0f - expf(-kDt)) / kDt;
+    }
     return ppmBase + ppmAdd;
 }
 
-// Registra a medição do usuário no histórico e recalibra o modelo
+// ============================================================================
+// registrarMedicaoCobre — registra medição, recalibra decaimento
+//   ppm_esperado = ppmCobreEstimado() (já corrigido exponencial).
+//   Auto-ajuste do decaimento via EMA (α=0,3), exige ≥1 dia, ppm > 0,
+//   com clamps entre CU_DECAY_AUTO_MIN_PCT e CU_DECAY_AUTO_MAX_PCT.
+// ============================================================================
 void registrarMedicaoCobre(float ppmMedido) {
     RegistroCobre &r = historicoCobre[cuHistInd];
     r.epoch = horaValida() ? (uint32_t)time(nullptr) : 0;
@@ -63,18 +165,10 @@ void registrarMedicaoCobre(float ppmMedido) {
     cuHistInd = (cuHistInd + 1) % IonizadorConfig::CU_HISTORICO_MAX;
     if (cuHistTotal < IonizadorConfig::CU_HISTORICO_MAX) cuHistTotal++;
 
-    // ------------------------------------------------------------------
-    // AUTO-AJUSTE DO DECAIMENTO: compara o ppm esperado (última medição +
-    // cobre dosado no intervalo, sem perdas) com o ppm medido agora. A
-    // diferença, diluída pelos dias corridos, é o decaimento real da piscina.
-    // EMA (α=0.3) sobre o valor anterior para filtrar erro de leitura do kit.
-    // Exige >= 1 dia entre medições e massa esperada > 0.
-    // ------------------------------------------------------------------
     float dias = diasDesdeMedida();
     if (ppmUltimaMedida >= 0.0f && dias >= 1.0f && volumePiscinaLitros >= 1000) {
-        float massaDoseG = cuCargaDesdeMedidaAh * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
-        float ppmEsperado = ppmUltimaMedida + massaDoseG / ((float)volumePiscinaLitros / 1000.0f);
-        if (ppmEsperado > 0.05f) {
+        float ppmEsperado = r.ppm_estimado;
+        if (ppmEsperado > 0.05f && ppmMedido > 0.0f) {
             float decayObs = (ppmEsperado - ppmMedido) / ppmEsperado / dias * 100.0f;
             if (decayObs > IonizadorConfig::CU_DECAY_AUTO_MIN_PCT &&
                 decayObs < IonizadorConfig::CU_DECAY_AUTO_MAX_PCT) {
@@ -91,7 +185,6 @@ void registrarMedicaoCobre(float ppmMedido) {
     cuMedidaEpoch = r.epoch;
     cuMedidaUptime = r.uptime_s;
     cuCargaDesdeMedidaAh = 0.0f;
-    // Persistência imediata (medições são raras; o desgaste da NVS é desprezível)
     prefs.putBytes("cu_hist", historicoCobre, sizeof(historicoCobre));
     prefs.putFloat("cu_med_ppm", ppmUltimaMedida);
     prefs.putUInt("cu_med_ep", cuMedidaEpoch);
@@ -101,78 +194,129 @@ void registrarMedicaoCobre(float ppmMedido) {
 }
 
 // ============================================================================
-// CALCULADORA DE ELETRODOS — função pura: só matemática, sem estado global.
-// Bitolas comerciais (mm): 6.35 (1/8"), 9.5 (3/8"), 12.7 (1/2"), 15.875 (5/8"),
-// 19.1 (3/4"), 25.4 (1"). Ver docs/HARDWARE_PROTOTIPO.md seção 12.
+// CALCULADORA DE ELETRODOS — função pura (sem estado global).
+//   FASE 1 (inicial): corrente máxima (100% PWM), sem decaimento,
+//   verificação de densidade de corrente.
+//   FASE 2 (manutenção): demanda diária por decaimento, corrente necessária
+//   nas horas de bomba, três condições: OK / insuficiente / J excedido /
+//   abaixo da faixa mínima controlável.
 // ============================================================================
 EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
     float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual) {
 
     EletrodoDimensionamento r = {};
-    float dCm = diamMm / 10.0f;      // diâmetro em cm
-    float lCm = compMm / 10.0f;      // comprimento em cm
+    r.status = (uint8_t)DOSAGEM_ENTRADA_INVALIDA;
+
+    float dCm = diamMm / 10.0f;
+    float lCm = compMm / 10.0f;
 
     r.entrada_ok = (diamMm > 2.0f && diamMm <= 60.0f &&
                     compMm >= 50.0f && compMm <= 600.0f &&
-                    pares >= 1 && pares <= 8);
+                    pares >= 1 && pares <= 8 &&
+                    volumeL >= 100 && horasBombaDia > 0.0f &&
+                    decayPctDia >= 0.0f && decayPctDia < 99.9f &&
+                    ppmAlvo >= IonizadorConfig::PPM_MIN_TARGET &&
+                    ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET);
     if (!r.entrada_ok) return r;
 
-    // Área da barra: lateral + 2 pontas
-    r.area_barra_cm2 = (float)M_PI * dCm * lCm + 2.0f * (float)M_PI * (dCm / 2.0f) * (dCm / 2.0f);
-    r.massa_barra_g  = (float)M_PI * (dCm / 2.0f) * (dCm / 2.0f) * lCm * IonizadorConfig::ELETRODO_RHO_CU_G_CM3;
-    r.area_anodo_cm2 = r.area_barra_cm2 * pares;
-    // Massa útil: todas as barras (2 por par) × fração utilizável (desgaste
-    // radial até ~70% do raio + entalhe na linha d'água). Com a inversão de
-    // polaridade as 2 barras de cada par desgastam igualmente.
-    r.massa_util_g   = 2.0f * pares * r.massa_barra_g * IonizadorConfig::ELETRODO_MASSA_UTIL_FRAC;
+    r.area_barra_cm2 = areaBarraCm2(diamMm, compMm);
+    float volumeBarraCm3 = (float)M_PI * (dCm / 2.0f) * (dCm / 2.0f) * lCm;
+    r.massa_barra_g = volumeBarraCm3 * IonizadorConfig::ELETRODO_RHO_CU_G_CM3;
+    r.area_anodo_cm2 = r.area_barra_cm2 * (float)pares;
+    r.massa_util_g = 2.0f * (float)pares * r.massa_barra_g * IonizadorConfig::ELETRODO_MASSA_UTIL_FRAC;
 
-    // Corrente na densidade alvo (faixa ideal de dissolução uniforme)
+    float correnteMaxDisponivelA = (pidINominalA < protCorrenteMaxA) ? pidINominalA : protCorrenteMaxA;
+    r.corrente_maxima_a = correnteMaxDisponivelA;
+
+    r.j_atual_ma_cm2 = densidadeCorrente_mA_cm2(pidINominalA, r.area_anodo_cm2);
+
     r.corrente_recomendada_a = eletrodoJAlvoMaCm2 * r.area_anodo_cm2 / 1000.0f;
-    if (r.corrente_recomendada_a < IonizadorConfig::ELETRODO_I_MIN_A) r.corrente_recomendada_a = IonizadorConfig::ELETRODO_I_MIN_A;
-    if (r.corrente_recomendada_a > IonizadorConfig::ELETRODO_I_MAX_A) r.corrente_recomendada_a = IonizadorConfig::ELETRODO_I_MAX_A;
-    r.j_recomendado_ma_cm2 = r.corrente_recomendada_a * 1000.0f / r.area_anodo_cm2;
-    r.j_atual_ma_cm2 = (pidINominalA > 0.01f) ? pidINominalA * 1000.0f / r.area_anodo_cm2 : 0.0f;
+    if (r.corrente_recomendada_a < IonizadorConfig::ELETRODO_I_MIN_A)
+        r.corrente_recomendada_a = IonizadorConfig::ELETRODO_I_MIN_A;
+    if (r.corrente_recomendada_a > correnteMaxDisponivelA)
+        r.corrente_recomendada_a = correnteMaxDisponivelA;
+    r.j_recomendado_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_recomendada_a, r.area_anodo_cm2);
     r.pwm_recomendado_pct = (pidINominalA > 0.01f)
                             ? constrain(r.corrente_recomendada_a / pidINominalA * 100.0f, 1.0f, 100.0f)
                             : 0.0f;
+    // --- FASE 1 — DOSAGEM INICIAL ---
     r.ppm_atual = (ppmAtual > 0.0f) ? ppmAtual : 0.0f;
     float massaInicialG = (ppmAlvo > r.ppm_atual)
         ? (ppmAlvo - r.ppm_atual) * ((float)volumeL / 1000.0f)
         : 0.0f;
-    float producaoInicialGh = r.corrente_recomendada_a *
-        IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
-    r.horas_fase_inicial = (producaoInicialGh > 0.01f)
-        ? massaInicialG / producaoInicialGh
-        : 0.0f;
+    float taxa = IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+    if (taxa <= 0.0f) { r.entrada_ok = false; return r; }
+    float producaoInicialGh = correnteMaxDisponivelA * taxa;
+    r.horas_fase_inicial = (producaoInicialGh > 0.01f && massaInicialG > 0.0f)
+                           ? massaInicialG / producaoInicialGh
+                           : 0.0f;
 
-    // Demanda de manutenção vs capacidade de dosagem diária
+    // --- FASE 2 — MANUTENÇÃO ---
     float ppmDia = decayPctDia / 100.0f * ppmAlvo;
-    r.demanda_g_dia    = ppmDia * ((float)volumeL / 1000.0f);
-    r.capacidade_g_dia = r.corrente_recomendada_a * horasBombaDia *
-                         IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
-    r.demanda_ok = (r.demanda_g_dia <= 0.0f) || (r.capacidade_g_dia >= r.demanda_g_dia);
+    r.demanda_g_dia = ppmDia * ((float)volumeL / 1000.0f);
+    r.capacidade_g_dia = r.corrente_recomendada_a * horasBombaDia * taxa;
 
-    // PONTO DE MANUTENÇÃO: corrente exata para repor a demanda diária dentro
-    // das horas de bomba indicadas. O J resultante fica <= 8 mA/cm² (quimicamente
-    // ainda mais suave). Limitada à corrente máxima do estágio de potência.
-    r.corrente_demanda_a = (horasBombaDia > 0.01f)
-        ? r.demanda_g_dia / (horasBombaDia * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia)
+    r.corrente_demanda_a = (horasBombaDia > 0.01f && r.demanda_g_dia > 0.0f)
+        ? r.demanda_g_dia / (horasBombaDia * taxa)
         : 0.0f;
-    if (r.corrente_demanda_a > IonizadorConfig::ELETRODO_I_MAX_A) r.corrente_demanda_a = IonizadorConfig::ELETRODO_I_MAX_A;
-    r.j_demanda_ma_cm2 = r.corrente_demanda_a * 1000.0f / r.area_anodo_cm2;
-    r.pwm_demanda_pct = (pidINominalA > 0.01f)
-        ? constrain(r.corrente_demanda_a / pidINominalA * 100.0f, 0.0f, 100.0f)
-        : 0.0f;
+    r.corrente_necessaria_a = r.corrente_demanda_a;
 
-    // Horas de bomba necessárias para atender a demanda na corrente recomendada
-    float capPorHora = r.corrente_recomendada_a * IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+    r.capacidade_maxima_g_dia = correnteMaxDisponivelA * horasBombaDia * taxa;
+
+    r.j_limite_ma_cm2 = eletrodoJMaxMaCm2;
+    r.j_demanda_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_demanda_a, r.area_anodo_cm2);
+    r.j_ok = (r.j_demanda_ma_cm2 <= r.j_limite_ma_cm2 + 0.001f);
+
+    bool jDentroLimite = r.j_ok;
+    bool correnteDentroCapacidade = (r.corrente_demanda_a <= correnteMaxDisponivelA + 0.001f);
+    float correnteMinCtrlA = IonizadorConfig::CU_CORRENTE_MIN_CONTROLAVEL_A;
+    bool acimaMinCtrl = (r.corrente_demanda_a >= correnteMinCtrlA || r.corrente_demanda_a <= 0.001f);
+
+    r.diferenca_g_dia = (r.demanda_g_dia > r.capacidade_maxima_g_dia)
+                        ? (r.demanda_g_dia - r.capacidade_maxima_g_dia) : 0.0f;
+
+    if (r.demanda_g_dia <= 0.0f) {
+        r.demanda_ok = true;
+        r.status = (uint8_t)DOSAGEM_OK;
+        r.corrente_demanda_a = 0.0f;
+        r.pwm_demanda_pct = 0.0f;
+        r.pwm_necessario_pct = 0.0f;
+        r.j_demanda_ma_cm2 = 0.0f;
+    } else if (!correnteDentroCapacidade) {
+        r.demanda_ok = false;
+        r.status = (uint8_t)DOSAGEM_CAPACIDADE_INSUFICIENTE;
+        r.pwm_demanda_pct = 0.0f;
+        r.pwm_necessario_pct = (pidINominalA > 0.01f)
+                               ? (r.corrente_demanda_a / pidINominalA * 100.0f) : 0.0f;
+    } else if (!jDentroLimite) {
+        r.demanda_ok = false;
+        r.status = (uint8_t)DOSAGEM_J_EXCEDIDO;
+        r.pwm_demanda_pct = 0.0f;
+        r.pwm_necessario_pct = (pidINominalA > 0.01f)
+                               ? (r.corrente_demanda_a / pidINominalA * 100.0f) : 0.0f;
+    } else if (!acimaMinCtrl) {
+        r.demanda_ok = false;
+        r.status = (uint8_t)DOSAGEM_ABAIXO_FAIXA_MINIMA;
+        r.pwm_demanda_pct = 0.0f;
+        r.pwm_necessario_pct = (pidINominalA > 0.01f)
+                               ? (r.corrente_demanda_a / pidINominalA * 100.0f) : 0.0f;
+    } else {
+        r.demanda_ok = true;
+        r.status = (uint8_t)DOSAGEM_OK;
+        r.pwm_demanda_pct = (pidINominalA > 0.01f)
+                            ? constrain(r.corrente_demanda_a / pidINominalA * 100.0f, 0.0f, 100.0f) : 0.0f;
+        r.pwm_necessario_pct = r.pwm_demanda_pct;
+    }
+
+    r.j_demanda_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_demanda_a, r.area_anodo_cm2);
+
+    float capPorHora = r.corrente_recomendada_a * taxa;
     r.horas_necessarias = (capPorHora > 0.01f) ? r.demanda_g_dia / capPorHora : 0.0f;
 
-    // Vida útil do conjunto na demanda real (o que a piscina consome), não na
-    // capacidade teórica: o sistema dosa pela demanda (decay × residual).
-    float consumoDiaG = (r.demanda_ok) ? r.demanda_g_dia : r.capacidade_g_dia;
-    r.vida_dias  = (consumoDiaG > 0.01f) ? r.massa_util_g / consumoDiaG : 0.0f;
-    r.vida_meses = r.vida_dias / 30.44f;
+    float consumoDiaG = (r.demanda_ok) ? r.demanda_g_dia : r.capacidade_maxima_g_dia;
+    r.vida_dias  = (consumoDiaG > 0.01f && r.massa_util_g > 0.01f) ? r.massa_util_g / consumoDiaG : 0.0f;
+    r.vida_meses = (r.vida_dias > 0.0f) ? r.vida_dias / 30.44f : 0.0f;
+
     return r;
 }

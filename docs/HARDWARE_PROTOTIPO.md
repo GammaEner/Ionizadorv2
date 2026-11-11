@@ -127,7 +127,7 @@
 | **Inversão Anti-Desgaste** | Gatilho: carga acumulada ≥ 1.0 Ah **OU** tempo ionizando ≥ 3600 s. Dead-time 500 ms (corrente 0 + Hi-Z ponte H). Zera contadores de carga/tempo ao inverter. |
 | **Limpeza Eletrodos (1:2:1)** | Corrente regulada PID (1.5 A) por 1–30 min (padrão 10 min). Fases: 25% polo original → dead-time → 50% invertido → dead-time → 25% polo original. **Sempre termina no polo original**. Mutuamente exclusiva com Modo Manual. |
 | **Proteção Elétrica** | Sobrecorrente >1.5 A (sondagem e RUNNING), tensão <10.5 V / >13.8 V, temperatura >60°C (auto-reset <50°C), célula sem água (corrente <20 mA na sondagem), I2C heartbeat/freeze. |
-| **Dosagem Cobre** | Modelo Faraday (1.185 g/Ah) × eficiência (0.90 padrão) − decaimento diário (10% padrão). Histórico 60 medições NVS. Calculadora web 2 fases (Inicial 0.40 ppm / Manutenção 0.30 ppm). |
+| **Dosagem Cobre** | Modelo Faraday (1.185 g/Ah) × eficiência (0.90 padrão) − decaimento diário (5% padrão, ajustável por medições). Histórico 60 medições NVS. Calculadora web de fase inicial e manutenção (alvo padrão 0.30 ppm). |
 
 ---
 
@@ -157,6 +157,15 @@
 6. Teste **proteção célula sem água**: desconecte carga → prossiga para sondagem (5% duty) → após 1 s corrente abaixo de 50% da esperada (mínimo entre 5%×I_nominal e 5%×V/R_média) → deve travar `E_CELULA_SEMA_AGUA`.
 
 ### 5.4 Teste de Proteções
+
+Durante o teste temporário de interface sem INA226, nenhuma comunicação I2C com
+o sensor é iniciada quando `IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE`
+está `true` em `include/config.h`; assim, não há tentativas de leitura ou
+recuperação repetidas. A leitura permanece inválida e a saída de potência
+continua bloqueada pela intertrava existente. Após conectar e validar o INA226,
+altere a opção para `false` e grave novamente o firmware para restaurar as
+leituras e proteções.
+
 | Proteção | Como Provocar | Esperado |
 |----------|---------------|----------|
 | `E_SHORT_CIRCUIT` | Curto-circuitar OUT1-OUT2 na sondagem | Latch FAULT imediato, potência cortada |
@@ -314,6 +323,13 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 |---|---|---|
 | **ACOMPANHA_BOMBA** | **Fonte de verdade**: borda de subida → inicia ionização; borda de descida → RAMP_DOWN + timer pós-ionização | Inativo |
 | **MANUAL/AGENDADO** com `bomba_aux_ativa` | **Feedback da saída**: relé ligado sem AC confirmada por `BOMBA_FEEDBACK_TIMEOUT_S` (10 s) → `E_BOMBA_SEM_TENSAO` (latch FAULT) | Comanda a bomba |
+
+Com o GPIO 33 aberto, o pull-up mantém a entrada inativa. Após cada boot, o firmware
+também exige que esse nível inativo permaneça estável por 400 ms antes de aceitar
+uma ativação; se o sinal já estiver ativo durante o boot, ele só será aceito depois
+de observar primeiro o estado inativo e, em seguida, uma nova ativação. Em protótipos
+sem o circuito do PC817, mantenha um pull-up externo de 10 kΩ entre GPIO 33 e 3,3 V;
+nunca aplique 5 V ao GPIO.
 
 ### 9.4 Diagnóstico na API
 

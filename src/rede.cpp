@@ -117,12 +117,19 @@ void gerenciarAP() {
     }
 
     if (!staOk && !apLigado) {
-        WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
-        apLigado = true;
-        Serial.println("[WIFI] STA desconectado — AP religado.");
+        const bool apIniciado = WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+        apLigado = apIniciado;
+        Serial.printf(
+            "[WIFI] STA desconectado — AP solicitado='%s' iniciado=%s SSID_atual='%s'.\n",
+            IonizadorConfig::AP_SSID_DEFAULT, apIniciado ? "sim" : "nao",
+            WiFi.softAPSSID().c_str());
     } else if (staOk && apLigado && (millis() - msStaConectadoDesde >= 20000UL)) {
-        WiFi.softAPdisconnect(false);
-        apLigado = false;
-        Serial.println("[WIFI] STA conectado estavel — AP desligado.");
+        const bool modoStaAtivado = WiFi.mode(WIFI_STA);
+        const bool apAindaAtivo = (WiFi.getMode() & WIFI_MODE_AP) != 0;
+        apLigado = apAindaAtivo;
+        Serial.printf(
+            "[WIFI] STA conectado estavel — AP %s; modo=%u ap_ativo=%s.\n",
+            (!apAindaAtivo && modoStaAtivado) ? "desligado" : "ERRO ao desligar",
+            (unsigned)WiFi.getMode(), apAindaAtivo ? "sim" : "nao");
     }
 }

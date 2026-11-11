@@ -8,6 +8,8 @@
 #include <sys/time.h>
 #include <string.h>
 #include <stdlib.h>
+#include <esp_system.h>
+#include <esp_ota_ops.h>
 #include <esp_task_wdt.h>
 #include <esp_arduino_version.h>
 
@@ -77,11 +79,73 @@
 // pode haver defasagem de até uma amostra, 100 ms). Toda decisão de segurança
 // continua na task de controle. A NVS só é gravada aqui.
 // ============================================================================
+static TaskHandle_t taskRedeHandle = nullptr;
+static TaskHandle_t taskControleHandle = nullptr;
+static volatile uint32_t duracaoMaximaLoopUs = 0;
+
+static const char *nomeMotivoReset(esp_reset_reason_t motivo) {
+    switch (motivo) {
+        case ESP_RST_POWERON: return "ligacao";
+        case ESP_RST_EXT: return "reset_externo";
+        case ESP_RST_SW: return "software";
+        case ESP_RST_PANIC: return "panic";
+        case ESP_RST_INT_WDT: return "watchdog_interrupcao";
+        case ESP_RST_TASK_WDT: return "watchdog_task";
+        case ESP_RST_WDT: return "watchdog";
+        case ESP_RST_DEEPSLEEP: return "deep_sleep";
+        case ESP_RST_BROWNOUT: return "queda_tensao";
+        case ESP_RST_SDIO: return "SDIO";
+        default: return "desconhecido";
+    }
+}
+
+static void imprimirDiagnosticoRecursos() {
+    const uint32_t heapTotal = ESP.getHeapSize();
+    const uint32_t heapLivre = ESP.getFreeHeap();
+    const uint32_t maiorBloco = ESP.getMaxAllocHeap();
+    const uint32_t sketch = ESP.getSketchSize();
+    const esp_partition_t *particaoApp = esp_ota_get_running_partition();
+    const uint32_t tamanhoParticaoApp = particaoApp ? particaoApp->size : 0;
+    const uint32_t espacoAppLivre = (tamanhoParticaoApp >= sketch)
+        ? tamanhoParticaoApp - sketch : 0;
+    const uint32_t usoAppPct = (tamanhoParticaoApp > 0)
+        ? (sketch * 100U / tamanhoParticaoApp) : 0;
+    const UBaseType_t stackControleLivre = taskControleHandle
+        ? uxTaskGetStackHighWaterMark(taskControleHandle) : 0;
+    const UBaseType_t stackRedeLivre = taskRedeHandle
+        ? uxTaskGetStackHighWaterMark(taskRedeHandle) : 0;
+    const String staSsidAtual = WiFi.SSID();
+    const String staIp = WiFi.localIP().toString();
+    const String apSsidAtual = WiFi.softAPSSID();
+    const String apIp = WiFi.softAPIP().toString();
+    const bool apModoAtivo = (WiFi.getMode() & WIFI_MODE_AP) != 0;
+
+    Serial.printf(
+        "[DIAG] heap=%u/%u B livre; minimo_desde_boot=%u B; maior_bloco=%u B; "
+        "app=%u/%u KB; livre_app=%u KB; uso_app=%u%%; flash_total=%u KB; "
+        "stack_min_controle=%u B; rede=%u B; ciclo_controle_max=%u us\n",
+        (unsigned)heapLivre, (unsigned)heapTotal, (unsigned)ESP.getMinFreeHeap(),
+        (unsigned)maiorBloco, (unsigned)(sketch / 1024U),
+        (unsigned)(tamanhoParticaoApp / 1024U),
+        (unsigned)(espacoAppLivre / 1024U), (unsigned)usoAppPct,
+        (unsigned)(ESP.getFlashChipSize() / 1024U),
+        (unsigned)stackControleLivre, (unsigned)stackRedeLivre,
+        (unsigned)duracaoMaximaLoopUs);
+    if (tamanhoParticaoApp == 0 || sketch > tamanhoParticaoApp) {
+        Serial.println("[DIAG] ERRO: nao foi possivel validar o tamanho da particao de firmware.");
+    }
+    Serial.printf(
+        "[WIFI-DIAG] modo=%u sta_status=%d sta_ssid='%s' sta_ip=%s "
+        "ap_flag=%u ap_modo_ativo=%s ap_ssid='%s' ap_ip=%s ap_clientes=%u\n",
+        (unsigned)WiFi.getMode(), (int)WiFi.status(), staSsidAtual.c_str(),
+        staIp.c_str(), apLigado ? 1U : 0U, apModoAtivo ? "sim" : "nao",
+        apSsidAtual.c_str(), apIp.c_str(),
+        apModoAtivo ? (unsigned)WiFi.softAPgetStationNum() : 0U);
+}
+
 static void taskRede(void *param) {
     (void)param;
-#if WATCHDOG_HARDWARE_ENABLED
-    esp_task_wdt_add(NULL); // a task de rede também pode travar: vigiada como o controle
-#endif
+    uint32_t ultimaImpressaoDiagnostico = millis() - 10000U;
     for (;;) {
         server.handleClient();      // HTTP (pode bloquear em socket lento — sem afetar o controle)
         gerenciarConectividadeRede();
@@ -89,9 +153,10 @@ static void taskRede(void *param) {
         gerenciarHorario();
         atualizarAgendaSemanal();   // transições de janela saem por comando
         nvsFlushSeSujo();           // escrita em flash só aqui
-#if WATCHDOG_HARDWARE_ENABLED
-        esp_task_wdt_reset();
-#endif
+        if (millis() - ultimaImpressaoDiagnostico >= 10000U) {
+            ultimaImpressaoDiagnostico = millis();
+            imprimirDiagnosticoRecursos();
+        }
         vTaskDelay(1);              // 1 tick: cede a CPU e mantém a latência do HTTP baixa
     }
 }
@@ -101,7 +166,12 @@ void setup() {
 
     inicializarHardware();
     inicializarLEDC();
-    inicializarINA226();
+    if (IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE) {
+        leituraSensorValida = false;
+        Serial.println("[I2C] INA226 desativado temporariamente; testes sem comunicacao I2C do sensor.");
+    } else {
+        inicializarINA226();
+    }
 
     // Leitura das configurações salvas na NVS
     prefs.begin("ionizador", false);
@@ -285,8 +355,12 @@ void setup() {
         WiFi.begin(staSsid.c_str(), staPass.c_str());
         Serial.printf("[WIFI] Conectando ao STA '%s'...\n", staSsid.c_str());
     }
-    WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
-    apLigado = true;
+    const bool apIniciado = WiFi.softAP(IonizadorConfig::AP_SSID_DEFAULT, apSenha);
+    apLigado = apIniciado;
+    Serial.printf(
+        "[WIFI] AP solicitado='%s' iniciado=%s SSID_atual='%s' IP=%s\n",
+        IonizadorConfig::AP_SSID_DEFAULT, apIniciado ? "sim" : "nao",
+        WiFi.softAPSSID().c_str(), WiFi.softAPIP().toString().c_str());
 
     if (MDNS.begin(IonizadorConfig::MDNS_HOSTNAME)) {
         Serial.println("[MDNS] Respondedor mDNS ativo: http://ionizador.local");
@@ -297,12 +371,23 @@ void setup() {
 #if WATCHDOG_HARDWARE_ENABLED
   #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
     esp_task_wdt_config_t wdtConfig = { .timeout_ms = IonizadorConfig::WATCHDOG_HW_TIMEOUT_S * 1000UL, .idle_core_mask = 0, .trigger_panic = true };
-    esp_task_wdt_init(&wdtConfig);
+    esp_err_t wdtInitResult = esp_task_wdt_init(&wdtConfig);
+    if (wdtInitResult == ESP_ERR_INVALID_STATE) {
+        wdtInitResult = esp_task_wdt_reconfigure(&wdtConfig);
+    }
   #else
-    esp_task_wdt_init(IonizadorConfig::WATCHDOG_HW_TIMEOUT_S, true);
+    esp_err_t wdtInitResult = esp_task_wdt_init(IonizadorConfig::WATCHDOG_HW_TIMEOUT_S, true);
   #endif
-    esp_task_wdt_add(NULL);
-    Serial.println("[WDT] Task Watchdog de hardware habilitado.");
+    if (wdtInitResult == ESP_OK) {
+        esp_err_t wdtAddResult = esp_task_wdt_add(NULL);
+        if (wdtAddResult == ESP_OK) {
+            Serial.println("[WDT] Task Watchdog supervisiona o loop de controle.");
+        } else {
+            Serial.printf("[WDT] ERRO ao registrar loopTask: %s\n", esp_err_to_name(wdtAddResult));
+        }
+    } else {
+        Serial.printf("[WDT] ERRO ao configurar Task Watchdog: %s\n", esp_err_to_name(wdtInitResult));
+    }
 #endif
 
     msInicioBoot = millis();
@@ -331,10 +416,21 @@ void setup() {
 
     // Nível 1: esta task (loopTask do Arduino) é a dona do estado de controle.
     comandosRegistrarTaskControle();
+    taskControleHandle = xTaskGetCurrentTaskHandle();
 
     // Task de REDE no core 0. Criada por ÚLTIMO: daqui em diante o HTTP deixa de
     // competir com o controle, e a fila de comandos já tem dono para drenar.
-    xTaskCreatePinnedToCore(taskRede, "rede", 8192, nullptr, 2, nullptr, 0);
+    BaseType_t resultadoTaskRede = xTaskCreatePinnedToCore(
+        taskRede, "rede", 8192, nullptr, 2, &taskRedeHandle, 0);
+    if (resultadoTaskRede != pdPASS) {
+        Serial.println("[RTOS] ERRO: nao foi possivel criar a task de rede.");
+    }
+    Serial.printf(
+        "[DIAG] chip=%s rev=%u cores=%u CPU=%u MHz flash=%u KB reset=%s\n",
+        ESP.getChipModel(), (unsigned)ESP.getChipRevision(),
+        (unsigned)ESP.getChipCores(), (unsigned)ESP.getCpuFreqMHz(),
+        (unsigned)(ESP.getFlashChipSize() / 1024U),
+        nomeMotivoReset(esp_reset_reason()));
     Serial.println("[RTOS] Controle: loopTask no core 1. Rede/HTTP/NVS: taskRede no core 0.");
 }
 
@@ -343,9 +439,12 @@ void setup() {
 // sensores, FSM, PID, proteções, dead-time de inversão, limpeza e horímetro.
 // Nada aqui bloqueia em rede, socket ou flash.
 // Cadências internas: sensores e proteções 100 ms, rampa/PID rampaPassoMs (50 ms),
-// horímetro 1 s. O watchdog de hardware (30 s) é alimentado no fim do laço.
+// horímetro 1 s. O watchdog de hardware (30 s) supervisiona apenas o controle e é
+// alimentado no fim do laço; HTTP pode esperar por clientes na task isolada de rede.
 // ============================================================================
 void loop() {
+    const uint32_t inicioLoopUs = micros();
+
     // 0. Aplica o que a camada de rede pediu (fila de comandos)
     comandosProcessar();
 
@@ -398,5 +497,9 @@ void loop() {
 #if WATCHDOG_HARDWARE_ENABLED
     esp_task_wdt_reset(); // alimenta o watchdog de hardware
 #endif
+    const uint32_t duracaoLoopUs = micros() - inicioLoopUs;
+    if (duracaoLoopUs > duracaoMaximaLoopUs) {
+        duracaoMaximaLoopUs = duracaoLoopUs;
+    }
     vTaskDelay(1); // cede um tick para a task idle do core 1
 }

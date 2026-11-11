@@ -895,95 +895,11 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.send(200, "application/json", "{\"status\":\"ok\"}");
     });
 
-    // ==========================================================================
-    // GET /api/eng/eletrodo       -> configuração salva + telemetria de decay
-    // POST /api/eng/eletrodo      -> salva bitola/comprimento/pares (NVS)
-    // GET /api/eng/eletrodo/calc  -> dimensionamento (query args com fallback p/ salvo)
-    server.on("/api/eng/eletrodo", HTTP_GET, []() {
-        if (!autenticado()) return;
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
-            "\"decay_pct\":%.2f,\"decay_auto_medicacoes\":%u}",
-            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares,
-            cuDecaimentoPctDia, (unsigned)decayAutoMedicoes);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // GET/POST /api/eng/eletrodo e GET /api/eng/eletrodo/calc foram movidos
+    // para rotas_config.cpp (disponíveis também em produção, FIRMWARE_ENGENHARIA=0).
 
-    server.on("/api/eng/eletrodo", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            float f = jsonDecimal(corpo, "diam_mm", -1.0f);
-            if (f > 2.0f && f <= 60.0f) { eletrodoDiamMm = f; prefs.putFloat("el_diam", eletrodoDiamMm); }
-            f = jsonDecimal(corpo, "comp_mm", -1.0f);
-            if (f >= 50.0f && f <= 600.0f) { eletrodoCompMm = f; prefs.putFloat("el_comp", eletrodoCompMm); }
-            long p = jsonInteiro(corpo, "pares", -1);
-            if (p >= 1 && p <= 8) { eletrodoPares = (uint8_t)p; prefs.putUChar("el_pares", eletrodoPares); }
-            Serial.printf("[ENG] Eletrodo: diam=%.2f mm, comp=%.0f mm, pares=%u.\n",
-                          eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u}",
-            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // (POST /api/eng/eletrodo movido para rotas_config.cpp)
 
-    server.on("/api/eng/eletrodo/calc", HTTP_GET, []() {
-        if (!autenticado()) return;
-        // Argumentos opcionais; sem argumento usa a configuração salva/globals
-        float diam  = server.hasArg("diam_mm")   ? server.arg("diam_mm").toFloat()   : eletrodoDiamMm;
-        float comp  = server.hasArg("comp_mm")   ? server.arg("comp_mm").toFloat()   : eletrodoCompMm;
-        int   pares = server.hasArg("pares")     ? server.arg("pares").toInt()       : eletrodoPares;
-        float volL  = server.hasArg("volume_l")  ? server.arg("volume_l").toFloat()  : (float)volumePiscinaLitros;
-        float hDia  = server.hasArg("h_bomba")   ? server.arg("h_bomba").toFloat()   : 4.5f;
-        float ppmAl = server.hasArg("ppm_alvo")  ? server.arg("ppm_alvo").toFloat()  : IonizadorConfig::PPM_DEFAULT_TARGET;
-        float decay = server.hasArg("decay_pct") ? server.arg("decay_pct").toFloat() : cuDecaimentoPctDia;
-        if (pares < 1) pares = 1;
-        if (pares > 8) pares = 8;
-
-        float ppmAtual = ppmCobreEstimado();
-        EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
-            diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual);
-        if (!e.entrada_ok) {
-            // SEM 400 cego: sempre 200 com motivo específico + eco do recebido
-            // (o card mostra o que o servidor recebeu; diferenciável de rota
-            // inexistente/404 e de NaN no parse).
-            const char* motivo = "parametros invalidos";
-            if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
-            else if (comp < 50.0f || comp > 600.0f)    motivo = "comprimento fora de 50-600 mm";
-            else if (pares < 1 || pares > 8)           motivo = "pares fora de 1-8";
-            snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-                "{\"ok\":false,\"motivo\":\"%s\","
-                "\"eco\":{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%d,"
-                "\"volume_l\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}}",
-                motivo, diam, comp, pares, volL, hDia, ppmAl, decay);
-            server.send(200, "application/json", jsonBufferEstatico);
-            return;
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ok\":true,\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
-            "\"area_barra_cm2\":%.1f,\"massa_barra_g\":%.0f,\"area_anodo_cm2\":%.1f,\"massa_util_g\":%.0f,"
-            "\"corrente_recomendada_a\":%.2f,\"pwm_recomendado_pct\":%.0f,"
-            "\"corrente_demanda_a\":%.2f,\"pwm_demanda_pct\":%.0f,\"j_demanda_ma_cm2\":%.1f,"
-            "\"j_recomendado_ma_cm2\":%.1f,\"j_atual_ma_cm2\":%.1f,\"j_ok\":%s,"
-            "\"ppm_atual\":%.3f,\"horas_fase_inicial\":%.2f,"
-            "\"capacidade_g_dia\":%.2f,\"demanda_g_dia\":%.2f,\"demanda_ok\":%s,\"horas_necessarias\":%.1f,"
-            "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
-            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}",
-            diam, comp, (unsigned)pares,
-            e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
-            e.corrente_recomendada_a, e.pwm_recomendado_pct,
-            e.corrente_demanda_a, e.pwm_demanda_pct, e.j_demanda_ma_cm2,
-            e.j_recomendado_ma_cm2, e.j_atual_ma_cm2,
-            (e.j_recomendado_ma_cm2 <= IonizadorConfig::ELETRODO_J_MAX_MA_CM2) ? "true" : "false",
-            e.ppm_atual, e.horas_fase_inicial,
-            e.capacidade_g_dia, e.demanda_g_dia, e.demanda_ok ? "true" : "false", e.horas_necessarias,
-            e.vida_dias, e.vida_meses,
-            volL, hDia, ppmAl, decay);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
 
     // 29. Histórico de medições de cobre (streaming chunked)
     server.on("/api/eng/cobre/historico", HTTP_GET, []() {
@@ -1005,16 +921,7 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.sendContent("");
     });
 
-    // 29b. Reset da referência de resistência — botão "Reiniciar referência dos eletrodos"
-    //     Disponível em Engenharia e (via UI) para o usuário final.
-    server.on("/api/eng/reset_resistencia", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        comandosExecutar(Cmd::RESET_RESISTENCIA);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"resistencia_calibrado\":%s}", resistividadeCalibrado ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // (POST /api/eng/reset_resistencia movido para rotas_config.cpp)
 
     // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
     server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {

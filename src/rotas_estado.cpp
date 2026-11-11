@@ -81,6 +81,7 @@ void registrarRotasEstado() {
             "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
             "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"resistencia_media_direta_ohm\":%.1f,\"resistencia_media_reversa_ohm\":%.1f,\"delta_polaridade_pct\":%.1f,\"alarme_polaridade_divergente\":%s,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,\"resistencia_calibrado\":%s,\"ms_ionizacao_calibracao\":%lu,"
             "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
+            "\"potencia_aplicada\":%s,"
             "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
             "\"sensor_temp_hab\":%s,"
             "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
@@ -88,6 +89,7 @@ void registrarRotasEstado() {
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
             "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
+            "\"agenda_rodando\":%s,\"agenda_dia\":%d,\"agenda_janela\":%d,"
             "\"volume_definido\":%s,"
             "\"bomba_sense\":%s,\"bomba_externa_ligada\":%s,"
             "\"temp_terminal_c\":%.1f,\"taxa_terminal_c_min\":%.2f,"
@@ -112,6 +114,7 @@ void registrarRotasEstado() {
             codigoFalhaAtiva ? codigoFalhaAtiva : "",
             mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
             saidaPotenciaHabilitada ? "true" : "false",
+            (correnteAtualPct > 0 && !saidaPotenciaBloqueada()) ? "true" : "false",
             horasAtivasIonizacao,
             (unsigned)volumePiscinaLitros,
             sensorTempHabilitado ? "true" : "false",
@@ -131,6 +134,9 @@ void registrarRotasEstado() {
             apLigado ? "true" : "false",
             nomeModoUsuario(modoUsuario),
             (unsigned)modoAcompanhaCorrentePct,
+            agendaRodando ? "true" : "false",
+            (int)agendaDiaAtivo,
+            (int)agendaJanelaAtiva,
             volumeDefinido ? "true" : "false",
             bombaSenseBruta ? "true" : "false",
             bombaExternaLigada ? "true" : "false",
@@ -188,7 +194,12 @@ void registrarRotasEstado() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         comandosExecutar(Cmd::RESET_FALHA);
-        server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Falha mantida: verifique as condições elétricas e de temperatura, ou desative o monitoramento de temperatura antes de tentar novamente.\"}");
+            return;
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Falha resetada\"}");
     });
 
     // 19. Balanceamento de limpeza de eletrodos

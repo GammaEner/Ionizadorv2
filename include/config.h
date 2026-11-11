@@ -133,7 +133,9 @@ namespace IonizadorConfig {
     // Lado AC: 2x33k/1W em série + 1N4007 em antiparalelo com o LED do opto.
     // Lado lógico: pull-up 10k + filtro 10 µF (tau ~100 ms contra o ripple de
     // 50 Hz da condução em meio ciclo) + debounce digital com exigência de
-    // estabilidade. Papel: ACOMPANHA_BOMBA = fonte de verdade (bomba energizada
+    // estabilidade. Firmware só aceita nível ativo depois de confirmar nível
+    // inativo estável após boot (entrada aberta permanece inativa pelo pull-up).
+    // Papel: ACOMPANHA_BOMBA = fonte de verdade (bomba energizada
     // externamente); MANUAL/AGENDADO com bomba_aux_ativa = feedback da saída do
     // relé (sem confirmação de AC no prazo -> E_BOMBA_SEM_TENSAO).
     // ========================================================================
@@ -266,7 +268,9 @@ namespace IonizadorConfig {
 
     // ========================================================================
     // 6. I2C HEARTBEAT & RECUPERAÇÃO DE BARRAMENTO (INA226)
-    // Se o INA226 falhar por mais de 5 ciclos, aciona 9 pulsos em SCL e bloqueia em E_I2C_FAILURE
+    // Desativa temporariamente toda comunicação com o INA para testar sem o sensor.
+    constexpr bool DESATIVAR_INA_TEMPORARIAMENTE = true;
+    // Se habilitado, o INA não é inicializado, consultado nem recuperado via I2C.
     // ========================================================================
     constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
     // Janela deslizante para detectar falha I2C INTERMITENTE (sucessos esporádicos
@@ -344,6 +348,10 @@ namespace IonizadorConfig {
     constexpr float    CU_DECAY_AUTO_MIN_PCT    = 0.5f;   // clamp do auto-ajuste pelas medições
     constexpr float    CU_DECAY_AUTO_MAX_PCT    = 15.0f;
     constexpr uint8_t  CU_HISTORICO_MAX         = 60;     // registros de medição do usuário (NVS)
+    constexpr float    CU_MARGEM_FASE_INICIAL_PADRAO_PCT = 12.0f; // margem de segurança adicional (10–15%)
+    constexpr float    CU_MARGEM_FASE_INICIAL_MIN_PCT    = 10.0f;
+    constexpr float    CU_MARGEM_FASE_INICIAL_MAX_PCT    = 15.0f;
+    constexpr float    CU_CORRENTE_MIN_CONTROLAVEL_A     = 0.05f; // menor corrente que o controlador regula com estabilidade
 
     // Dimensionamento de eletrodos (calculadora da Engenharia) — ver docs/
     // HARDWARE_PROTOTIPO.md seção 12. Cob 99,9%, barras cilíndricas.
@@ -440,6 +448,17 @@ struct PpmCalculoResultado {
     float massa_cu_g;
     float horas_recomendadas;
     bool fase_inicial;
+    // --- novos campos (Fase 1 + validação eletroquímica) ---
+    float corrente_maxima_a;        // corrente máxima configurada (A)
+    float pwm_considerado_pct;      // PWM usado no cálculo (100% na fase inicial)
+    float horas_teoricas;           // tempo sem margem (h)
+    float margem_pct;               // margem de segurança aplicada (%)
+    float horas_estimadas;          // tempo com margem (h)
+    float eficiencia_adotada;       // eficiência faradaica usada
+    float j_max_ma_cm2;             // densidade resultante na corrente máxima (mA/cm²)
+    float j_limite_ma_cm2;          // limite configurado (mA/cm²)
+    bool   j_ok;                    // true se J ≤ J_limite
+    uint8_t status;                 // DosagemStatus
 };
 
 // Registro do histórico de dosagem de cobre (medição do usuário via kit de teste)

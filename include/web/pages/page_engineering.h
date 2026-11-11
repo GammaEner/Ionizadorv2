@@ -14,6 +14,7 @@
 #include "components/js/modal.h"
 #include "components/js/utils.h"
 #include "components/js/connection.h"
+#include "components/js/theme.h"
 
 #if FIRMWARE_ENGENHARIA
 static const char PAGE_TESTE[] PROGMEM =
@@ -30,8 +31,8 @@ static const char PAGE_TESTE[] PROGMEM =
   <style>
     .box { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px; margin-bottom: 14px; }
     .btn-lock { padding: 12px; border-radius: 12px; font-weight: 800; width: 100%; min-height: 48px; margin-bottom: 6px; cursor: pointer; }
-    .locked { background: #451a03; color: #fde68a; border: 2px solid #f59e0b; }
-    .unlocked { background: #064e3b; color: #a7f3d0; border: 2px solid #10b981; }
+    .locked { background: var(--warning-bg); color: var(--warning-text); border: 2px solid var(--warning-border); }
+    .unlocked { background: var(--success-bg); color: var(--success-text); border: 2px solid var(--success-border); }
     a { color: var(--cyan); text-decoration: none; font-size: 0.86rem; font-weight: 700; }
     h2 { font-size: 1.35rem; letter-spacing: -0.035em; }
     h3 { font-size: 0.95rem; font-weight: 600; text-transform: uppercase; color: var(--cyan); letter-spacing: 0.025em; margin-bottom: 12px; }
@@ -39,22 +40,22 @@ static const char PAGE_TESTE[] PROGMEM =
     .row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; font-size: 0.94rem; }
     .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     button.act { background: var(--card-raised); color: var(--text); border: 1px solid var(--border); padding: 10px; min-height: 44px; border-radius: 10px; font-weight: 700; cursor: pointer; }
-    button.act.control-action.btn-start { background: #009b70; color: #f0fdfa; border-color: #009b70; }
-    button.act.control-action.btn-start:disabled { background: #344357; color: #cbd5e1; border-color: #475569; opacity: 0.82; }
+    button.act.control-action.btn-start { background: var(--accent-gradient); color: #fff; border-color: var(--accent); }
+    button.act.control-action.btn-start:disabled { background: var(--surface-muted); color: var(--muted); border-color: var(--border); opacity: 0.82; }
     input[type=number] { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 10px; padding: 8px 10px; min-height: 42px; width: 100%; font-family: inherit; font-size: 0.88rem; }
     .kv { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.82rem; }
     .chip { font-size: 0.78rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
     .chip.pend { background: var(--card-raised); color: var(--muted); }
-    .chip.exec { background: #172554; color: #93c5fd; }
-    .chip.ok { background: #064e3b; color: #6ee7b7; }
-    .chip.fail { background: #450a0a; color: #fca5a5; }
+    .chip.exec { background: var(--info-bg); color: var(--info-text); }
+    .chip.ok { background: var(--success-bg); color: var(--success-text); }
+    .chip.fail { background: var(--danger-bg); color: var(--danger-text); }
     .btn-mini { padding: 6px 10px; min-height: 36px; font-size: 0.78rem; border-radius: 8px; font-weight: 700; cursor: pointer; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-    .aviso { background: #35280f; border: 1px solid #8a641c; color: #f7d98b; padding: 10px 12px; border-radius: 12px; font-size: 0.8rem; line-height: 1.5; margin-top: 10px; }
-    .det { font-size: 0.84rem; color: #c1ccdc; line-height: 1.55; font-weight: 400; margin-top: 3px; }
-    .box p { font-size: 0.88rem !important; color: #c1ccdc; font-weight: 400; line-height: 1.55; }
+    .aviso { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning-text); padding: 10px 12px; border-radius: 12px; font-size: 0.8rem; line-height: 1.5; margin-top: 10px; }
+    .det { font-size: 0.84rem; color: var(--text-subtle); line-height: 1.55; font-weight: 400; margin-top: 3px; }
+    .box p { font-size: 0.88rem !important; color: var(--text-subtle); font-weight: 400; line-height: 1.55; }
     #pwm-slider { background: transparent; height: 24px; }
-    #pwm-slider::-webkit-slider-runnable-track { height: 8px; border: 0; border-radius: 999px; background: #52647e; }
-    #pwm-slider::-moz-range-track { height: 8px; border: 0; border-radius: 999px; background: #52647e; }
+    #pwm-slider::-webkit-slider-runnable-track { height: 8px; border: 0; border-radius: 999px; background: var(--track); }
+    #pwm-slider::-moz-range-track { height: 8px; border: 0; border-radius: 999px; background: var(--track); }
     #pwm-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -7px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
     #pwm-slider::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--cyan); cursor: pointer; box-shadow: 0 0 0 4px var(--cyan-glow); }
   </style>
@@ -62,19 +63,22 @@ static const char PAGE_TESTE[] PROGMEM =
     JS_MODAL
     JS_UTILS
     JS_CONNECTION
+    JS_THEME
     R"rawliteral(
 </head>
 <body>
   )rawliteral"
     TABLER_ICON_SPRITE
     R"rawliteral(
-  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+  <div class="page-header-actions" style="justify-content:space-between; margin-bottom:12px;">
     <h2>Engenharia <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-tool"></use></svg></h2>
-    <a href="/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-arrow-left"></use></svg> Voltar ao Painel</a>
+    <div class="page-header-actions">
+      <a href="/"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-arrow-left"></use></svg> Voltar ao Painel</a>
+    </div>
   </div>
 
   <!-- BOTÃO DE RESET DE FALHA — visível apenas quando há falha ativa -->
-  <button id="btn-reset-falha" style="display:none; width:100%; margin-bottom:12px; padding:12px; border-radius:10px; border:none; background:#f59e0b; color:#020617; font-weight:800; font-size:0.85rem; cursor:pointer;" onclick="resetarFalhaUI()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Resetar Falha e Reativar Sistema</button>
+  <button id="btn-reset-falha" style="display:none; width:100%; margin-bottom:12px; padding:12px; border-radius:10px; border:none; background:var(--amber); color:#111827; font-weight:800; font-size:0.85rem; cursor:pointer;" onclick="resetarFalhaUI()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Resetar Falha e Reativar Sistema</button>
 
   <!-- MODAL CUSTOMIZADO (HTML) — substitui alert/confirm nativos -->
   <div id="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-title">
@@ -102,7 +106,7 @@ static const char PAGE_TESTE[] PROGMEM =
     <h3>Controle de potência automático</h3>
     <div style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:700; margin-bottom:6px;">
       <span>Potência:</span>
-      <span class="kv" style="color:#06b6d4; font-size:1rem;" id="pwm-val">0%</span>
+      <span class="kv" style="color:var(--cyan); font-size:1rem;" id="pwm-val">0%</span>
     </div>
     <input type="range" id="pwm-slider" min="0" max="100" value="0"
       oninput="atualizarSliderPWM(this.value)"
@@ -111,7 +115,7 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act control-action btn-start" id="btn-iniciar" onclick="iniciarManual()"><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></span><span>Iniciar</span></button>
       <button class="act control-action btn-stop" id="btn-parar" onclick="pararManual()" disabled><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg></span><span>Parar</span></button>
     </div>
-    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Potência solicitada:</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
       <div class="row"><span>Potência aplicada:</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
       <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
@@ -120,7 +124,7 @@ static const char PAGE_TESTE[] PROGMEM =
       <div class="row"><span>Estado da malha:</span><strong id="p-malha">—</strong></div>
     </div>
     <button class="act" id="btn-malha" onclick="alternarMalha()" style="width:100%; margin-top:8px; color:var(--muted);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-test-pipe"></use></svg> Teste malha aberta (bypass PID)</button>
-    <div style="margin-top:10px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Corrente nominal a 100% (A):</span><div style="width:110px;"><input type="number" id="pid-inom" min="0.1" max="1.5" step="0.05"></div></div>
       <div class="row"><span>Kp (%/A):</span><div style="width:110px;"><input type="number" id="pid-kp" min="0" max="200" step="0.5"></div></div>
       <div class="grid2">
@@ -129,7 +133,7 @@ static const char PAGE_TESTE[] PROGMEM =
       </div>
       <div class="grid2" style="margin-top:6px;">
         <button class="act" onclick="salvarPid(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar PID</button>
-        <button class="act" onclick="salvarPid(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+        <button class="act" onclick="salvarPid(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
     </div>
     <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
@@ -159,7 +163,7 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Eletrodo J máx (mA/cm²):</span><div style="width:110px;"><input type="number" id="prot-jmax" min="2" max="25" step="0.5"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarProtecoes(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
-      <button class="act" onclick="salvarProtecoes(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+      <button class="act" onclick="salvarProtecoes(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Estes valores são LIMITES DE SEGURANÇA (sobrecorrente, tensão, térmica, freeze). Altere só com validação em bancada. Gravados na NVS.</div>
   </div>
@@ -169,9 +173,9 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>NTC Beta (K):</span><div style="width:110px;"><input type="number" id="sen-beta" min="2000" max="6000" step="25"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarSensores(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar beta</button>
-      <button class="act" onclick="salvarSensores(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Padrão (3950)</button>
+      <button class="act" onclick="salvarSensores(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Padrão (3950)</button>
     </div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Temp controlador (GPIO 32):</span><strong class="kv" id="sen-tctrl">—</strong></div>
       <div class="row"><span>Temp terminal (GPIO 34):</span><strong class="kv" id="sen-tterm">—</strong></div>
     </div>
@@ -181,9 +185,9 @@ static const char PAGE_TESTE[] PROGMEM =
   <div class="box">
     <h3>Saídas Físicas (bancada)</h3>
     <div class="grid2">
-      <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: LIGAR</button>
+      <button class="act" id="btn-bomba" onclick="cmdBomba(true)" style="color:var(--cyan);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: LIGAR</button>
       <button class="act" onclick="cmdBomba(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-droplet"></use></svg> Bomba: DESLIGAR</button>
-      <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:#a855f7; grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
+      <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:var(--purple-muted); grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
     </div>
     <div class="row" style="margin-top:8px;"><span>Bomba agora:</span><strong id="st-bomba">—</strong></div>
     <div class="row"><span>Strobe:</span><strong id="st-strobe">—</strong></div>
@@ -241,14 +245,14 @@ static const char PAGE_TESTE[] PROGMEM =
     </div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="calcEletrodo()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-settings"></use></svg> Calcular</button>
-      <button class="act" onclick="salvarEletrodo()" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar eletrodo</button>
+      <button class="act" onclick="salvarEletrodo()" style="color:var(--cyan);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar eletrodo</button>
     </div>
     <div class="aviso" id="el-salvo-aviso" style="display:none; margin-top:8px;"></div>
     <div class="row"><span>Volume usado nas contas:</span><strong class="kv" id="el-vol-usado">—</strong></div>
     <div id="el-resultado" style="margin-top:8px; font-size:0.8rem; line-height:1.5; display:none;"></div>
     <div class="grid2" style="margin-top:6px; display:none;" id="el-aplicar-row">
-      <button class="act" onclick="aplicarEletrodo('demanda')" style="color:#22c55e;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg> Aplicar MANUTENÇÃO</button>
-      <button class="act" onclick="aplicarEletrodo('inicial')" style="color:#06b6d4;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bolt"></use></svg> Aplicar FASE INICIAL</button>
+      <button class="act" onclick="aplicarEletrodo('demanda')" style="color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg> Aplicar MANUTENÇÃO</button>
+      <button class="act" onclick="aplicarEletrodo('inicial')" style="color:var(--cyan);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bolt"></use></svg> Aplicar FASE INICIAL</button>
     </div>
     <p style="font-size:0.75rem; color:var(--muted); margin-top:8px;">Recomenda corrente para densidade de 8 mA/cm² (faixa ideal 5–10; pitting acima de 15). O decaimento usado é o valor auto-ajustado pelas suas medições de PPM. Vida útil considera a demanda real da piscina (decay × ppm alvo × volume).</p>
   </div>
@@ -287,7 +291,7 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Passo da rampa (ms):</span><div style="width:110px;"><input type="number" id="t-rms" min="10" max="1000" step="10"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarTempos(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar tempos</button>
-      <button class="act" onclick="salvarTempos(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+      <button class="act" onclick="salvarTempos(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> VALOR TEMPORÁRIO DE TESTE: estes parâmetros ficam na NVS e sobrescrevem os padrões de fábrica do firmware de produção. RESTAURE OS PADRÕES antes de compilar/liberar a versão final!</div>
     <div class="aviso" id="aviso-alterado" style="display:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> ATENÇÃO: os valores atuais DIFEREM dos padrões de fábrica.</div>
@@ -311,13 +315,13 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Limpeza periódica (h ionizadas):</span><div style="width:110px;"><input type="number" id="lim-int-h" min="0" max="100" step="1"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarLimpeza(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
-      <button class="act" onclick="salvarLimpeza(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+      <button class="act" onclick="salvarLimpeza(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" id="btn-lim-iniciar" onclick="iniciarLimpezaUI()" style="color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> Iniciar limpeza agora</button>
-      <button class="act" id="btn-lim-cancelar" onclick="cancelarLimpezaUI()" style="color:#ef4444;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg> Cancelar sessão</button>
+      <button class="act" id="btn-lim-iniciar" onclick="iniciarLimpezaUI()" style="color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-wash"></use></svg> Iniciar limpeza agora</button>
+      <button class="act" id="btn-lim-cancelar" onclick="cancelarLimpezaUI()" style="color:var(--danger-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg> Cancelar sessão</button>
     </div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Sessão:</span><strong id="lim-sessao">—</strong></div>
       <div class="row"><span>Fase (1:2:1):</span><strong class="kv" id="lim-fase">—</strong></div>
       <div class="row"><span>Polaridade original:</span><strong id="lim-pol">—</strong></div>
@@ -344,14 +348,14 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Dias desde a medição:</span><strong class="kv" id="cu-dias">—</strong></div>
     <div class="row"><span>Cu dissolvido (acumul.):</span><strong class="kv"><span id="cu-massa">—</span> g</strong></div>
     <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
-      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar medição</button>
+      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar medição</button>
       <div class="row" style="margin-top:8px;"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
       <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
       <div class="grid2" style="margin-top:6px;">
         <button class="act" onclick="salvarCobre(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
-        <button class="act" onclick="salvarCobre(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+        <button class="act" onclick="salvarCobre(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
       <div class="grid2" style="margin-top:6px;">
         <button class="act" onclick="carregarHistoricoCobre()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-list"></use></svg> Ver histórico</button>
@@ -372,12 +376,12 @@ static const char PAGE_TESTE[] PROGMEM =
     <div class="row"><span>Tempo mínimo calibração (h):</span><div style="width:110px;"><input type="number" id="res-tempo-calib-h" min="0.1" max="24" step="0.1"></div></div>
     <div class="grid2" style="margin-top:6px;">
       <button class="act" onclick="salvarResistencia(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
-      <button class="act" onclick="salvarResistencia(true)" style="color:#f59e0b;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
+      <button class="act" onclick="salvarResistencia(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
     <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Reiniciar referência dos eletrodos</button>
+      <button class="act" onclick="resetarReferenciaEng()" style="width:100%; color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Reiniciar referência dos eletrodos</button>
     </div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid #1f2a3f;">
+    <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Alpha atual (dir/rev):</span><strong class="kv" id="res-alpha-atual">—</strong></div>
       <div class="row"><span>R média direta:</span><strong class="kv" id="res-media-direta">—</strong> Ω</div>
       <div class="row"><span>R média reversa:</span><strong class="kv" id="res-media-reversa">—</strong> Ω</div>
@@ -391,18 +395,18 @@ static const char PAGE_TESTE[] PROGMEM =
   <div class="box">
     <h3>Recuperação da comunicação com o sensor</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Utilize se a comunicação com o sensor falhar. O sistema tenta recuperar a conexão automaticamente.</p>
-    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:#f59e0b; border-color:#d97706;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Recuperar comunicação</button>
+    <button class="act" id="btn-i2c" onclick="resetI2C()" style="width:100%; color:var(--warning-text); border-color:var(--warning-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Recuperar comunicação</button>
   </div>
 
   <div class="box">
     <h3>Injeção de Cenários Virtuais</h3>
     <div class="grid2">
-      <button class="act" onclick="cenario('normal')" style="color:#10b981;">Normal</button>
-      <button class="act" onclick="cenario('subtensao')" style="color:#f59e0b;">Subtensão 9.2V</button>
-      <button class="act" onclick="cenario('sobretensao')" style="color:#f59e0b;">Sobretensão 14.5V</button>
-      <button class="act" onclick="cenario('sobrecorrente')" style="color:#ef4444;">Sobrecorrente 2.85A</button>
-      <button class="act" onclick="cenario('sobretemperatura')" style="color:#ef4444;">Sobretemp 68°C</button>
-      <button class="act" onclick="cenario('calcificacao')" style="color:#a855f7; grid-column:span 2;">Incrustação (42Ω)</button>
+      <button class="act" onclick="cenario('normal')" style="color:var(--success-text);">Normal</button>
+      <button class="act" onclick="cenario('subtensao')" style="color:var(--warning-text);">Subtensão 9.2V</button>
+      <button class="act" onclick="cenario('sobretensao')" style="color:var(--warning-text);">Sobretensão 14.5V</button>
+      <button class="act" onclick="cenario('sobrecorrente')" style="color:var(--danger-text);">Sobrecorrente 2.85A</button>
+      <button class="act" onclick="cenario('sobretemperatura')" style="color:var(--danger-text);">Sobretemp 68°C</button>
+      <button class="act" onclick="cenario('calcificacao')" style="color:var(--purple-muted); grid-column:span 2;">Incrustação (42Ω)</button>
     </div>
   </div>
 
@@ -414,14 +418,14 @@ static const char PAGE_TESTE[] PROGMEM =
 
   <div class="box">
     <h3>Relatório de Comissionamento</h3>
-    <button class="act" onclick="gerarRelatorio()" style="width:100%; color:#6ee7b7; border-color:#10b981;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-file-text"></use></svg> Gerar Relatório de Comissionamento (JSON)</button>
+    <button class="act" onclick="gerarRelatorio()" style="width:100%; color:var(--success-text); border-color:var(--success-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-file-text"></use></svg> Gerar Relatório de Comissionamento (JSON)</button>
     <p class="det" style="margin-top:6px;">Baixa um JSON com o status de cada passo do checklist + valores medidos (sensores, tempos, histórico de falhas).</p>
   </div>
 
   <div class="box">
     <h3>Reset de Fábrica</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
-    <button class="act" onclick="resetFabrica()" style="width:100%; color:#fca5a5; border-color:#ef4444;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> RESET DE FÁBRICA (dupla confirmação)</button>
+    <button class="act" onclick="resetFabrica()" style="width:100%; color:var(--danger-text); border-color:var(--danger-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> RESET DE FÁBRICA (dupla confirmação)</button>
   </div>
 
   <script>
@@ -558,12 +562,12 @@ static const char PAGE_TESTE[] PROGMEM =
       const jOk2 = r.j_ok ? '✅' : '⚠️ J alta!';
       el.innerHTML =
         `<div class="row"><span>Eletrodo (${r.pares} par(es), ${r.area_anodo_cm2.toFixed(0)} cm² anódicos):</span><strong>${r.massa_util_g.toFixed(0)} g úteis</strong></div>` +
-        `<div class="row"><span>▶ MANUTENÇÃO (p/ ${r.h_bomba.toFixed(1)} h/dia):</span><strong style="color:#22c55e;">${r.corrente_demanda_a.toFixed(2)} A → PWM ${r.pwm_demanda_pct.toFixed(0)} %</strong> (J=${r.j_demanda_ma_cm2.toFixed(1)} mA/cm² ${jOk1})</div>` +
-        `<div class="row"><span>▶ FASE INICIAL (J=8, subir ppm):</span><strong style="color:#06b6d4;">${r.corrente_recomendada_a.toFixed(2)} A → PWM ${r.pwm_recomendado_pct.toFixed(0)} %</strong> (J=${r.j_recomendado_ma_cm2.toFixed(1)} ${jOk2})</div>` +
+        `<div class="row"><span>▶ MANUTENÇÃO (p/ ${r.h_bomba.toFixed(1)} h/dia):</span><strong style="color:var(--success-text);">${r.corrente_demanda_a.toFixed(2)} A → PWM ${r.pwm_demanda_pct.toFixed(0)} %</strong> (J=${r.j_demanda_ma_cm2.toFixed(1)} mA/cm² ${jOk1})</div>` +
+        `<div class="row"><span>▶ FASE INICIAL (J=8, subir ppm):</span><strong style="color:var(--cyan);">${r.corrente_recomendada_a.toFixed(2)} A → PWM ${r.pwm_recomendado_pct.toFixed(0)} %</strong> (J=${r.j_recomendado_ma_cm2.toFixed(1)} ${jOk2})</div>` +
         `<div class="row"><span>Tempo estimado para atingir ${r.ppm_alvo.toFixed(2)} ppm:</span><strong>${r.horas_fase_inicial.toFixed(1)} h de ionização acumulada</strong></div>` +
         `<div class="row"><span>PPM usado como início:</span><strong>${r.ppm_atual.toFixed(3)} ppm (estimado)</strong></div>` +
         `<div class="row"><span>Dosagem p/ manutenção / demanda:</span><strong>${r.capacidade_g_dia.toFixed(1)} / ${r.demanda_g_dia.toFixed(1)} g/dia ${r.demanda_ok ? '✅' : '⚠️'}</strong></div>` +
-        `<div class="row"><span>Vida útil estimada:</span><strong style="color:#06b6d4;">${r.vida_meses.toFixed(1)} meses</strong> (decay ${r.decay_pct.toFixed(1)}%/dia)</div>` +
+        `<div class="row"><span>Vida útil estimada:</span><strong style="color:var(--cyan);">${r.vida_meses.toFixed(1)} meses</strong> (decay ${r.decay_pct.toFixed(1)}%/dia)</div>` +
         (!r.demanda_ok ? '<div class="aviso">⚠️ Nas ' + r.h_bomba.toFixed(1) + ' h/dia a capacidade não cobre a demanda de manutenção. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia de bomba na corrente da fase inicial — ou aumente pares/bitola.</div>' : '') +
         '<div class="aviso">O tempo da fase inicial é estimado em horas acumuladas com corrente aplicada; não é o tempo diário da bomba. As horas de bomba/dia servem somente ao cálculo de manutenção. Confirme o PPM com o kit de teste.</div>' +
         (!r.j_ok ? '<div class="aviso">⚠️ Densidade de corrente acima de 10 mA/cm² na fase inicial: aumente a área (pares/bitola).</div>' : '');
@@ -683,13 +687,13 @@ static const char PAGE_TESTE[] PROGMEM =
       $('chk-list').innerHTML = passos.map(p => {
         const x = chk[p.id];
         const rot = {pend:'Pendente', exec:'Executando…', ok:'OK', fail:'FALHOU'}[x.s];
-        return '<div class="row" style="align-items:flex-start; border-top:1px solid #1f2a3f; padding-top:8px;">'
+        return '<div class="row" style="align-items:flex-start; border-top:1px solid var(--border); padding-top:8px;">'
           + '<div style="flex:1; min-width:0;"><div>' + p.nome + '</div><div class="det">' + (x.d||'') + '</div></div>'
           + '<div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">'
           + '<span class="chip ' + x.s + '">' + rot + '</span>'
           + '<button class="btn-mini" onclick="testar(\'' + p.id + '\')"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'ok\')" style="color:#6ee7b7;"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg></button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'fail\')" style="color:#fca5a5;"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg></button>'
+          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'ok\')" style="color:var(--success-text);"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg></button>'
+          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'fail\')" style="color:var(--danger-text);"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg></button>'
           + '</div></div>';
       }).join('');
     }
@@ -949,9 +953,9 @@ static const char PAGE_TESTE[] PROGMEM =
         $('d-tensao').textContent = (diag.tensao_v||0).toFixed(3);
         $('d-corrente').textContent = (diag.corrente_a||0).toFixed(4);
         $('d-valida').textContent = diag.leitura_valida ? 'SIM' : 'NÃO';
-        $('d-valida').style.color = diag.leitura_valida ? '#6ee7b7' : '#fca5a5';
+        $('d-valida').style.color = diag.leitura_valida ? 'var(--success-text)' : 'var(--danger-text)';
         setTablerLabel($('d-mfg'), diag.mfg_ok ? 'check' : 'x', diag.mfg_ok ? 'Reconhecido' : 'Não reconhecido', 18);
-        $('d-mfg').style.color = diag.mfg_ok ? '#6ee7b7' : '#fca5a5';
+        $('d-mfg').style.color = diag.mfg_ok ? 'var(--success-text)' : 'var(--danger-text)';
         const ic = diag.i2c || {};
         $('d-amostras').textContent = ic.amostras != null ? ic.amostras : '—';
         $('d-falhas').textContent = ic.falhas != null ? ic.falhas : '—';
@@ -965,7 +969,7 @@ static const char PAGE_TESTE[] PROGMEM =
         $('s-rede').textContent = si.wifi_conectado ? 'STA conectado' : (si.ap_ativo ? 'AP ativo (STA offline)' : '—');
         $('s-ip').textContent = si.ip || '—';
         $('st-strobe').textContent = si.strobe_ativo ? 'ATIVO (clique p/ parar)' : 'inativo';
-        $('st-strobe').style.color = si.strobe_ativo ? '#c084fc' : 'var(--text)';
+        $('st-strobe').style.color = si.strobe_ativo ? 'var(--purple-muted)' : 'var(--text)';
       }
       try {
         const t = await jget('/api/eng/tempos');
@@ -982,10 +986,10 @@ static const char PAGE_TESTE[] PROGMEM =
         $('p-ireal').textContent = (p.corrente_real_a != null) ? p.corrente_real_a.toFixed(3) : '—';
         $('p-sp').textContent = (p.setpoint_a != null) ? p.setpoint_a.toFixed(2) : '—';
         const pm = $('p-malha');
-        if (p.malha_aberta_teste) { pm.textContent = 'MALHA ABERTA (TESTE A/B)'; pm.style.color = '#f59e0b'; }
-        else { pm.textContent = 'ATIVA (produção)'; pm.style.color = '#6ee7b7'; }
+        if (p.malha_aberta_teste) { pm.textContent = 'MALHA ABERTA (TESTE A/B)'; pm.style.color = 'var(--warning-text)'; }
+        else { pm.textContent = 'ATIVA (produção)'; pm.style.color = 'var(--success-text)'; }
         const bm = $('btn-malha');
-        if (p.malha_aberta_teste) { setTablerLabel(bm, 'player-play', 'Reativar malha fechada (PID)'); bm.style.color = '#6ee7b7'; }
+        if (p.malha_aberta_teste) { setTablerLabel(bm, 'player-play', 'Reativar malha fechada (PID)'); bm.style.color = 'var(--success-text)'; }
         else { setTablerLabel(bm, 'test-pipe', 'Teste malha aberta (bypass PID)'); bm.style.color = 'var(--muted)'; }
         [['pid-inom','inom_a'],['pid-kp','kp'],['pid-ki','ki'],['pid-kd','kd']]
           .forEach(([id,k]) => { const c=$(id); if (c && !c.matches(':focus') && p[k]!=null) c.value = p[k]; });
@@ -1007,14 +1011,14 @@ static const char PAGE_TESTE[] PROGMEM =
         const selM = $('purg-modo');
         if (selM && !selM.matches(':focus') && l.purga_modo != null) selM.value = String(l.purga_modo);
         const ls = $('lim-sessao');
-        if (l.sessao_ativa) { ls.textContent = 'EM ANDAMENTO'; ls.style.color = '#6ee7b7'; }
-        else if (l.modo_unico) { ls.textContent = 'solicitada (aguardando regime)'; ls.style.color = '#f59e0b'; }
+        if (l.sessao_ativa) { ls.textContent = 'EM ANDAMENTO'; ls.style.color = 'var(--success-text)'; }
+        else if (l.modo_unico) { ls.textContent = 'solicitada (aguardando regime)'; ls.style.color = 'var(--warning-text)'; }
         else { ls.textContent = 'inativa'; ls.style.color = 'var(--text)'; }
         const fases = {1:'1/3 — polo atual', 2:'2/3 — invertida', 3:'3/3 — polo atual'};
         $('lim-fase').textContent = l.sessao_ativa ? (fases[l.fase] || ('fase ' + l.fase)) : '—';
         const lp = $('lim-pol');
-        if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = '#6ee7b7'; }
-        else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = '#f59e0b'; }
+        if (l.polaridade_ok) { lp.textContent = 'SIM'; lp.style.color = 'var(--success-text)'; }
+        else { lp.textContent = 'NÃO (restaurando)'; lp.style.color = 'var(--warning-text)'; }
         $('lim-rest').textContent = l.sessao_ativa ? (l.restante_s != null ? l.restante_s : '—') : '—';
       } catch(e){}
       try {
@@ -1066,5 +1070,8 @@ static const char PAGE_TESTE[] PROGMEM =
     lerEstado();
     setInterval(lerEstado, 2000);
   </script>
+  <div class="theme-footer">
+    <button type="button" class="theme-toggle" onclick="alternarTema()" aria-label="Mudar tema"></button>
+  </div>
 )rawliteral";
 #endif

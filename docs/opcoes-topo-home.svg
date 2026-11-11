@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="760" viewBox="0 0 1440 760">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1">
+      <stop stop-color="#08111f"/>
+      <stop offset="1" stop-color="#101b2c"/>
+    </linearGradient>
+    <linearGradient id="accent" x2="1" y2="1">
+      <stop stop-color="#0e7490"/>
+      <stop offset="1" stop-color="#06b6d4"/>
+    </linearGradient>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; }
+      .title { fill: #f8fafc; font-size: 30px; font-weight: 700; }
+      .sub { fill: #9aabc1; font-size: 16px; }
+      .label { fill: #e2e8f0; font-size: 20px; font-weight: 700; }
+      .small { fill: #94a3b8; font-size: 14px; }
+      .mode { fill: #cbd5e1; font-size: 15px; font-weight: 600; }
+      .cardtitle { fill: #f8fafc; font-size: 16px; font-weight: 700; }
+      .detail { fill: #a7b7cb; font-size: 14px; }
+      .badge { fill: #a5f3fc; font-size: 13px; font-weight: 700; letter-spacing: .5px; }
+    </style>
+  </defs>
+  <rect width="1440" height="760" fill="url(#bg)"/>
+  <text x="48" y="58" class="title">Opções para o topo da página inicial</text>
+  <text x="48" y="88" class="sub">Nas três propostas, o card dedicado permanece abaixo do seletor de modo.</text>
+
+  <g transform="translate(40 120)">
+    <rect width="430" height="590" rx="22" fill="#111c2c" stroke="#334155" stroke-width="2"/>
+    <text x="24" y="38" class="label">1 · Modo no lado direito</text>
+    <text x="24" y="62" class="small">Topo informa o modo; card explica a operação</text>
+    <path d="M24 78H406" stroke="#29384c"/>
+    <text x="24" y="116" class="title" font-size="24">Ionizador <tspan fill="#22d3ee">Smart V1</tspan></text>
+    <text x="24" y="145" class="sub">TER, 10/11 · 11:22</text>
+    <rect x="298" y="100" width="108" height="30" rx="15" fill="#083344" stroke="#155e75"/>
+    <text x="352" y="120" text-anchor="middle" class="badge">AGENDADO</text>
+    <text x="377" y="147" text-anchor="middle" class="small">Wi-Fi ●●●●</text>
+    <rect x="24" y="174" width="185" height="68" rx="14" fill="url(#accent)"/>
+    <text x="116" y="203" text-anchor="middle" class="mode" fill="#f0fdfa">Acompanha Bomba</text>
+    <text x="116" y="225" text-anchor="middle" class="small" fill="#d9ffff">modo selecionado</text>
+    <rect x="221" y="174" width="185" height="68" rx="14" fill="#172337" stroke="#334155"/>
+    <text x="313" y="214" text-anchor="middle" class="mode">◷  Agendado</text>
+    <rect x="24" y="266" width="382" height="98" rx="16" fill="#142235" stroke="#334155"/>
+    <circle cx="49" cy="292" r="8" fill="#fbbf24"/>
+    <text x="68" y="298" class="cardtitle">Aguardando próxima janela</text>
+    <text x="44" y="328" class="detail">Próxima: SEG · 08:00–10:00</text>
+    <text x="44" y="350" class="small">Estado completo fica no card dedicado</text>
+    <text x="24" y="414" class="small">• Cabeçalho mais limpo</text>
+    <text x="24" y="440" class="small">• Evita repetir “Agendado” no subtítulo</text>
+    <text x="24" y="466" class="small">• O card informa os detalhes da janela</text>
+    <rect x="24" y="510" width="382" height="1" fill="#29384c"/>
+    <text x="24" y="546" fill="#67e8f9" font-size="14" font-weight="700">Ênfase: modo de funcionamento</text>
+  </g>
+
+  <g transform="translate(505 120)">
+    <rect width="430" height="590" rx="22" fill="#111c2c" stroke="#22d3ee" stroke-width="2"/>
+    <text x="24" y="38" class="label">2 · Estado no lado direito</text>
+    <text x="24" y="62" class="small">Topo sinaliza se está ionizando ou em espera</text>
+    <path d="M24 78H406" stroke="#29384c"/>
+    <text x="24" y="116" class="title" font-size="24">Ionizador <tspan fill="#22d3ee">Smart V1</tspan></text>
+    <text x="24" y="145" class="sub">TER, 10/11 · 11:22</text>
+    <rect x="286" y="100" width="120" height="30" rx="15" fill="#451a03" stroke="#d97706"/>
+    <text x="346" y="120" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">EM ESPERA</text>
+    <text x="377" y="147" text-anchor="middle" class="small">Wi-Fi ●●●●</text>
+    <rect x="24" y="174" width="185" height="68" rx="14" fill="#172337" stroke="#334155"/>
+    <text x="116" y="214" text-anchor="middle" class="mode">⎓  Acompanha Bomba</text>
+    <rect x="221" y="174" width="185" height="68" rx="14" fill="url(#accent)"/>
+    <text x="313" y="203" text-anchor="middle" class="mode" fill="#f0fdfa">◷  Agendado</text>
+    <text x="313" y="225" text-anchor="middle" class="small" fill="#d9ffff">modo selecionado</text>
+    <rect x="24" y="266" width="382" height="98" rx="16" fill="#142235" stroke="#334155"/>
+    <circle cx="49" cy="292" r="8" fill="#fbbf24"/>
+    <text x="68" y="298" class="cardtitle">Aguardando próxima janela</text>
+    <text x="44" y="328" class="detail">Próxima: SEG · 08:00–10:00</text>
+    <text x="44" y="350" class="small">Detalhes de agenda ficam no card dedicado</text>
+    <text x="24" y="414" class="small">• Estado visível de imediato</text>
+    <text x="24" y="440" class="small">• Não repete o texto detalhado do card</text>
+    <text x="24" y="466" class="small">• O modo aparece apenas no seletor</text>
+    <rect x="24" y="510" width="382" height="1" fill="#29384c"/>
+    <text x="24" y="546" fill="#67e8f9" font-size="14" font-weight="700">Ênfase: estado atual do sistema</text>
+    <text x="24" y="568" fill="#67e8f9" font-size="12" font-weight="700">SUGESTÃO</text>
+  </g>
+
+  <g transform="translate(970 120)">
+    <rect width="430" height="590" rx="22" fill="#111c2c" stroke="#334155" stroke-width="2"/>
+    <text x="24" y="38" class="label">3 · Modo + estado compacto</text>
+    <text x="24" y="62" class="small">Topo mantém ambos, sem mensagens longas</text>
+    <path d="M24 78H406" stroke="#29384c"/>
+    <text x="24" y="116" class="title" font-size="24">Ionizador <tspan fill="#22d3ee">Smart V1</tspan></text>
+    <text x="24" y="145" class="sub">TER, 10/11 · 11:22 · Agendado</text>
+    <rect x="289" y="158" width="117" height="30" rx="15" fill="#451a03" stroke="#d97706"/>
+    <text x="347" y="178" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="700">EM ESPERA</text>
+    <text x="377" y="207" text-anchor="middle" class="small">Wi-Fi ●●●●</text>
+    <rect x="24" y="218" width="185" height="68" rx="14" fill="#172337" stroke="#334155"/>
+    <text x="116" y="258" text-anchor="middle" class="mode">⎓  Acompanha Bomba</text>
+    <rect x="221" y="218" width="185" height="68" rx="14" fill="url(#accent)"/>
+    <text x="313" y="258" text-anchor="middle" class="mode" fill="#f0fdfa">◷  Agendado</text>
+    <rect x="24" y="310" width="382" height="98" rx="16" fill="#142235" stroke="#334155"/>
+    <circle cx="49" cy="336" r="8" fill="#fbbf24"/>
+    <text x="68" y="342" class="cardtitle">Aguardando próxima janela</text>
+    <text x="44" y="372" class="detail">Próxima: SEG · 08:00–10:00</text>
+    <text x="44" y="394" class="small">Card detalha a operação agendada</text>
+    <text x="24" y="454" class="small">• Preserva contexto no cabeçalho</text>
+    <text x="24" y="480" class="small">• Mais informação, ocupa mais espaço</text>
+    <rect x="24" y="510" width="382" height="1" fill="#29384c"/>
+    <text x="24" y="546" fill="#67e8f9" font-size="14" font-weight="700">Ênfase: contexto completo</text>
+  </g>
+</svg>

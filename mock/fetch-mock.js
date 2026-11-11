@@ -21,10 +21,11 @@
   window.__IONIZADOR_MOCK__ = true;
 
   var DEF = {
-    estado: 'OFF', target: 0, atual: 0, manual: false, pwmManual: 100,
+    estado: 'OFF', target: 0, atual: 0, manual: false, pwmManual: 100, inicioPreBomba: 0,
     potencia: false, bomba: false, polDireta: true, deadTime: false,
     choque: false, choqueInicio: 0, choqueDurMin: 10, limOrigemRepouso: false,
-    temp: 25.0, tempHab: true, bombaHab: true,
+    temp: 25.0, tempHab: true, bombaHab: true, modo: 'ACOMPANHA_BOMBA',
+    apSenha: '12345678',
     resist: 24.0, resistMed: 24.0, div: 0, alarmeDiv: false,
     falha: null, volume: 40000, corrente: 0, correnteEst: 0,
     uptime: 754, heap: 182340,
@@ -45,7 +46,7 @@
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, modo: 'Manual' } ],
     agenda: []
   };
-  for (var d = 0; d < 7; d++) { var dia = []; for (var j = 0; j < 6; j++) dia.push({hab:false, ini:'00:00', fim:'00:00', pwm:100}); dia[0] = {hab:false, ini:'08:00', fim:'10:00', pwm:100}; dia[1] = {hab:false, ini:'11:00', fim:'13:00', pwm:100}; dia[2] = {hab:false, ini:'14:00', fim:'16:00', pwm:100}; dia[3] = {hab:false, ini:'17:00', fim:'19:00', pwm:100}; dia[4] = {hab:false, ini:'20:00', fim:'21:30', pwm:100}; dia[5] = {hab:false, ini:'22:00', fim:'23:00', pwm:100}; DEF.agenda.push(dia); }
+  for (var d = 0; d < 7; d++) { var dia = []; for (var j = 0; j < 6; j++) dia.push({hab:false, ini:'00:00', fim:'00:00', pwm:100}); DEF.agenda.push(dia); }
   var D = JSON.parse(JSON.stringify(DEF));
   var horaMockEpoch = Math.floor(Date.now() / 1000);
   var horaMockTick = Date.now();
@@ -167,6 +168,7 @@
       modo_choque: D.choque, choque_restante_s: restChoque,
       bomba_hab: D.bombaHab, manual_ativo: D.manual,
       wifi_conectado: D.wifi.con, wifi_ssid: D.wifi.ssid, wifi_ip: D.wifi.ip,
+      rssi_dbm: D.wifi.con ? D.wifi.rssi : 0, ap_ativo: D.wifi.ap, modo: D.modo,
       volume_definido: true
     };
   }
@@ -225,6 +227,9 @@
 
   // ---- Tick 50 ms: rampa/PID (setpoint da limpeza quando sessão ativa) ----
   setInterval(function(){
+    if (D.estado === 'PRE_BOMBA' && Date.now() - D.inicioPreBomba >= D.tempos.pre * 1000) {
+      D.estado = 'RAMPA_SUBIDA';
+    }
     var pidPode = !D.pid.malhaAberta && D.potencia && D.target > 0 && !D.falha &&
                   (D.estado === 'RUNNING' || D.estado === 'RAMPA_SUBIDA');
     if (pidPode) {
@@ -238,6 +243,9 @@
       var u = D.pid.kp * e + D.pid.ki * D.pid.integ;
       D.atual = Math.max(0, Math.min(100, Math.round(u)));
       if (D.estado === 'RAMPA_SUBIDA') D.estado = 'RUNNING';
+    } else if (D.estado === 'PRE_BOMBA') {
+      D.atual = 0;
+      D.corrente = 0;
     } else {
       if (D.estado !== 'FAULT') {
         var alvo = D.target;
@@ -310,6 +318,9 @@
     if (!post) {
       if (u === '/api/estado') return resp(estadoJson());
       if (u === '/api/tempo') return resp(horarioJson());
+      if (u === '/api/wifi/ap') return new Promise(function(resolve){ setTimeout(function(){
+        resolve(new Response(D.apSenha, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      }, 140); });
       if (u === '/api/eng/diagnostico') return resp(diagJson());
       if (u === '/api/eng/tempos') return resp(temposJson());
       if (u === '/api/eng/inversao') return resp({ intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah,
@@ -364,6 +375,10 @@
       if (!D.potencia) { D.atual = 0; D.corrente = 0; }
       return resp({ potencia_habilitada: D.potencia });
     }
+    if (u === '/api/modo') {
+      if (body.modo === 'ACOMPANHA_BOMBA' || body.modo === 'AGENDADO') D.modo = body.modo;
+      return resp({ modo: D.modo });
+    }
     if (u === '/api/tempo/ajustar') {
       horaMockEpoch = Number(body.epoch);
       horaMockTick = Date.now();
@@ -376,9 +391,22 @@
       if (D.choque) return resp({ status: 'erro', mensagem: 'Limpeza de eletrodos em andamento: aguarde o término para usar o manual' }, 140, 409);
       var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
       D.pwmManual = p; D.target = p;
-      if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
+      if (p > 0) {
+        D.manual = true;
+        if (D.bombaHab && !D.bomba) {
+          D.bomba = true;
+          D.inicioPreBomba = Date.now();
+          D.estado = 'PRE_BOMBA';
+        } else if (D.estado === 'OFF' || D.estado === 'PRE_BOMBA') {
+          D.estado = 'RAMPA_SUBIDA';
+        }
+      }
       else { D.manual = false; D.estado = 'RAMPA_DESCIDA'; }
       return resp({ pwm_alvo: D.target, pwm_manual: D.pwmManual, manual_ativo: D.manual });
+    }
+    if (u === '/api/manual/bomba') {
+      D.bomba = !!body.ligar;
+      return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/manual/polaridade') {
       setTimeout(function(){ D.polDireta = !D.polDireta; }, D.tempos.dead);
@@ -518,9 +546,15 @@
     if (u === '/api/reset') {
       var eletricoOk = (D.sim.tensao == null) && (D.corrente <= 1.5) && (D.tensao >= 10.5) && (D.tensao <= 13.8);
       var termicoOk = !D.tempHab || ((D.sim.temp == null) && D.temp < 50);
-      if (D.estado === 'FAULT' && eletricoOk && termicoOk) { D.estado = 'OFF'; D.falha = null; console.log('[MOCK] Falha limpa.'); }
-      else if (D.estado === 'FAULT') console.log('[MOCK] Reset recusado (condições inseguras).');
-      return resp({ status: 'reset_processado' });
+      if (D.estado === 'FAULT' && eletricoOk && termicoOk) {
+        D.estado = 'OFF'; D.falha = null; console.log('[MOCK] Falha limpa.');
+        return resp({ status: 'ok', mensagem: 'Falha resetada' });
+      }
+      if (D.estado === 'FAULT') {
+        console.log('[MOCK] Reset recusado (condições inseguras).');
+        return resp({ status: 'erro', mensagem: 'Falha mantida: verifique as condições elétricas e de temperatura, ou desative o monitoramento de temperatura antes de tentar novamente.' }, 140, 409);
+      }
+      return resp({ status: 'ok', mensagem: 'Nenhuma falha ativa' });
     }
     if (u === '/api/choque') {
       var ativar = (body.ativo === true);
@@ -572,7 +606,10 @@
       if (body.ssid) { D.wifi.ssid = body.ssid; setTimeout(function(){ D.wifi.con = true; D.wifi.ip = '192.168.0.42'; }, 2500); }
       return resp({ status: 'ok', mensagem: 'Conectando ao Wi-Fi...' });
     }
-    if (u === '/api/wifi/ap') return resp({ status: 'ok', mensagem: 'Senha do AP atualizada' });
+    if (u === '/api/wifi/ap') {
+      D.apSenha = String(body.senha == null ? '' : body.senha);
+      return resp({ status: 'ok', mensagem: 'Senha do AP atualizada' });
+    }
     if (u === '/api/semanal') {
       if (body.agenda && body.agenda.length === 7) { D.agenda = body.agenda; return resp({ status: 'ok', mensagem: 'Programacao salva na NVS' }); }
       return resp({ status: 'erro', mensagem: 'JSON da agenda invalido' }, 140, 400);
