@@ -271,10 +271,10 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="row">
         <span>Volume (litros):</span>
         <div style="width:150px;">
-          <input type="text" id="inp-piscina-vol" inputmode="numeric" placeholder="Ex.: 40.000" oninput="formatarMilhar(this)" style="text-align:right;">
+          <input type="text" id="inp-piscina-vol" inputmode="numeric" placeholder="Ex.: 40.000" oninput="formatarMilhar(this); atualizarBtnVolumePiscina()" style="text-align:right;">
         </div>
       </div>
-      <button onclick="salvarVolumePiscina()" style="background:var(--accent-gradient); color:#fff; border:1px solid var(--accent); padding:10px; border-radius:8px; width:100%; font-weight:800; margin-top:8px;">
+      <button id="btn-salvar-vol-piscina" onclick="salvarVolumePiscina()" style="background:var(--accent-gradient); color:#fff; border:1px solid var(--accent); padding:10px; border-radius:8px; width:100%; font-weight:800; margin-top:8px;">
         <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar Volume
       </button>
       <p id="vol-aviso" style="font-size:0.68rem; color:var(--warning-text); margin-top:6px; display:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Defina o volume da piscina para habilitar a dosagem.</p>
@@ -388,6 +388,7 @@ static const char PAGE_INDEX[] PROGMEM =
         <span>Pares de eletrodos (2 barras/par):</span>
         <div style="width:110px;"><input type="number" id="calc-pares" min="1" max="8" step="1" value="1" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
       </div>
+
       <div class="row">
         <span>Horas de bomba/dia:</span>
         <div style="width:110px;"><input type="number" id="calc-horas" min="1" max="24" step="0.5" value="4.5" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
@@ -395,6 +396,10 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="row">
         <span>PPM alvo:</span>
         <div style="width:110px;"><input type="number" id="calc-ppm" min="0.2" max="0.4" step="0.05" value="0.3" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
+      </div>
+      <div class="row">
+        <span>Condutividade água (mS/cm):</span>
+        <div style="width:110px;"><input type="number" id="calc-kappa" min="0.2" max="20" step="0.1" value="2.0" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
       </div>
       <div style="display:flex; gap:12px; margin-top:6px;">
         <button class="act" onclick="calcEletrodoConfig()" style="background:var(--surface); color:var(--text); border:1px solid var(--border); padding:10px; border-radius:8px; font-weight:800; flex:1; margin:0;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-settings"></use></svg> Calcular</button>
@@ -1086,10 +1091,26 @@ static const char PAGE_INDEX[] PROGMEM =
       const digitos = (el.value || '').replace(/\D/g, '');
       return digitos ? parseInt(digitos, 10) : 0;
     }
+    let volumeSalvoPiscina = null;
+    function atualizarBtnVolumePiscina(){
+      const btn = document.getElementById('btn-salvar-vol-piscina');
+      const inp = document.getElementById('inp-piscina-vol');
+      if (!btn || !inp) return;
+      const v = lerMilhar('inp-piscina-vol');
+      const igual = volumeSalvoPiscina != null && v === volumeSalvoPiscina;
+      btn.disabled = igual;
+      if (igual) {
+        btn.innerHTML = '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Volume salvo';
+        btn.style.opacity = '0.6';
+      } else {
+        btn.innerHTML = '<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar Volume';
+        btn.style.opacity = '1';
+      }
+    }
     async function salvarVolumePiscina() {
       const vol = lerMilhar('inp-piscina-vol');
-      if (!(vol >= 1000 && vol <= 1000000)) {
-        exibirToast('Informe um volume válido (1.000 a 1.000.000 litros).', 'aviso');
+      if (!(vol >= 5000 && vol <= 400000)) {
+        exibirToast('Informe um volume válido (5.000 a 400.000 litros).', 'aviso');
         return;
       }
       try {
@@ -1098,8 +1119,10 @@ static const char PAGE_INDEX[] PROGMEM =
           headers: {'Content-Type': 'application/json'},
           body: JSON.stringify({volume_litros: vol})
         });
+        volumeSalvoPiscina = vol;
         if (res.ok) exibirToast(`Volume da piscina (${vol.toLocaleString('pt-BR')} L) salvo!`, 'sucesso');
         else exibirToast('Falha ao salvar o volume.', 'erro');
+        atualizarBtnVolumePiscina();
       } catch (e) {
         exibirToast('Falha ao salvar o volume.', 'erro');
       }
@@ -1584,7 +1607,13 @@ static const char PAGE_INDEX[] PROGMEM =
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
         atualizarDiaHora();
-        
+
+        // ---- AVISO PASSIVO: potência bloqueada (somente Engenharia libera) ----
+        if (potHab === false) {
+          const d = document.getElementById('status-op-detail');
+          if (d) d.textContent += ' · Potência bloqueada (dry-run) — libere na página de Engenharia';
+        }
+
         // Status da célula para o usuário final (sem expor Ω bruto)
         const statusEl = document.getElementById('diag-r-status');
         if (statusEl) {
@@ -1873,16 +1902,28 @@ static const char PAGE_INDEX[] PROGMEM =
     // ===== Calculadora de Eletrodos (aba Configuração) =====
     // Usa a mesma lógica da página de Engenharia (/api/eng/eletrodo/calc)
     let calcRec = null;
+    // Último estado recebido do heartbeat (para usar volume salvo na calculadora)
+    let estadoHome = null;
     async function calcEletrodoConfig() {
       const el = document.getElementById('calc-resultado');
       el.style.display = 'block';
       const num = (id, fb) => { const v = parseFloat(document.getElementById(id).value); return isNaN(v) ? fb : v; };
-      const q = 'diam_mm=' + num('calc-diam', 12.7) +
-                '&comp_mm=' + num('calc-comp', 150) +
-                '&pares=' + (parseInt(document.getElementById('calc-pares').value) || 1) +
-                '&h_bomba=' + num('calc-horas', 4.5) +
-                '&ppm_alvo=' + num('calc-ppm', 0.3) +
-                '&volume_l=' + (lerMilhar('inp-piscina-vol') || 0);
+      // Garante que temos o volume mais atual do servidor
+      try {
+        const resp = await fetch('/api/estado', {cache:'no-store'});
+        if (resp.ok) {
+          estadoHome = await resp.json();
+        }
+      } catch(e) {}
+      let q = 'diam_mm=' + num('calc-diam', 12.7) +
+              '&comp_mm=' + num('calc-comp', 150) +
+              '&pares=' + (parseInt(document.getElementById('calc-pares').value) || 1) +
+              '&h_bomba=' + num('calc-horas', 4.5) +
+              '&ppm_alvo=' + num('calc-ppm', 0.3);
+      if (estadoHome && typeof estadoHome.volume_litros === 'number' && estadoHome.volume_litros > 0) {
+        q += '&volume_l=' + estadoHome.volume_litros;
+      }
+      q += '&kappa_ms=' + num('calc-kappa', 2.0);
       let r = null;
       try {
         const resp = await fetch('/api/eng/eletrodo/calc?' + q, {cache:'no-store'});
@@ -1903,133 +1944,34 @@ static const char PAGE_INDEX[] PROGMEM =
       calcRec = r;
       const okInicial = r.pwm_recomendado_pct > 0 ? '✅ OK' : '⚠️ NOK';
       const okManutencao = r.pwm_demanda_pct > 0 ? '✅ OK' : '⚠️ NOK';
+
+      const resultadoNOK = !r.j_ok || !r.demanda_ok || !r.fonte_ok;
+      let cards = '';
+      if (!resultadoNOK) {
+        cards =
+          '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
+          '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
+          '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial</div>' +
+          '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM ' + r.pwm_recomendado_pct.toFixed(0) + '%</div>' +
+          '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas para atingir ' + r.ppm_alvo.toFixed(2) + ' ppm: <strong>' + r.horas_fase_inicial.toFixed(1) + ' h</strong> (acumuladas)</div>' +
+          '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + '</div>' +
+          '</div>' +
+          '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
+          '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção</div>' +
+          '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--success-text); margin-top:4px;">PWM ' + r.pwm_demanda_pct.toFixed(0) + '%</div>' +
+          '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas de bomba/dia: <strong>' + r.h_bomba.toFixed(1) + ' h</strong></div>' +
+          '<div style="font-size:0.68rem; margin-top:2px;">' + okManutencao + '</div>' +
+          '</div>' +
+          '</div>';
+      }
       el.innerHTML =
-        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
-        '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
-        '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial</div>' +
-        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM ' + r.pwm_recomendado_pct.toFixed(0) + '%</div>' +
-        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas para atingir ' + r.ppm_alvo.toFixed(2) + ' ppm: <strong>' + r.horas_fase_inicial.toFixed(1) + ' h</strong> (acumuladas)</div>' +
-        '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + '</div>' +
-        '</div>' +
-        '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
-        '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção</div>' +
-        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--success-text); margin-top:4px;">PWM ' + r.pwm_demanda_pct.toFixed(0) + '%</div>' +
-        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas de bomba/dia: <strong>' + r.h_bomba.toFixed(1) + ' h</strong></div>' +
-        '<div style="font-size:0.68rem; margin-top:2px;">' + okManutencao + '</div>' +
-        '</div>' +
-        '</div>' +
+        cards +
+        (!r.fonte_ok ? '<div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--danger-text); margin-top:8px;">⚠️ Aumente pares/bitola ou aumente tempo de bomba.</div>' : '') +
         (r.demanda_ok ? '' : '<div style="background:var(--warning-bg); border:1px solid var(--warning-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--warning-text); margin-top:8px;">⚠️ A capacidade não cobre a demanda de manutenção nas horas de bomba indicadas. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia.</div>') +
-        '<p style="font-size:0.68rem; color:var(--muted); margin-top:8px;">Valores somente estimativa indicativa. Confirme o PPM com o kit de teste.</p>';
-    }
-    async function salvarEletrodoConfig() {
-      const b = { diam_mm: parseFloat(document.getElementById('calc-diam').value), comp_mm: parseFloat(document.getElementById('calc-comp').value), pares: parseInt(document.getElementById('calc-pares').value) };
-      try {
-        const resp = await fetch('/api/eng/eletrodo', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(b)
-        });
-        const r = await resp.json();
-        const aviso = document.getElementById('calc-salvo-aviso');
-        if (r && r.status === 'ok') {
-          aviso.style.display = 'block';
-          aviso.textContent = 'Eletrodo salvo (NVS).';
-          setTimeout(() => { aviso.style.display = 'none'; }, 3000);
-        } else {
-          aviso.style.display = 'block';
-          aviso.textContent = 'Erro ao salvar eletrodo.';
-          aviso.style.background = 'var(--danger-bg)';
-          aviso.style.borderColor = 'var(--danger-border)';
-          aviso.style.color = 'var(--danger-text)';
-          setTimeout(() => { aviso.style.display = 'none'; }, 3000);
-        }
-      } catch(e) {
-        exibirToast('Falha ao salvar eletrodo: ' + e.message, 'erro');
-      }
+'';
     }
 
-    async function registrarMedicaoCobre() {
-      const input = document.getElementById('inp-cu-medicao');
-      const ppm = parseFloat(input.value);
-      if (!(ppm >= 0 && ppm <= 5)) {
-        exibirToast('Informe um valor válido (0 a 5 ppm).', 'aviso');
-        return;
-      }
-
-      const btn = event?.target?.closest('button') || document.querySelector('button[onclick="registrarMedicaoCobre()"]');
-      if (btn) {
-        btn.disabled = true;
-        setTablerLabel(btn, 'hourglass', 'Registrando...');
-      }
-
-      try {
-        const res = await fetch('/api/cobre/registrar', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ppm_medido: ppm })
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const d = await res.json();
-
-        input.value = '';
-        exibirToast('Medição registrada: ' + ppm.toFixed(2) + ' ppm. Modelo atualizado.', 'sucesso');
-        await carregarStatusCobre();
-      } catch (e) {
-        console.error('[COBRE] Erro ao registrar:', e);
-        exibirToast('Falha ao registrar medição.', 'erro');
-      } finally {
-        if (btn) {
-          btn.disabled = false;
-          setTablerLabel(btn, 'download', 'Registrar');
-        }
-      }
-    }
-
-    function toggleHistoricoCobre() {
-      const box = document.getElementById('cu-historico-box');
-      const btn = document.getElementById('btn-cu-historico');
-      cuHistoricoVisivel = !cuHistoricoVisivel;
-      box.style.display = cuHistoricoVisivel ? 'block' : 'none';
-      if (cuHistoricoVisivel) {
-        setTablerLabel(btn, 'list', 'Ocultar Histórico');
-        carregarHistoricoCobre();
-      } else {
-        setTablerLabel(btn, 'list', 'Ver Histórico');
-      }
-    }
-
-    async function carregarHistoricoCobre() {
-      const lista = document.getElementById('cu-historico-lista');
-      lista.textContent = 'Carregando...';
-      try {
-        const res = await fetch('/api/cobre/historico', { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const h = await res.json();
-        if (!h || !h.length) {
-          lista.textContent = 'Nenhuma medição registrada.';
-          return;
-        }
-        lista.innerHTML = h.slice(-20).reverse().map(function(m) {
-          const data = m.epoch > 0
-            ? new Date(m.epoch * 1000).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-            : ('boot +' + Math.round(m.uptime_s || 0) + 's');
-          const ppm = Number(m.ppm_medido || 0).toFixed(2);
-          const est = Number(m.ppm_estimado || 0).toFixed(2);
-          const massa = Number(m.massa_acum_g || 0).toFixed(2);
-          return '<div style="margin-bottom:6px; padding:6px 8px; background:var(--surface-deep); border-radius:6px; border:1px solid var(--table-border);">'
-            + '<div style="font-weight:700; color:var(--text);">' + data + '</div>'
-            + '<div style="font-size:0.6rem; color:var(--muted); margin-top:2px;">'
-            + 'Medido: <b>' + ppm + '</b> ppm | Modelo: ' + est + ' ppm | Cu acumulado: ' + massa + ' g'
-            + '</div>'
-            + '</div>';
-        }).join('');
-      } catch (e) {
-        console.error('[COBRE] Erro ao carregar histórico:', e);
-        lista.textContent = 'Falha ao carregar histórico.';
-      }
-    }
-
-    carregarStatusCobre();
+    carregarStatusCobre();carregarStatusCobre();
     setInterval(carregarStatusCobre, 30000);
 
   </script>

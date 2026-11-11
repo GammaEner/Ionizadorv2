@@ -185,9 +185,10 @@
   #tab-configuracao .config-card-peripherals { order: 3; }
   #tab-configuracao .config-card-wifi { order: 4; }
   #tab-configuracao .config-card-copper { order: 5; }
-  #tab-configuracao .config-card-electrodes { order: 6; }
-  #tab-configuracao .config-card-clock { order: 7; }
-  #tab-configuracao .config-card-ap { order: 8; }
+  #tab-configuracao .config-card-calculadora { order: 6; }
+  #tab-configuracao .config-card-electrodes { order: 7; }
+  #tab-configuracao .config-card-clock { order: 8; }
+  #tab-configuracao .config-card-ap { order: 9; }
 
   /* BANNERS */
   .banner { padding: 10px; border-radius: 10px; font-size: 0.75rem; margin-bottom: 10px; display: none; line-height: 1.35; }

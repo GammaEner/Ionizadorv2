@@ -62,9 +62,26 @@ struct EletrodoDimensionamento {
     bool   j_ok;                    // true se J_demanda ≤ J_limite
     float capacidade_maxima_g_dia;  // produção máxima possível nas horas de bomba
     float diferenca_g_dia;          // demanda - capacidade (positivo = déficit)
+    // --- campos elétricos (PCB 2.0: fonte 24 V, gap 20 mm, viabilidade de tensão) ---
+    float resistencia_estimada_ohm; // R da célula com pares em paralelo, R × fator envelhecimento
+    float tensao_prevista_v;        // V necessária na corrente de manutenção (E0 + I×R envelhecido)
+    float duty_previsto_pct;        // duty esperado na fonte 24 V (V/24, R envelhecido)
+    bool fonte_ok;                  // true se duty_previsto <= DUTY_FONTE_MAX_PCT (com envelhecimento)
+    // Cenário eletrodo novo (sem fator de envelhecimento ×1,5)
+    float resistencia_nova_ohm;     // R da célula eletrodo novo (sem ×1,5)
+    float tensao_nova_v;            // V necessária na corrente de manutenção (eletrodo novo)
+    float duty_novo_pct;            // duty esperado (V/24, R novo)
+    bool fonte_nova_ok;             // true se duty_novo <= DUTY_FONTE_MAX_PCT
+    // compatibilidade com a tabela de venda (volume → pares/comp/bitola mínimos)
+    bool config_ok;
+    char  config_msg[96];           // mensagem legível p/ UI (ex.: \"180–250 m3: min 3 pares 5/8\" x 200 mm\")
+    uint8_t pares_min;              // pares mínimos exigidos pela tabela para este volume
+    float comp_min_mm;              // comprimento mínimo exigido
+    float diam_min_mm;              // bitola mínima exigida
     uint8_t status;                 // DosagemStatus
 };
 
 EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
-    float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual);
+    float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual,
+    float gapMm, float fonteV, float kappaS_cm);

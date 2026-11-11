@@ -234,19 +234,23 @@ void registrarRotasConfig() {
 
     server.on("/api/eng/eletrodo/calc", HTTP_GET, []() {
         if (!autenticado()) return;
-        float diam  = server.hasArg("diam_mm")   ? server.arg("diam_mm").toFloat()   : eletrodoDiamMm;
-        float comp  = server.hasArg("comp_mm")   ? server.arg("comp_mm").toFloat()   : eletrodoCompMm;
-        int   pares = server.hasArg("pares")     ? server.arg("pares").toInt()       : eletrodoPares;
-        float volL  = server.hasArg("volume_l")  ? server.arg("volume_l").toFloat()  : (float)volumePiscinaLitros;
-        float hDia  = server.hasArg("h_bomba")   ? server.arg("h_bomba").toFloat()   : 4.5f;
-        float ppmAl = server.hasArg("ppm_alvo")  ? server.arg("ppm_alvo").toFloat()  : IonizadorConfig::PPM_DEFAULT_TARGET;
-        float decay = server.hasArg("decay_pct") ? server.arg("decay_pct").toFloat() : cuDecaimentoPctDia;
+        float diam   = server.hasArg("diam_mm")   ? server.arg("diam_mm").toFloat()   : eletrodoDiamMm;
+        float comp   = server.hasArg("comp_mm")   ? server.arg("comp_mm").toFloat()   : eletrodoCompMm;
+        int   pares  = server.hasArg("pares")     ? server.arg("pares").toInt()       : eletrodoPares;
+        float volL   = server.hasArg("volume_l")  ? server.arg("volume_l").toFloat()  : (float)volumePiscinaLitros;
+        float hDia   = server.hasArg("h_bomba")   ? server.arg("h_bomba").toFloat()   : 4.5f;
+        float ppmAl  = server.hasArg("ppm_alvo")  ? server.arg("ppm_alvo").toFloat()  : IonizadorConfig::PPM_DEFAULT_TARGET;
+        float decay  = server.hasArg("decay_pct") ? server.arg("decay_pct").toFloat() : cuDecaimentoPctDia;
+        float gapMm  = server.hasArg("gap_mm")    ? server.arg("gap_mm").toFloat()    : IonizadorConfig::ELETRODO_GAP_MM;
+        float fonteV = server.hasArg("fonte_v")   ? server.arg("fonte_v").toFloat()   : IonizadorConfig::FONTE_NOMINAL_V;
+        float kappa  = server.hasArg("kappa_ms")  ? server.arg("kappa_ms").toFloat()/1000.0f : IonizadorConfig::CONDUTIVIDADE_REF_S_CM;
         if (pares < 1) pares = 1;
         if (pares > 8) pares = 8;
 
         float ppmAtual = ppmCobreEstimado();
         EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
-            diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual);
+            diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual,
+            gapMm, fonteV, kappa);
         if (!e.entrada_ok) {
             const char* motivo = "parametros invalidos";
             if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
@@ -271,7 +275,7 @@ void registrarRotasConfig() {
             "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
             "\"corrente_maxima_a\":%.2f,\"corrente_necessaria_a\":%.2f,\"pwm_necessario_pct\":%.1f,"
             "\"j_limite_ma_cm2\":%.1f,\"j_ok\":%s,\"capacidade_maxima_g_dia\":%.2f,\"diferenca_g_dia\":%.2f,\"status\":%u,"
-            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}",
+            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f,\"gap_mm\":%.0f,\"fonte_v\":%.0f,\"kappa_ms\":%.1f,\"resistencia_estimada_ohm\":%.2f,\"tensao_prevista_v\":%.2f,\"duty_previsto_pct\":%.1f,\"fonte_ok\":%s,\"resistencia_nova_ohm\":%.2f,\"tensao_nova_v\":%.2f,\"duty_novo_pct\":%.1f,\"fonte_nova_ok\":%s,\"config_ok\":%s,\"config_msg\":\"%s\",\"pares_min\":%u,\"comp_min_mm\":%.0f,\"diam_min_mm\":%.2f}",
             diam, comp, (unsigned)pares,
             e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
             e.corrente_recomendada_a, e.pwm_recomendado_pct,
@@ -282,7 +286,11 @@ void registrarRotasConfig() {
             e.vida_dias, e.vida_meses,
             e.corrente_maxima_a, e.corrente_necessaria_a, e.pwm_necessario_pct,
             e.j_limite_ma_cm2, e.j_ok ? "true" : "false", e.capacidade_maxima_g_dia, e.diferenca_g_dia, (unsigned)e.status,
-            volL, hDia, ppmAl, decay);
+            volL, hDia, ppmAl, decay,
+            gapMm, fonteV, kappa*1000.0f,
+            e.resistencia_estimada_ohm, e.tensao_prevista_v, e.duty_previsto_pct, e.fonte_ok ? "true" : "false",
+            e.resistencia_nova_ohm, e.tensao_nova_v, e.duty_novo_pct, e.fonte_nova_ok ? "true" : "false",
+            e.config_ok ? "true" : "false", e.config_msg, (unsigned)e.pares_min, e.comp_min_mm, e.diam_min_mm);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 

@@ -31,6 +31,39 @@ static float densidadeCorrente_mA_cm2(float correnteA, float areaCm2) {
     return (areaCm2 > 0.001f) ? correnteA * 1000.0f / areaCm2 : 0.0f;
 }
 
+// Estimativa de resistência do eletrólito da célula:
+//   R = (gap_mm/10) / ( ÁreaFrontal_cm² × pares ) / κ  [Ω]
+// Área frontal = Ø × L (uma barra voltada para a outra). Pares em paralelo elétrico → divide por pares.
+// Kappa em S/cm. Retorna já com o fator de envelhecimento aplicado.
+static float estimarResistenciaCelulaOhm(float diamMm, float compMm, uint8_t pares,
+                                         float gapMm, float kappaS_cm) {
+    if (gapMm <= 0.0f || kappaS_cm <= 0.0f) return 0.0f;
+    float dCm = diamMm / 10.0f;
+    float lCm = compMm / 10.0f;
+    float areaFrontalCm2 = dCm * lCm;                 // cm² de um eletrodo voltado ao outro
+    float rPares = (gapMm / 10.0f) / (areaFrontalCm2 * kappaS_cm); // 1 par
+    if (pares > 0) rPares /= (float)pares;            // pares em paralelo elétrico
+    return rPares * IonizadorConfig::FATOR_ENVELHECIMENTO_R;
+}
+
+// Compatibilidade com a tabela de venda (volume → pares/comp/bitola mínimos).
+// Retorna true se a configuração informada atende ao mínimo exigido para o volume.
+static bool compatibilidadeVolume(uint32_t volumeL, uint8_t pares, float compMm, float diamMm,
+                                  IonizadorConfig::FaixaPiscinaEletrodo &faixaOut, char msgOut[96]) {
+    float volM3 = (float)volumeL / 1000.0f;
+    bool achou = false;
+    for (uint8_t i = 0; i < IonizadorConfig::TABELA_ELETRODO_VOLUME_N; i++) {
+        const auto &f = IonizadorConfig::TABELA_ELETRODO_VOLUME[i];
+        if (volM3 <= f.vol_max_m3) { faixaOut = f; achou = true; break; }
+    }
+    if (!achou) { faixaOut = IonizadorConfig::TABELA_ELETRODO_VOLUME[IonizadorConfig::TABELA_ELETRODO_VOLUME_N - 1]; }
+    bool ok = (pares >= faixaOut.pares_min && compMm >= faixaOut.comp_min_mm && diamMm >= faixaOut.diam_min_mm);
+    snprintf(msgOut, 96, "%.0f–%.0f m3: min %u par(es) >=%.0f mm x >=%.0f mm",
+             faixaOut.vol_max_m3 / 1.0f, faixaOut.vol_max_m3,
+             faixaOut.pares_min, faixaOut.comp_min_mm, faixaOut.diam_min_mm);
+    return ok;
+}
+
 // ============================================================================
 // FASE 1 — DOSAGEM INICIAL
 //   Massa necessária (Δppm × L/1000).
@@ -203,7 +236,8 @@ void registrarMedicaoCobre(float ppmMedido) {
 // ============================================================================
 EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
-    float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual) {
+    float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual,
+    float gapMm, float fonteV, float kappaS_cm) {
 
     EletrodoDimensionamento r = {};
     r.status = (uint8_t)DOSAGEM_ENTRADA_INVALIDA;
@@ -227,7 +261,44 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
     r.massa_util_g = 2.0f * (float)pares * r.massa_barra_g * IonizadorConfig::ELETRODO_MASSA_UTIL_FRAC;
 
     float correnteMaxDisponivelA = (pidINominalA < protCorrenteMaxA) ? pidINominalA : protCorrenteMaxA;
-    r.corrente_maxima_a = correnteMaxDisponivelA;
+
+    // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
+    float kappa = (kappaS_cm > 0.0f) ? kappaS_cm : IonizadorConfig::CONDUTIVIDADE_REF_S_CM;
+    float gap = (gapMm > 0.0f) ? gapMm : IonizadorConfig::ELETRODO_GAP_MM;
+    float fonte = (fonteV > 0.0f) ? fonteV : IonizadorConfig::FONTE_NOMINAL_V;
+    r.resistencia_estimada_ohm = estimarResistenciaCelulaOhm(diamMm, compMm, pares, gap, kappa);
+
+    // corrente alvo de manutenção (J=8) limitada também pela tensão da fonte:
+    // V_necessária = E0 + I×R_envelhecido; duty = V/fonte. Se duty > 90%, reduz I.
+    float correnteManutencaoA = r.corrente_demanda_a > 0.001f ? r.corrente_demanda_a : r.corrente_recomendada_a;
+    float vNecessaria = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_estimada_ohm;
+    float dutyManutencaoPct = (fonte > 0.0f) ? (vNecessaria / fonte) * 100.0f : 100.0f;
+    float iMaxPorTensaoA = (dutyManutencaoPct > IonizadorConfig::DUTY_FONTE_MAX_PCT && r.resistencia_estimada_ohm > 0.0f)
+        ? (IonizadorConfig::DUTY_FONTE_MAX_PCT / 100.0f * fonte - IonizadorConfig::E0_CELULA_V) / r.resistencia_estimada_ohm
+        : correnteMaxDisponivelA;
+    if (iMaxPorTensaoA < IonizadorConfig::ELETRODO_I_MIN_A) iMaxPorTensaoA = IonizadorConfig::ELETRODO_I_MIN_A;
+    float correnteMaxViavelA = (correnteMaxDisponivelA < iMaxPorTensaoA) ? correnteMaxDisponivelA : iMaxPorTensaoA;
+    r.corrente_maxima_a = correnteMaxViavelA;
+
+    // tensão/duty previstos na corrente de manutenção (com R envelhecido)
+    r.tensao_prevista_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_estimada_ohm;
+    r.duty_previsto_pct = (fonte > 0.0f) ? (r.tensao_prevista_v / fonte) * 100.0f : 100.0f;
+    r.fonte_ok = (r.duty_previsto_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+
+    // Cenário eletrodo NOVO (sem fator de envelhecimento ×1,5) — mesmas corrente/horas
+    r.resistencia_nova_ohm = (IonizadorConfig::FATOR_ENVELHECIMENTO_R > 0.0f)
+        ? r.resistencia_estimada_ohm / IonizadorConfig::FATOR_ENVELHECIMENTO_R
+        : r.resistencia_estimada_ohm;
+    r.tensao_nova_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_nova_ohm;
+    r.duty_novo_pct = (fonte > 0.0f) ? (r.tensao_nova_v / fonte) * 100.0f : 100.0f;
+    r.fonte_nova_ok = (r.duty_novo_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+
+    // compatibilidade com tabela de venda (volume → pares/comp/bitola mínimos)
+    IonizadorConfig::FaixaPiscinaEletrodo faixa = {};
+    r.config_ok = compatibilidadeVolume(volumeL, pares, compMm, diamMm, faixa, r.config_msg);
+    r.pares_min = faixa.pares_min;
+    r.comp_min_mm = faixa.comp_min_mm;
+    r.diam_min_mm = faixa.diam_min_mm;
 
     r.j_atual_ma_cm2 = densidadeCorrente_mA_cm2(pidINominalA, r.area_anodo_cm2);
 

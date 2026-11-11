@@ -223,7 +223,7 @@ namespace IonizadorConfig {
     // na Engenharia via /api/eng/protecoes; NVS)
     constexpr float TENSAO_MIN_V_PADRAO        = 10.5f;
     constexpr float TENSAO_MAX_V_PADRAO        = 13.8f;
-    constexpr float CORRENTE_MAX_A_PADRAO      = 1.50f; // Teto operacional seguro para módulo até ~1.2A
+    constexpr float CORRENTE_MAX_A_PADRAO      = 1.80f; // Teto com margem sobre limpeza 1,2 A (PCB 2.0, fonte 24 V)
     constexpr float TEMP_MAX_OPERA_C_PADRAO    = 60.0f; // Corte térmico por sobretemperatura
     constexpr float TEMP_AUTO_RESET_C_PADRAO   = 50.0f; // Histerese para rearme térmico automático
     // Limites de ajuste (Engenharia) — não permitir valores inseguros
@@ -305,12 +305,12 @@ namespace IonizadorConfig {
     // eletrodos (frente ácida dissolve o CaCO3 do cátodo; frente alcalina + H2
     // reduz/exfolia o filme de óxido do ânodo) sem desgaste excessivo.
     // ========================================================================
-    constexpr uint16_t LIMPEZA_DURACAO_PADRAO_MIN = 10;   // duração padrão (min)
+    constexpr uint16_t LIMPEZA_DURACAO_PADRAO_MIN = 15;   // duração padrão (min) — mais carga p/ menos corrente
     constexpr uint16_t LIMPEZA_DURACAO_MIN_MIN    = 1;
     constexpr uint16_t LIMPEZA_DURACAO_MAX_MIN    = 30;
-    constexpr float    LIMPEZA_INOM_PADRAO_A      = 1.50f; // corrente nominal da limpeza (≠ I nominal normal)
+    constexpr float    LIMPEZA_INOM_PADRAO_A      = 1.20f; // corrente nominal da limpeza (PCB 2.0: menos corrente, mais tempo)
     constexpr float    LIMPEZA_INOM_MIN_A         = 0.80f;
-    constexpr float    LIMPEZA_INOM_MAX_A         = 1.50f; // teto = proteção de sobrecorrente
+    constexpr float    LIMPEZA_INOM_MAX_A         = 1.80f; // teto = proteção de sobrecorrente
     constexpr uint8_t  PURGA_JANELA_PADRAO_MIN    = 5;     // purga no início da janela semanal
     constexpr uint8_t  PURGA_JANELA_MIN_MIN       = 0;     // 0 = purga semanal desativada
     constexpr uint8_t  PURGA_JANELA_MAX_MIN       = 15;
@@ -362,6 +362,24 @@ namespace IonizadorConfig {
     constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.85f;  // fração utilizável (desgaste a ~70% do raio + linha d'água)
     constexpr float    ELETRODO_I_MIN_A         = 0.3f;
     constexpr float    ELETRODO_I_MAX_A         = 3.0f;   // compatível com TPS5450/DRV8874 (v2.0)
+
+    // --- Premissas elétricas da PCB 2.0 (estudo fonte × eletrodo × água) ---
+    constexpr float    ELETRODO_GAP_MM           = 20.0f;  // espaçamento mecânico fixo entre eletrodos
+    constexpr float    FONTE_NOMINAL_V           = 24.0f;  // rail de potência da célula (PCB 2.0)
+    constexpr float    E0_CELULA_V               = 1.5f;   // potencial de decomposição + sobrepotenciais (V×I é reta com intercepto)
+    constexpr float    FATOR_ENVELHECIMENTO_R    = 1.5f;   // margem de R p/ incrustação/desgaste (pior caso)
+    constexpr float    CONDUTIVIDADE_REF_S_CM    = 0.002f; // 2 mS/cm — piscina residencial típica (TDS ~1300 ppm)
+    constexpr float    DUTY_FONTE_MAX_PCT        = 90.0f;  // folga mínima de duty do buck p/ o PID regular
+    // Tabela de venda — montagem mínima por volume (pares em paralelo elétrico)
+    struct FaixaPiscinaEletrodo { float vol_max_m3; uint8_t pares_min; float comp_min_mm; float diam_min_mm; };
+    constexpr FaixaPiscinaEletrodo TABELA_ELETRODO_VOLUME[] = {
+        {  60.0f, 1, 150.0f, 12.700f },  // <60 m3: 1 par 1/2\" x 150 mm
+        { 100.0f, 2, 150.0f, 12.700f },  // 60–100 m3: 2 pares 1/2\" (ou 5/8\") x 150 mm
+        { 180.0f, 2, 200.0f, 15.875f },  // 100–180 m3: 2 pares >=5/8\" x >=200 mm
+        { 250.0f, 3, 200.0f, 15.875f },  // 180–250 m3: 3 pares >=5/8\" x >=200 mm
+        { 350.0f, 4, 200.0f, 15.875f }   // 250–350 m3: 4 pares >=5/8\" x >=200 mm
+    };
+    constexpr uint8_t TABELA_ELETRODO_VOLUME_N = 5;
 
     // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)

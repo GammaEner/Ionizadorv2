@@ -82,6 +82,9 @@
     var hDia = parseFloat(qget(q, 'h_bomba', 4.5));
     var ppmAl = parseFloat(qget(q, 'ppm_alvo', 0.3));
     var decay = parseFloat(qget(q, 'decay_pct', D.cu.dec));
+    var gapMm = parseFloat(qget(q, 'gap_mm', 20));
+    var fonteV = parseFloat(qget(q, 'fonte_v', 24));
+    var kappaMs = parseFloat(qget(q, 'kappa_ms', 2.0));
     var ppmAtual = D.cu.medPpm >= 0 ? D.cu.medPpm : 0;
     if (isNaN(diam) || diam <= 2) diam = D.eletrodo.diam;
     if (isNaN(comp) || comp < 50) comp = D.eletrodo.comp;
@@ -90,6 +93,9 @@
     if (isNaN(hDia) || hDia <= 0) hDia = 4.5;
     if (isNaN(ppmAl) || ppmAl <= 0) ppmAl = 0.3;
     if (isNaN(decay) || decay <= 0) decay = D.cu.dec;
+    if (isNaN(gapMm) || gapMm <= 0) gapMm = 20;
+    if (isNaN(fonteV) || fonteV <= 0) fonteV = 24;
+    if (isNaN(kappaMs) || kappaMs <= 0) kappaMs = 2.0;
     if (pares > 8) pares = 8;
     if (diam > 60 || comp > 600) {
       return { ok: false, motivo: 'bitola fora de 2-60 mm ou comprimento fora de 50-600 mm',
@@ -117,6 +123,21 @@
     var horasNec = capHora > 0 ? demanda/capHora : 0;
     var consumo = (demanda > 0 && demanda <= capDia) ? demanda : capDia;
     var vidaDias = consumo > 0.01 ? massaUtil/consumo : 0;
+
+    // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
+    var kappa = kappaMs/1000; // mS/cm -> S/cm
+    var areaFrontal = dCm * lCm; // cm² de um eletrodo voltado ao outro
+    var r1par = (gapMm/10) / (areaFrontal * kappa); // 1 par, em Ω
+    var rCelula = r1par / pares * 1.5; // pares em paralelo + fator envelhecimento ×1,5
+    var rCelulaNovo = r1par / pares; // cenário eletrodo novo (sem fator ×1,5)
+    var iManut = iDem > 0.001 ? iDem : iRec;
+    var vNec = 1.5 + iManut * rCelula; // E0=1,5V + I×R
+    var dutyPrev = (vNec / fonteV) * 100;
+    var fonteOk = dutyPrev <= 90;
+    var vNecNovo = 1.5 + iManut * rCelulaNovo;
+    var dutyNovo = (vNecNovo / fonteV) * 100;
+    var fonteNovoOk = dutyNovo <= 90;
+
     return { ok: true, diam_mm: r2(diam), comp_mm: Math.round(comp), pares: pares,
       area_barra_cm2: r1(areaBarra), massa_barra_g: Math.round(massaBarra),
       area_anodo_cm2: r1(areaAnodo), massa_util_g: Math.round(massaUtil),
@@ -127,7 +148,12 @@
       capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda), demanda_ok: capDia >= demanda,
       horas_necessarias: r1(horasNec),
       vida_dias: Math.round(vidaDias), vida_meses: r1(vidaDias/30.44),
-      volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay };
+      volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay,
+      gap_mm: Math.round(gapMm), fonte_v: Math.round(fonteV), kappa_ms: r1(kappaMs),
+      resistencia_estimada_ohm: r1(rCelula), tensao_prevista_v: r2(vNec),
+      duty_previsto_pct: Math.round(dutyPrev), fonte_ok: fonteOk,
+      resistencia_nova_ohm: r1(rCelulaNovo), tensao_nova_v: r2(vNecNovo),
+      duty_novo_pct: Math.round(dutyNovo), fonte_nova_ok: fonteNovoOk };
   }
   function resp(obj, delay, status){
     delay = (delay == null) ? 140 : delay;
@@ -591,7 +617,7 @@
       return resp({ status: 'ok' });
     }
     if (u === '/api/volume') {
-      if (body.volume_litros >= 1000 && body.volume_litros <= 1000000) D.volume = body.volume_litros;
+      if (body.volume_litros >= 5000 && body.volume_litros <= 400000) D.volume = body.volume_litros;
       return resp({ status: 'ok', volume_litros: D.volume });
     }
     if (u === '/api/ppm/calcular') {
