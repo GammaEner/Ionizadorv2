@@ -248,9 +248,14 @@ void registrarRotasConfig() {
         if (pares > 8) pares = 8;
 
         float ppmAtual = ppmCobreEstimado();
+
+        // Opção A: usar resistência real medida (pior caso das duas polaridades) quando disponível
+        bool rMedidoValido = leituraSensorValida && resistividadeCalibrado &&
+                             resistividadeMediaDiretaOhm > 0.0f && resistividadeMediaReversaOhm > 0.0f;
         EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
             diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual,
-            gapMm, fonteV, kappa);
+            gapMm, fonteV, kappa,
+            resistividadeMediaDiretaOhm, resistividadeMediaReversaOhm, rMedidoValido);
         if (!e.entrada_ok) {
             const char* motivo = "parametros invalidos";
             if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
