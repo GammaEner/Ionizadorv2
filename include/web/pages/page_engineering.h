@@ -626,9 +626,11 @@ static const char PAGE_TESTE[] PROGMEM =
         '</div>' +
         '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:8px;">' +
         '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700; margin-bottom:6px;">⚡ Elétrico (duty máx. p/ PID: 90%)</div>' +
-        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Eletrodo novo: <strong>' + r.tensao_nova_v.toFixed(1) + ' V</strong> → duty ' + r.duty_novo_pct.toFixed(0) + '% ' + (r.fonte_nova_ok ? '✅' : '⚠️') + '</div>' +
-        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Envelhecido (R ×1,5): <strong>' + r.tensao_prevista_v.toFixed(1) + ' V</strong> → duty ' + r.duty_previsto_pct.toFixed(0) + '% ' + (r.fonte_ok ? '✅' : '⚠️') + '</div>' +
-        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Resistência estimada: <strong>' + r.resistencia_nova_ohm.toFixed(1) + ' Ω</strong> (novo) → <strong>' + r.resistencia_estimada_ohm.toFixed(1) + ' Ω</strong> (envelhecido)</div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Fonte R: <strong>' + (r.fonte_resistencia === 'medido_pior_caso' ? 'medido (pior caso)' : 'teórico (fallback)') + '</strong></div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Eletrodo novo / atual: <strong>' + r.tensao_nova_v.toFixed(1) + ' V</strong> → duty <strong>' + r.duty_novo_pct.toFixed(0) + '%</strong> ' + (r.fonte_nova_ok ? '✅' : '⚠️') + '</div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Envelhecido (R ×1,5): <strong>' + r.tensao_prevista_v.toFixed(1) + ' V</strong> → duty <strong>' + r.duty_previsto_pct.toFixed(0) + '%</strong> ' + (r.fonte_ok ? '✅' : '⚠️') + ' <span style="font-size:0.65rem; color:var(--text-subtle);">reserva manutenção</span></div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">R base: <strong>' + r.resistencia_base_ohm.toFixed(1) + ' Ω</strong> → R envelhecido: <strong>' + r.resistencia_estimada_ohm.toFixed(1) + ' Ω</strong></div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Polaridades: dir <strong>' + r.resistencia_direta_ohm.toFixed(1) + ' Ω</strong> / rev <strong>' + r.resistencia_reversa_ohm.toFixed(1) + ' Ω</strong> | limitante: <strong>' + r.polaridade_limitante + '</strong></div>' +
         '</div>' +
         fonteAviso + demandaAviso + jAltaAviso +
         '<div class="aviso">O tempo da fase inicial é estimado em horas acumuladas com corrente aplicada; não é o tempo diário da bomba. As horas de bomba/dia servem somente ao cálculo de manutenção. Confirme o PPM com o kit de teste.</div>';
