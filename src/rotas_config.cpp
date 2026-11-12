@@ -295,7 +295,7 @@ void registrarRotasConfig() {
             gapMm, fonteV, kappa*1000.0f,
             e.resistencia_estimada_ohm, e.tensao_prevista_v, e.duty_previsto_pct, e.fonte_ok ? "true" : "false",
             e.resistencia_nova_ohm, e.tensao_nova_v, e.duty_novo_pct, e.fonte_nova_ok ? "true" : "false",
-            e.config_ok ? "true" : "false", e.config_msg, (unsigned)e.pares_min, e.comp_min_mm, e.diam_min_mm);
+            e.resistencia_base_ohm, e.resistencia_direta_ohm, e.resistencia_reversa_ohm, e.fonte_resistencia, e.polaridade_limitante, e.config_ok ? "true" : "false", e.config_msg, (unsigned)e.pares_min, e.comp_min_mm, e.diam_min_mm);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
