@@ -72,6 +72,12 @@ struct EletrodoDimensionamento {
     float tensao_nova_v;            // V necessária na corrente de manutenção (eletrodo novo)
     float duty_novo_pct;            // duty esperado (V/24, R novo)
     bool fonte_nova_ok;             // true se duty_novo <= DUTY_FONTE_MAX_PCT
+    // --- Opção A: origem da resistência e polaridades ---
+    float resistencia_base_ohm;     // R usado como ponto inicial (sem ×1,5): medido ou teórico
+    float resistencia_direta_ohm;   // R medido da polaridade direta (ou base teórica se não houver)
+    float resistencia_reversa_ohm;  // R medido da polaridade reversa (ou base teórica se não houver)
+    char  fonte_resistencia[32];    // "medido_pior_caso" ou "teorico_fallback"
+    char  polaridade_limitante[16]; // "direta", "reversa" ou "ambas"
     // compatibilidade com a tabela de venda (volume → pares/comp/bitola mínimos)
     bool config_ok;
     char  config_msg[96];           // mensagem legível p/ UI (ex.: \"180–250 m3: min 3 pares 5/8\" x 200 mm\")
