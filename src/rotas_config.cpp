@@ -280,7 +280,7 @@ void registrarRotasConfig() {
             "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
             "\"corrente_maxima_a\":%.2f,\"corrente_necessaria_a\":%.2f,\"pwm_necessario_pct\":%.1f,"
             "\"j_limite_ma_cm2\":%.1f,\"j_ok\":%s,\"capacidade_maxima_g_dia\":%.2f,\"diferenca_g_dia\":%.2f,\"status\":%u,"
-            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f,\"gap_mm\":%.0f,\"fonte_v\":%.0f,\"kappa_ms\":%.1f,\"resistencia_estimada_ohm\":%.2f,\"tensao_prevista_v\":%.2f,\"duty_previsto_pct\":%.1f,\"fonte_ok\":%s,\"resistencia_nova_ohm\":%.2f,\"tensao_nova_v\":%.2f,\"duty_novo_pct\":%.1f,\"fonte_nova_ok\":%s,\"config_ok\":%s,\"config_msg\":\"%s\",\"pares_min\":%u,\"comp_min_mm\":%.0f,\"diam_min_mm\":%.2f}",
+            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f,\"gap_mm\":%.0f,\"fonte_v\":%.0f,\"kappa_ms\":%.1f,\"resistencia_estimada_ohm\":%.2f,\"tensao_prevista_v\":%.2f,\"duty_previsto_pct\":%.1f,\"fonte_ok\":%s,\"resistencia_nova_ohm\":%.2f,\"tensao_nova_v\":%.2f,\"duty_novo_pct\":%.1f,\"fonte_nova_ok\":%s,\"resistencia_base_ohm\":%.2f,\"resistencia_direta_ohm\":%.2f,\"resistencia_reversa_ohm\":%.2f,\"fonte_resistencia\":\"%s\",\"polaridade_limitante\":\"%s\",\"config_ok\":%s,\"config_msg\":\"%s\",\"pares_min\":%u,\"comp_min_mm\":%.0f,\"diam_min_mm\":%.2f}",
             diam, comp, (unsigned)pares,
             e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
             e.corrente_recomendada_a, e.pwm_recomendado_pct,
