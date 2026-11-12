@@ -34,16 +34,17 @@ static float densidadeCorrente_mA_cm2(float correnteA, float areaCm2) {
 // Estimativa de resistência do eletrólito da célula:
 //   R = (gap_mm/10) / ( ÁreaFrontal_cm² × pares ) / κ  [Ω]
 // Área frontal = Ø × L (uma barra voltada para a outra). Pares em paralelo elétrico → divide por pares.
-// Kappa em S/cm. Retorna já com o fator de envelhecimento aplicado.
+// Kappa em S/cm. Se aplicarEnvelhecimento for true, multiplica por FATOR_ENVELHECIMENTO_R (×1,5).
 static float estimarResistenciaCelulaOhm(float diamMm, float compMm, uint8_t pares,
-                                         float gapMm, float kappaS_cm) {
+                                         float gapMm, float kappaS_cm, bool aplicarEnvelhecimento = true) {
     if (gapMm <= 0.0f || kappaS_cm <= 0.0f) return 0.0f;
     float dCm = diamMm / 10.0f;
     float lCm = compMm / 10.0f;
     float areaFrontalCm2 = dCm * lCm;                 // cm² de um eletrodo voltado ao outro
     float rPares = (gapMm / 10.0f) / (areaFrontalCm2 * kappaS_cm); // 1 par
     if (pares > 0) rPares /= (float)pares;            // pares em paralelo elétrico
-    return rPares * IonizadorConfig::FATOR_ENVELHECIMENTO_R;
+    if (aplicarEnvelhecimento) rPares *= IonizadorConfig::FATOR_ENVELHECIMENTO_R;
+    return rPares;
 }
 
 // Compatibilidade com a tabela de venda (volume → pares/comp/bitola mínimos).
