@@ -90,4 +90,6 @@ struct EletrodoDimensionamento {
 EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
     float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual,
-    float gapMm, float fonteV, float kappaS_cm);
+    float gapMm, float fonteV, float kappaS_cm,
+    float rDiretaMedidaOhm = -1.0f, float rReversaMedidaOhm = -1.0f,
+    bool rMedidoValido = false);
