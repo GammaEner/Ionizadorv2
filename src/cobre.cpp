@@ -303,15 +303,12 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float correnteMaxViavelA = (correnteMaxDisponivelA < iMaxPorTensaoA) ? correnteMaxDisponivelA : iMaxPorTensaoA;
     r.corrente_maxima_a = correnteMaxViavelA;
 
-    // tensão/duty previstos na corrente de manutenção (com R envelhecido)
+    // tensão/duty previstos na corrente de manutenção (com R envelhecido ×1,5 = reserva)
     r.tensao_prevista_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_estimada_ohm;
     r.duty_previsto_pct = (fonte > 0.0f) ? (r.tensao_prevista_v / fonte) * 100.0f : 100.0f;
     r.fonte_ok = (r.duty_previsto_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
 
-    // Cenário eletrodo NOVO (sem fator de envelhecimento ×1,5) — mesmas corrente/horas
-    r.resistencia_nova_ohm = (IonizadorConfig::FATOR_ENVELHECIMENTO_R > 0.0f)
-        ? r.resistencia_estimada_ohm / IonizadorConfig::FATOR_ENVELHECIMENTO_R
-        : r.resistencia_estimada_ohm;
+    // Cenário eletrodo NOVO / estado atual (sem ×1,5): ponto de operação inicial
     r.tensao_nova_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_nova_ohm;
     r.duty_novo_pct = (fonte > 0.0f) ? (r.tensao_nova_v / fonte) * 100.0f : 100.0f;
     r.fonte_nova_ok = (r.duty_novo_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
