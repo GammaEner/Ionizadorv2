@@ -263,11 +263,33 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
 
     float correnteMaxDisponivelA = (pidINominalA < protCorrenteMaxA) ? pidINominalA : protCorrenteMaxA;
 
-    // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
+    // --- Opção A: escolher resistência base (medida pior-caso ou teórico fallback) ---
     float kappa = (kappaS_cm > 0.0f) ? kappaS_cm : IonizadorConfig::CONDUTIVIDADE_REF_S_CM;
     float gap = (gapMm > 0.0f) ? gapMm : IonizadorConfig::ELETRODO_GAP_MM;
     float fonte = (fonteV > 0.0f) ? fonteV : IonizadorConfig::FONTE_NOMINAL_V;
-    r.resistencia_estimada_ohm = estimarResistenciaCelulaOhm(diamMm, compMm, pares, gap, kappa);
+
+    float rTeoricoBaseOhm = estimarResistenciaCelulaOhm(diamMm, compMm, pares, gap, kappa, false);
+    bool usarMedido = rMedidoValido && rDiretaMedidaOhm > 0.0f && rReversaMedidaOhm > 0.0f;
+
+    if (usarMedido) {
+        r.resistencia_direta_ohm = rDiretaMedidaOhm;
+        r.resistencia_reversa_ohm = rReversaMedidaOhm;
+        r.resistencia_base_ohm = (rDiretaMedidaOhm >= rReversaMedidaOhm)
+            ? rDiretaMedidaOhm : rReversaMedidaOhm; // pior caso das duas polaridades
+        snprintf(r.fonte_resistencia, sizeof(r.fonte_resistencia), "medido_pior_caso");
+        snprintf(r.polaridade_limitante, sizeof(r.polaridade_limitante), "%s",
+                 (rDiretaMedidaOhm >= rReversaMedidaOhm) ? "direta" : "reversa");
+    } else {
+        r.resistencia_direta_ohm = rTeoricoBaseOhm;
+        r.resistencia_reversa_ohm = rTeoricoBaseOhm;
+        r.resistencia_base_ohm = rTeoricoBaseOhm;
+        snprintf(r.fonte_resistencia, sizeof(r.fonte_resistencia), "teorico_fallback");
+        snprintf(r.polaridade_limitante, sizeof(r.polaridade_limitante), "ambas");
+    }
+
+    // --- elétrico (PCB 2.0): R envelhecido para reserva de manutenção, R base para ponto inicial ---
+    r.resistencia_estimada_ohm = r.resistencia_base_ohm * IonizadorConfig::FATOR_ENVELHECIMENTO_R; // ×1,5 reserva
+    r.resistencia_nova_ohm = r.resistencia_base_ohm; // sem ×1,5: ponto de operação atual
 
     // corrente alvo de manutenção (J=8) limitada também pela tensão da fonte:
     // V_necessária = E0 + I×R_envelhecido; duty = V/fonte. Se duty > 90%, reduz I.
