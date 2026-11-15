@@ -90,8 +90,6 @@ float resistenciaTempoCalibH       = IonizadorConfig::RESISTIVIDADE_CALIBRACAO_M
 
 // Proteções e limites (Engenharia, NVS)
 float protCorrenteMaxA    = IonizadorConfig::CORRENTE_MAX_A_PADRAO;
-float protTensaoMinV      = IonizadorConfig::TENSAO_MIN_V_PADRAO;
-float protTensaoMaxV      = IonizadorConfig::TENSAO_MAX_V_PADRAO;
 float protTempMaxC        = IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO;
 float protTempAutoResetC  = IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO;
 uint32_t protSensorFreezeMs = IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS;
@@ -127,7 +125,6 @@ float pidKi        = IonizadorConfig::PID_KI_PADRAO;
 float pidKd        = IonizadorConfig::PID_KD_PADRAO;
 float pidINominalA = IonizadorConfig::PID_INOMINAL_PADRAO_A;
 float pidIntegral = 0.0f;
-float pidErroAnterior = 0.0f;
 unsigned long msUltimoPid = 0;
 
 #if FIRMWARE_ENGENHARIA
@@ -187,6 +184,9 @@ float horasDesdeLimpeza = 0.0f;   // horas de ionização acumuladas desde a úl
 int8_t agendaJanelaConsumidaDia = -1;
 int8_t agendaJanelaConsumidaSlot = -1;
 bool bombaLigadaPorAgenda = false;   // bomba ligada por janela "somente bomba" da agenda
+bool modoTransicaoPendente = false;
+ModoUsuario modoTransicaoDestino = ModoUsuario::ACOMPANHA_BOMBA;
+bool modoTransicaoPurgaPendente = false;
 
 // Controle de Corrente Contínua (LD24AJTA / Buck Driver) e DRV8871
 bool polaridadeDireta = true; // true = IN1 ativo (100%), false = IN2 ativo (100%)
@@ -201,6 +201,7 @@ unsigned long msIonizacaoAcumulada = 0;  // tempo ionizando desde a última inve
 unsigned long msUltimoTickIonizacao = 0;
 
 uint8_t correnteTargetPct = 0; // 0% a 100% de corrente contínua
+uint8_t correnteRampaPct = 0;  // setpoint interpolado da FSM; separado da saída PWM
 uint8_t correnteAtualPct = 0;
 uint8_t potenciaManualPct = 100;
 

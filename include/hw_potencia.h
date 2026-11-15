@@ -20,6 +20,27 @@ bool saidaPotenciaBloqueada();
 // tudo em caso de bloqueio (defesa em profundidade — não confia só no chamador).
 void aplicarSaidaPotencia(uint8_t nivelPct);
 
+// Teste isolado do DAC1/GPIO25, exclusivo do firmware de Engenharia. O teste
+// só inicia com o sistema em OFF e a potência bloqueada; GPIO25 fica desanexado
+// do LEDC enquanto o DAC estiver ativo. Nenhuma ligação ao conversor é presumida.
+struct DacTesteStatus {
+    bool ativo;
+    bool varredura;
+    uint8_t codigo;
+    uint8_t inicio;
+    uint8_t fim;
+    uint8_t passo;
+    uint16_t intervalo_ms;
+};
+bool dacTesteIniciar();
+bool dacTesteDefinir(uint8_t codigo);
+bool dacTesteIniciarVarredura(uint8_t inicio, uint8_t fim, uint8_t passo, uint16_t intervaloMs);
+void dacTestePararVarredura();
+void dacTesteEncerrar();
+void dacTesteAtualizar();
+bool dacTesteAtivo();
+DacTesteStatus dacTesteObterStatus();
+
 // Relé da bomba auxiliar (GPIO 26, optoisolado, active-low).
 void ligarBombaAux();
 void desligarBombaAux();

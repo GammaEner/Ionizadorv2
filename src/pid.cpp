@@ -1,6 +1,9 @@
 #include "pid.h"
 #include "estado.h"
 
+static float pidMedidaAnteriorA = 0.0f;
+static bool pidTemMedidaAnterior = false;
+
 // ============================================================================
 // PID de corrente — movido de src/main.cpp na Fase A3 (mecânica).
 // ============================================================================
@@ -14,14 +17,15 @@
 // ============================================================================
 void pidResetar() {
     pidIntegral = 0.0f;
-    pidErroAnterior = 0.0f;
+    pidMedidaAnteriorA = 0.0f;
+    pidTemMedidaAnterior = false;
     msUltimoPid = 0;
 }
 
 // Setpoint efetivo do PID em ampères (derivado do alvo percentual da FSM)
 float pidSetpointEfetivoA() {
     if (limpezaSessaoAtiva) return limpezaInomA; // sessão de limpeza: corrente elevada
-    return ((float)correnteTargetPct / 100.0f) * pidINominalA;
+    return ((float)correnteRampaPct / 100.0f) * pidINominalA;
 }
 
 // Um passo do PID (chamado a cada rampaPassoMs). Retorna o duty 0-100%.
@@ -33,16 +37,23 @@ uint8_t pidPasso(float medidaA) {
     msUltimoPid = agora;
 
     float erro = pidSetpointEfetivoA() - medidaA;
-    float dErro = (erro - pidErroAnterior) / dt;
-    pidErroAnterior = erro;
+    // Derivada sobre a medição: evita o pico derivativo causado por degrau no setpoint.
+    float dMedida = pidTemMedidaAnterior ? (medidaA - pidMedidaAnteriorA) / dt : 0.0f;
+    pidMedidaAnteriorA = medidaA;
+    pidTemMedidaAnterior = true;
 
-    // Anti-windup: limita o termo integral ao que satura a saída sozinho
-    pidIntegral += erro * dt;
+    // Anti-windup condicional: não integra mais para dentro de uma saturação.
+    float saidaSemNovaIntegral = pidKp * erro + pidKi * pidIntegral - pidKd * dMedida;
+    bool saturandoAlto = (saidaSemNovaIntegral >= 100.0f && erro > 0.0f);
+    bool saturandoBaixo = (saidaSemNovaIntegral <= 0.0f && erro < 0.0f);
+    if (!saturandoAlto && !saturandoBaixo) pidIntegral += erro * dt;
+
+    // Mantém um limite numérico para a parcela integral.
     float limIntegral = (pidKi > 0.01f) ? (100.0f / pidKi) : 1000.0f;
     if (pidIntegral > limIntegral) pidIntegral = limIntegral;
     if (pidIntegral < -limIntegral) pidIntegral = -limIntegral;
 
-    float u = pidKp * erro + pidKi * pidIntegral + pidKd * dErro;
+    float u = pidKp * erro + pidKi * pidIntegral - pidKd * dMedida;
     if (u < 0.0f) u = 0.0f;
     if (u > 100.0f) u = 100.0f;
     return (uint8_t)u;
@@ -53,6 +64,8 @@ bool pidPodeAtuar() {
     if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
 #endif
     return saidaPotenciaHabilitada && leituraSensorValida &&
-           correnteTargetPct > 0 && !emDeadTimeInversao &&
-           estadoSistema == SystemState::RUNNING;
+           correnteRampaPct > 0 && !emDeadTimeInversao &&
+           (estadoSistema == SystemState::RAMP_UP ||
+            estadoSistema == SystemState::RUNNING ||
+            estadoSistema == SystemState::RAMP_DOWN);
 }

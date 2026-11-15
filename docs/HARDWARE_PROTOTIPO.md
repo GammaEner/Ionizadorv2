@@ -98,7 +98,8 @@
 * Conectado em **high-side**: a linha positiva da saída do LD24AJTA passa pelo shunt $R_s = 10\text{ m}\Omega$ (0.010 Ω).
 * Registradores: Bus Voltage (0x02, LSB=1.25 mV), Shunt Voltage (0x01, LSB=2.5 µV).
 * Configuração firmware: média 16 amostras, tempo conversão 1.1 ms (bus + shunt).
-* Pino $VBUS$ conectado a montante para monitorar tensão real na célula (cálculo $R = V/I$ contínuo).
+* Pino VBUS mede o barramento pós-buck que alimenta VM da ponte H; não mede a tensão diferencial nos eletrodos nem a fonte de 12 V. VBUS/I é usado somente como resistência aparente para acompanhar tendências.
+
 * **I2C Heartbeat & Recuperação** (firmware):
   * 5 falhas consecutivas **OU** taxa ≥ 25% em janela 10 s **OU** 2 s sem leitura válida → dispara 9 pulsos clock em SCL (GPIO 22) + condição STOP → retry → se persistir: latch `E_I2C_FAILURE` + corte potência imediato.
   * Detecção de leitura **congelada**: par V/I bit-exato sem variação por 30 s com potência aplicada → `E_SENSOR_FREEZE`.
@@ -126,7 +127,7 @@
 | **PID Malha Fechada** | Loop 50 ms (ajustável). Setpoint = `targetPct% × I_nominal` (padrão 1.2 A). Kp=40, Ki=10, Kd=0. Anti-windup. Durante **Limpeza**: setpoint = `LIMPEZA_INOM_A` (1.5 A). Saída: duty 0–100% → LD24AJTA via GPIO 25. |
 | **Inversão Anti-Desgaste** | Gatilho: carga acumulada ≥ 1.0 Ah **OU** tempo ionizando ≥ 3600 s. Dead-time 500 ms (corrente 0 + Hi-Z ponte H). Zera contadores de carga/tempo ao inverter. |
 | **Limpeza Eletrodos (1:2:1)** | Corrente regulada PID (1.5 A) por 1–30 min (padrão 10 min). Fases: 25% polo original → dead-time → 50% invertido → dead-time → 25% polo original. **Sempre termina no polo original**. Mutuamente exclusiva com Modo Manual. |
-| **Proteção Elétrica** | Sobrecorrente >1.5 A (sondagem e RUNNING), tensão <10.5 V / >13.8 V, temperatura >60°C (auto-reset <50°C), célula sem água (corrente <20 mA na sondagem), I2C heartbeat/freeze. |
+| **Proteção elétrica** | Sobrecorrente, temperatura, célula sem água e falhas do INA226. A tensão medida pelo INA226 é o barramento variável pós-buck e não protege a fonte de 12 V. |
 | **Dosagem Cobre** | Modelo Faraday (1.185 g/Ah) × eficiência (0.90 padrão) − decaimento diário (5% padrão, ajustável por medições). Histórico 60 medições NVS. Calculadora web de fase inicial e manutenção (alvo padrão 0.30 ppm). |
 
 ---
@@ -170,8 +171,6 @@ leituras e proteções.
 |----------|---------------|----------|
 | `E_SHORT_CIRCUIT` | Curto-circuitar OUT1-OUT2 na sondagem | Latch FAULT imediato, potência cortada |
 | `E_OVERCURRENT` | Reduzir resistor dummy p/ < 8 Ω em RUNNING | Latch FAULT |
-| `E_OVERVOLTAGE` | Aumentar fonte p/ > 13.8 V | Latch FAULT |
-| `E_UNDERVOLTAGE` | Baixar fonte p/ < 10.5 V | Latch FAULT |
 | `E_OVERTEMP` | Aquecer NTC (se ativo) > 60°C | `OVERTEMP_HOLD` → auto-reset < 50°C |
 | `E_I2C_FAILURE` | Desconectar SDA/SCL INA226 | 5 falhas → 9 pulsos SCL → retry → latch FAULT |
 | `E_SENSOR_FREEZE` | Curto SDA no GND (simula travamento) | 30 s → latch FAULT |
@@ -258,8 +257,6 @@ CU_RELEASE_RATE_G_PER_AH = 1.185f;
 
 // Proteções
 CORRENTE_MAX_A_PADRAO = 1.50f;
-TENSAO_MIN_V_PADRAO = 10.5f;
-TENSAO_MAX_V_PADRAO = 13.8f;
 TEMP_MAX_OPERA_C_PADRAO = 60.0f;
 TEMP_AUTO_RESET_C_PADRAO = 50.0f;
 RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT = 50.0f;
@@ -436,51 +433,40 @@ nunca aplique 5 V ao GPIO.
 | 3/4" | 19,1 | 90 | 383 |
 | 1" | 25,4 | 120 | 679 |
 
-### 12.2 Densidade de corrente — a restrição dominante
+### 12.2 Densidade de corrente — hipótese de projeto
 
-| J (mA/cm²) | Comportamento anódico |
-|---|---|
-| ≤ 5 | Dissolução uniforme, Cu²⁺ solúvel, eficiência alta |
-| **5–10** | **Faixa ideal (alvo do firmware: 8)** |
-| 10–15 | Início de Cu(OH)₂/CuO (lodo, manchas) |
-| > 15 | Pitting, precipitação coloidal, manchas, eficiência cai |
+O firmware calcula `J = I / área anódica geométrica efetiva`. O alvo de 8 mA/cm² e o alerta de 10 mA/cm² são **hipóteses configuráveis para iniciar as simulações**, não limites químicos universais nem resultados validados nesta célula. A distribuição local depende de geometria, espaçamento, fluxo, química e estado superficial. A calculadora usa a superfície lateral e as duas pontas da parte imersa de cada barra, multiplicada por um fator de área efetiva ajustável. Validar a faixa de J, eficiência e aparência/estado dos eletrodos em ensaio controlado.
 
-### 12.3 Piscina de 200.000 L — balanço de massa (η ≈ 0,85 → ~1,0 g Cu/Ah)
+### 12.3 Piscina de 200.000 L — balanço de massa idealizado
 
-| Demanda | Massa de Cu |
-|---|---|
-| Fase inicial 0 → 0,5 ppm | 100 g |
-| Manutenção a 5%/dia (padrão v1.2) | 7,5 g/dia ≈ 7,5 Ah/dia |
+Como 1 ppm ≈ 1 mg/L em água diluída, elevar 200.000 L de 0 para 0,30 ppm representa 60 g de cobre no balanço de massa. Com alvo de 0,30 ppm e decaimento configurado em 5%/dia, a reposição idealizada é 3 g/dia. Pela lei de Faraday, Cu → Cu²⁺ corresponde a aproximadamente 1,185 g/Ah antes da eficiência real. O firmware aplica eficiência ajustável; o cobre que permanece dissolvido após inversão de polaridade ainda precisa ser medido.
 
-| Configuração | Corrente | J | Fase inicial | Manutenção |
-|---|---|---|---|---|
-| 1 par ½" | 0,5 A | 8,3 | ~200 h | ~20 h/dia ❌ |
-| **4 pares 5/8"** | **2,5 A** | **8,3** | **~40 h** | **~4 h/dia ✅** |
-
-**Recomendação**: 4 pares de 5/8" (8 barras, ânodos/cátodos em paralelo) a 2,0–2,5 A totais. A inversão de polaridade (FSM, carga alvo em Ah) equilibra o desgaste das 8 barras. Bitolas eletrônica v2.0 (TPS5450 + DRV8874) já dimensionadas para 3 A.
+Esses balanços não determinam sozinhos o tamanho da piscina atendida: a calculadora também limita corrente pelo controlador, pela fonte, pela resistência estimada/medida, pela densidade configurada e pelas horas de bomba. Consulte a simulação para cada geometria e trate a previsão de concentração como estimativa até validar por medição.
 
 ### 12.4 Vida útil do eletrodo
 
 ```
 Vida (dias) = M_usável ÷ (Cu demandado/dia)
-M_usável ≈ 85% da massa total das barras (desgaste radial a ~70% do raio + linha d'água)
-Cu demandado/dia = decay% × ppm_alvo × volume(m³) / 1000   [g/dia]
+M_usável ≈ 50% da massa geométrica imersa (aproximação até restar 70% do raio: 1 − 0,7² ≈ 51%)
+Cu demandado/dia = decay% × ppm_alvo × volume(m³)   [g/dia]
 ```
 
-| Cenário de decay | Cu/ano (200 m³) | Vida: 2 barras ½" (~290 g úteis) | Vida: 4 pares 5/8" (~1,8 kg úteis) |
-|---|---|---|---|
-| 1,5%/dia (realista) | ~0,55 kg | ~7 meses | **~3 anos** |
-| 5%/dia (padrão v1.2) | ~1,8 kg | ~2,3 meses | **~12 meses** |
-| 10%/dia (pessimista) | ~3,6 kg | ~1 mês | ~6 meses |
+O fator de 50% é apenas uma base geométrica para a simulação; não modela linha d'água, desgaste irregular, redeposição no cátodo ou passivação. A vida calculada deve ser considerada indicativa.
 
-> O firmware v1.2 parte de **5%/dia** e **auto-ajusta** a taxa com as medições de PPM do usuário (EMA α=0.3, clamp 0,5–15%/dia) — `decay_auto_medicacoes` em `/api/estado` mostra quantos ajustes já convergiram.
+| Cenário de decay | Cu/ano (200 m³, alvo 0,30 ppm) | Vida: 2 barras ½" × 150 mm (~170 g úteis) | Vida: 4 pares 5/8" × 200 mm (~1,42 kg úteis) |
+|---|---:|---:|---:|
+| 1,5%/dia (cenário) | ~0,33 kg | ~6,2 meses | ~51,8 meses |
+| 5%/dia (padrão atual) | ~1,10 kg | ~1,9 meses | ~15,5 meses |
+| 10%/dia (cenário) | ~2,19 kg | ~0,9 mês | ~7,8 meses |
+
+> Valores são contas geométricas com 50% de massa utilizável, não previsão validada de troca. O firmware parte de **5%/dia** e auto-ajusta a taxa pelas medições de PPM (EMA α=0,3, clamp 0,5–15%/dia); `decay_auto_medicoes` em `/api/estado` conta os ajustes registrados.
 
 ### 12.5 Calculadora no firmware (Engenharia)
 
 - `GET /api/eng/eletrodo` — config salva + decay atual; `POST` salva bitola/comprimento/pares (NVS: `el_diam`/`el_comp`/`el_pares`).
-- `GET /api/eng/eletrodo/calc?diam_mm=&comp_mm=&pares=&volume_l=&h_bomba=&ppm_alvo=&decay_pct=` → corrente recomendada (A), PWM recomendado (%), J resultante, capacidade vs demanda e vida útil (meses). Função pura: `calcularDimensionamentoEletrodo()` em `src/cobre.cpp`.
+- `GET /api/eng/eletrodo/calc?diam_mm=&comp_mm=&pares=&volume_l=&h_bomba=&ppm_alvo=&decay_pct=&gap_mm=&fonte_v=&kappa_ms=&area_efetiva_pct=&corrente_projeto_a=` → corrente recomendada (A), PWM relativo ao PID instalado, J, capacidade vs demanda e vida indicativa. `volume_l`, `fonte_v` (12/24 V), condutividade e área efetiva podem ser alterados para simulação; `corrente_projeto_a` (até 3 A) é exclusivamente cenário de projeto e não aumenta o limite do equipamento atual. A resistência medida nas duas polaridades tem prioridade sobre o modelo geométrico. Função pura: `calcularDimensionamentoEletrodo()` em `src/cobre.cpp`.
 - UI: card "Calculadora de Eletrodos" na página de Engenharia, com botão "Aplicar corrente recomendada ao modo Acompanha".
-- A calculadora é **consultiva** (sugere e adverte J > 10 mA/cm² e demanda insuficiente); o comissionamento permanece livre.
+- A calculadora é **consultiva**; modelo geométrico de resistência, fator de envelhecimento, potencial equivalente e densidade de corrente são simplificações a calibrar na célula real.
 - **Dois pontos de operação** no resultado: **MANUTENÇÃO** (corrente exata p/ repor a demanda nas horas de bomba indicadas — J resultante ≤ 8) e **FASE INICIAL** (J=8, subir ppm rápido), cada um com botão "Aplicar" que grava o alvo do modo Acompanha. A calculadora estima também as horas acumuladas de ionização para atingir o PPM alvo a partir do PPM atual estimado; as horas de bomba/dia são usadas somente na manutenção. Validar o PPM com kit de teste.
 - Erros nunca são 400 cego: `/calc` sempre responde 200 com `motivo` específico + eco dos valores recebidos (o card exibe ambos) — diferenciável de rota inexistente (build desatualizado).
 - O preview offline (`engenharia.html`) replica essas rotas em `mock/fetch-mock.js` (`eletrodoCalc()`), incluindo o ponto de manutenção.

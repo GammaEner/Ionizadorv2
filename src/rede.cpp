@@ -92,6 +92,7 @@ void gerenciarConectividadeRede() {
 
         // Corte controlado de potência antes do reinício (não depender só dos pull-downs)
         correnteTargetPct = 0;
+        correnteRampaPct = 0;
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
         bombaLigada = false;

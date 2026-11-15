@@ -72,6 +72,15 @@ namespace IonizadorConfig {
     // Circuito Final: Pino reservado para PWM filtrado (RC) injetando offset no FB do Buck futuro
     constexpr uint8_t PIN_BUCK_FUTURO_CTRL     = 27; // GPIO 27 (LEDC Ch 3 / 50 kHz) - Reservado
 
+    // Divisor externo proposto para limitar DAC1/GPIO25 ao nó de controle:
+    // 47 kOhm entre GPIO25 e nó; 4,7 kOhm entre nó e GND.
+    // Mantidos como parâmetros de Engenharia; estimativa ideal, sem carga.
+    constexpr float DAC_DIVISOR_R_SUPERIOR_OHM = 47000.0f;
+    constexpr float DAC_DIVISOR_R_INFERIOR_OHM = 4700.0f;
+    // Escala ajustada pela varredura de bancada: código 255 medido em ~0,273 V
+    // após o divisor equivale a ~3,0 V no pino DAC (estimativa linear).
+    constexpr float DAC_TENSAO_MAX_ESTIMADA_V = 3.0f;
+
     // ========================================================================
     // 3. BARRAMENTO I2C — SENSOR DIGITAL DE ALTA PRECISÃO (INA226)
     // Proteção de Hardware Obrigatória: Resistores de Pull-up externos de 4.7kΩ ao +3.3V
@@ -80,7 +89,7 @@ namespace IonizadorConfig {
     constexpr uint8_t PIN_I2C_SDA              = 21; // Barramento I2C Dados
     constexpr uint8_t PIN_I2C_SCL              = 22; // Barramento I2C Clock
     constexpr uint8_t INA226_I2C_ADDR          = 0x40;   // Endereço I2C padrão do INA226
-    constexpr float   INA226_SHUNT_OHM         = 0.010f; // Resistor Shunt padrão 10 mΩ (0.010 Ω)
+    constexpr float   INA226_SHUNT_OHM         = 0.100f; // Módulo INA226 com shunt R100 = 100 mΩ
 
     // ========================================================================
     // 4. ENTRADAS E SENSORES (ADC1 / RTC GPIO — 100% SEGURO COM WI-FI)
@@ -191,6 +200,7 @@ namespace IonizadorConfig {
     constexpr float    PID_KP_PADRAO          = 40.0f;  // %/A (proporcional)
     constexpr float    PID_KI_PADRAO          = 10.0f;  // %/(A·s) (integral)
     constexpr float    PID_KD_PADRAO          = 0.0f;   // %/(A/s) (derivativo)
+    constexpr uint16_t PID_UPDATE_MS           = 100;   // acompanha a taxa nominal de atualização do INA226 (10 Hz)
     constexpr float    PID_INOMINAL_PADRAO_A  = 1.20f;  // corrente real a 100% duty (calibração)
     constexpr float    PID_INOMINAL_MIN_A     = 0.10f;
     constexpr float    PID_INOMINAL_MAX_A     = 1.50f;  // teto = proteção de sobrecorrente
@@ -219,16 +229,12 @@ namespace IonizadorConfig {
     // Fallback de Temperatura quando Desativada
     constexpr float TEMP_FALLBACK_PADRAO_C     = 25.0f; // Temperatura de referência neutra
 
-    // Limites de Segurança Elétrica e Térmica (Padrões de Fábrica — ajustáveis
-    // na Engenharia via /api/eng/protecoes; NVS)
-    constexpr float TENSAO_MIN_V_PADRAO        = 10.5f;
-    constexpr float TENSAO_MAX_V_PADRAO        = 13.8f;
+    // Current and temperature safety limits (factory defaults; adjustable in Engineering/NVS).
     constexpr float CORRENTE_MAX_A_PADRAO      = 1.80f; // Teto com margem sobre limpeza 1,2 A (PCB 2.0, fonte 24 V)
     constexpr float TEMP_MAX_OPERA_C_PADRAO    = 60.0f; // Corte térmico por sobretemperatura
     constexpr float TEMP_AUTO_RESET_C_PADRAO   = 50.0f; // Histerese para rearme térmico automático
     // Limites de ajuste (Engenharia) — não permitir valores inseguros
     constexpr float PROT_I_MAX_LIMIT_A    = 5.0f;
-    constexpr float PROT_TENSAO_MIN_LIMIT = 5.0f;   // piso: abaixo disso proteção deixa de ser útil
     constexpr float PROT_TEMP_MAX_LIMIT_C = 95.0f;
     constexpr float PROT_TEMP_RESET_MAX_C = 90.0f;
 
@@ -268,8 +274,8 @@ namespace IonizadorConfig {
 
     // ========================================================================
     // 6. I2C HEARTBEAT & RECUPERAÇÃO DE BARRAMENTO (INA226)
-    // Desativa temporariamente toda comunicação com o INA para testar sem o sensor.
-    constexpr bool DESATIVAR_INA_TEMPORARIAMENTE = true;
+    // INA226 habilitado para o protótipo; defina true apenas ao testar sem o módulo.
+    constexpr bool DESATIVAR_INA_TEMPORARIAMENTE = false;
     // Se habilitado, o INA não é inicializado, consultado nem recuperado via I2C.
     // ========================================================================
     constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
@@ -359,17 +365,18 @@ namespace IonizadorConfig {
     constexpr float    ELETRODO_J_MAX_MA_CM2    = 10.0f;  // teto saudável (pitting >15) — ajustável na Engenharia
     constexpr float    ELETRODO_J_MAX_LIMIT     = 25.0f;  // limite de ajuste
     constexpr float    ELETRODO_RHO_CU_G_CM3    = 8.96f;  // densidade do cobre
-    constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.85f;  // fração utilizável (desgaste a ~70% do raio + linha d'água)
+    constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.50f;  // Base: até restar ~70% do raio (1 - 0,7²); linha d'água ainda será calibrada
     constexpr float    ELETRODO_I_MIN_A         = 0.3f;
     constexpr float    ELETRODO_I_MAX_A         = 3.0f;   // compatível com TPS5450/DRV8874 (v2.0)
 
     // --- Premissas elétricas da PCB 2.0 (estudo fonte × eletrodo × água) ---
     constexpr float    ELETRODO_GAP_MM           = 20.0f;  // espaçamento mecânico fixo entre eletrodos
-    constexpr float    FONTE_NOMINAL_V           = 24.0f;  // rail de potência da célula (PCB 2.0)
-    constexpr float    E0_CELULA_V               = 1.5f;   // potencial de decomposição + sobrepotenciais (V×I é reta com intercepto)
+    constexpr float    FONTE_NOMINAL_V           = 12.0f;  // padrão da estimativa na calculadora de engenharia; editável na interface
+    constexpr float    E0_CELULA_V               = 1.0f;   // hipótese ajustável da calculadora para a tensão fixa da célula
     constexpr float    FATOR_ENVELHECIMENTO_R    = 1.5f;   // margem de R p/ incrustação/desgaste (pior caso)
-    constexpr float    CONDUTIVIDADE_REF_S_CM    = 0.002f; // 2 mS/cm — piscina residencial típica (TDS ~1300 ppm)
+    constexpr float    CONDUTIVIDADE_REF_S_CM    = 0.0015f; // 1.500 µS/cm — referência inicial editável na calculadora
     constexpr float    DUTY_FONTE_MAX_PCT        = 90.0f;  // folga mínima de duty do buck p/ o PID regular
+    constexpr float    CALC_HORAS_INICIAIS_ALERTA_H = 84.0f;  // alerta se fase inicial > 2 semanas @ 6 h/dia
     // Tabela de venda — montagem mínima por volume (pares em paralelo elétrico)
     struct FaixaPiscinaEletrodo { float vol_max_m3; uint8_t pares_min; float comp_min_mm; float diam_min_mm; };
     constexpr FaixaPiscinaEletrodo TABELA_ELETRODO_VOLUME[] = {
@@ -425,7 +432,7 @@ namespace IonizadorConfig {
     constexpr const char* API_PASS_PADRAO = "ionizador";
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
-    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1792; // margem p/ /api/estado (bomba_sense, temp_terminal, decay, eletrodo)
+    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 2304; // margem p/ /api/estado (bomba_sense, temp_terminal, decay, eletrodo, falhas)
     constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
 
@@ -487,4 +494,14 @@ struct RegistroCobre {
     float ppm_estimado;  // estimativa do modelo no instante
     float massa_acum_g;  // massa total de Cu dissolvida até o registro
     float corrente_a;    // corrente no instante
+    // Contexto opcional medido pelo usuário no mesmo momento. Bit 0 pH,
+    // bit 1 alcalinidade (mg/L CaCO3), bit 2 cloro livre (mg/L),
+    // bit 3 temperatura da água (°C), bit 4 dureza cálcica (mg/L como CaCO3).
+    uint8_t contexto_flags;
+    float ph;
+    float alcalinidade_mg_l;
+    float cloro_livre_mg_l;
+    float temperatura_agua_c;
+    float dureza_calcio_mg_l;
+    uint32_t volume_litros;
 };

@@ -1,4 +1,5 @@
 #include "cobre.h"
+#include "diagnostico.h"
 #include "estado.h"
 
 #include <time.h>
@@ -188,7 +189,9 @@ float ppmCobreEstimado() {
 //   Auto-ajuste do decaimento via EMA (α=0,3), exige ≥1 dia, ppm > 0,
 //   com clamps entre CU_DECAY_AUTO_MIN_PCT e CU_DECAY_AUTO_MAX_PCT.
 // ============================================================================
-void registrarMedicaoCobre(float ppmMedido) {
+void registrarMedicaoCobre(float ppmMedido, float ph, float alcalinidadeMgL,
+                           float cloroLivreMgL, float temperaturaAguaC,
+                           float durezaCalcioMgL) {
     RegistroCobre &r = historicoCobre[cuHistInd];
     r.epoch = horaValida() ? (uint32_t)time(nullptr) : 0;
     r.uptime_s = (uint32_t)(millis() / 1000);
@@ -196,8 +199,20 @@ void registrarMedicaoCobre(float ppmMedido) {
     r.ppm_estimado = ppmCobreEstimado();
     r.massa_acum_g = massaCuAcumuladaG;
     r.corrente_a = sensorCorrenteA;
+    r.contexto_flags = 0;
+    r.ph = r.alcalinidade_mg_l = r.cloro_livre_mg_l = 0.0f;
+    r.temperatura_agua_c = 0.0f;
+    r.dureza_calcio_mg_l = 0.0f;
+    if (isfinite(ph) && ph >= 0.0f && ph <= 14.0f) { r.ph = ph; r.contexto_flags |= 1U << 0; }
+    if (isfinite(alcalinidadeMgL) && alcalinidadeMgL >= 0.0f && alcalinidadeMgL <= 2000.0f) { r.alcalinidade_mg_l = alcalinidadeMgL; r.contexto_flags |= 1U << 1; }
+    if (isfinite(cloroLivreMgL) && cloroLivreMgL >= 0.0f && cloroLivreMgL <= 20.0f) { r.cloro_livre_mg_l = cloroLivreMgL; r.contexto_flags |= 1U << 2; }
+    if (isfinite(temperaturaAguaC) && temperaturaAguaC >= 0.0f && temperaturaAguaC <= 60.0f) { r.temperatura_agua_c = temperaturaAguaC; r.contexto_flags |= 1U << 3; }
+    if (isfinite(durezaCalcioMgL) && durezaCalcioMgL >= 0.0f && durezaCalcioMgL <= 2000.0f) { r.dureza_calcio_mg_l = durezaCalcioMgL; r.contexto_flags |= 1U << 4; }
+    r.volume_litros = volumePiscinaLitros;
     cuHistInd = (cuHistInd + 1) % IonizadorConfig::CU_HISTORICO_MAX;
     if (cuHistTotal < IonizadorConfig::CU_HISTORICO_MAX) cuHistTotal++;
+    prefs.putUChar("cu_hi", cuHistInd);
+    prefs.putUChar("cu_hn", cuHistTotal);
 
     float dias = diasDesdeMedida();
     if (ppmUltimaMedida >= 0.0f && dias >= 1.0f && volumePiscinaLitros >= 1000) {
@@ -224,6 +239,12 @@ void registrarMedicaoCobre(float ppmMedido) {
     prefs.putUInt("cu_med_ep", cuMedidaEpoch);
     prefs.putUInt("cu_med_up", cuMedidaUptime);
     prefs.putFloat("cu_carga", cuCargaDesdeMedidaAh);
+    char detalheEvento[80];
+    snprintf(detalheEvento, sizeof(detalheEvento), "ppm=%.2f;ph=%.1f;alk=%.0f;cl=%.1f",
+             ppmMedido, (r.contexto_flags & 1U) ? r.ph : -1.0f,
+             (r.contexto_flags & 2U) ? r.alcalinidade_mg_l : -1.0f,
+             (r.contexto_flags & 4U) ? r.cloro_livre_mg_l : -1.0f);
+    diagnosticoRegistrarEvento("PPM", detalheEvento);
     Serial.printf("[CU] Medição registrada: %.2f ppm (modelo estimava %.2f).\n", ppmMedido, r.ppm_estimado);
 }
 
@@ -238,7 +259,10 @@ void registrarMedicaoCobre(float ppmMedido) {
 EletrodoDimensionamento calcularDimensionamentoEletrodo(
     float diamMm, float compMm, uint8_t pares, uint32_t volumeL,
     float decayPctDia, float ppmAlvo, float horasBombaDia, float ppmAtual,
-    float gapMm, float fonteV, float kappaS_cm) {
+    float gapMm, float fonteV, float kappaS_cm,
+    float rDiretaMedidaOhm, float rReversaMedidaOhm,
+    bool rMedidoValido, float areaEfetivaPct, float correnteLimiteProjetoA,
+    float e0CelulaV) {
 
     EletrodoDimensionamento r = {};
     r.status = (uint8_t)DOSAGEM_ENTRADA_INVALIDA;
@@ -252,16 +276,29 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
                     volumeL >= 100 && horasBombaDia > 0.0f &&
                     decayPctDia >= 0.0f && decayPctDia < 99.9f &&
                     ppmAlvo >= IonizadorConfig::PPM_MIN_TARGET &&
-                    ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET);
+                    ppmAlvo <= IonizadorConfig::PPM_MAX_TARGET &&
+                    areaEfetivaPct > 0.0f && areaEfetivaPct <= 100.0f &&
+                    (correnteLimiteProjetoA == -1.0f ||
+                     (correnteLimiteProjetoA >= 0.1f && correnteLimiteProjetoA <= IonizadorConfig::ELETRODO_I_MAX_A)) &&
+                    e0CelulaV >= 0.0f && e0CelulaV <= 5.0f);
     if (!r.entrada_ok) return r;
 
     r.area_barra_cm2 = areaBarraCm2(diamMm, compMm);
     float volumeBarraCm3 = (float)M_PI * (dCm / 2.0f) * (dCm / 2.0f) * lCm;
     r.massa_barra_g = volumeBarraCm3 * IonizadorConfig::ELETRODO_RHO_CU_G_CM3;
-    r.area_anodo_cm2 = r.area_barra_cm2 * (float)pares;
+    r.area_efetiva_pct = areaEfetivaPct;
+    // Toda a superfície geométrica imersa é a referência. O fator ajustável
+    // reduz essa área para partes mascaradas, contato ou baixa utilização.
+    r.area_anodo_cm2 = r.area_barra_cm2 * (float)pares * (areaEfetivaPct / 100.0f);
     r.massa_util_g = 2.0f * (float)pares * r.massa_barra_g * IonizadorConfig::ELETRODO_MASSA_UTIL_FRAC;
 
-    float correnteMaxDisponivelA = (pidINominalA < protCorrenteMaxA) ? pidINominalA : protCorrenteMaxA;
+    const bool correnteProjetoInformada = correnteLimiteProjetoA > 0.0f;
+    float correnteMaxDisponivelA = correnteProjetoInformada
+        ? correnteLimiteProjetoA
+        : ((pidINominalA < protCorrenteMaxA) ? pidINominalA : protCorrenteMaxA);
+    if (correnteMaxDisponivelA > IonizadorConfig::ELETRODO_I_MAX_A)
+        correnteMaxDisponivelA = IonizadorConfig::ELETRODO_I_MAX_A;
+    r.limite_corrente_simulado = correnteProjetoInformada;
 
     // --- Opção A: escolher resistência base (medida pior-caso ou teórico fallback) ---
     float kappa = (kappaS_cm > 0.0f) ? kappaS_cm : IonizadorConfig::CONDUTIVIDADE_REF_S_CM;
@@ -291,59 +328,60 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
     r.resistencia_estimada_ohm = r.resistencia_base_ohm * IonizadorConfig::FATOR_ENVELHECIMENTO_R; // ×1,5 reserva
     r.resistencia_nova_ohm = r.resistencia_base_ohm; // sem ×1,5: ponto de operação atual
 
-    // corrente alvo de manutenção (J=8) limitada também pela tensão da fonte:
-    // V_necessária = E0 + I×R_envelhecido; duty = V/fonte. Se duty > 90%, reduz I.
-    float correnteManutencaoA = r.corrente_demanda_a > 0.001f ? r.corrente_demanda_a : r.corrente_recomendada_a;
-    float vNecessaria = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_estimada_ohm;
-    float dutyManutencaoPct = (fonte > 0.0f) ? (vNecessaria / fonte) * 100.0f : 100.0f;
-    float iMaxPorTensaoA = (dutyManutencaoPct > IonizadorConfig::DUTY_FONTE_MAX_PCT && r.resistencia_estimada_ohm > 0.0f)
-        ? (IonizadorConfig::DUTY_FONTE_MAX_PCT / 100.0f * fonte - IonizadorConfig::E0_CELULA_V) / r.resistencia_estimada_ohm
-        : correnteMaxDisponivelA;
-    if (iMaxPorTensaoA < IonizadorConfig::ELETRODO_I_MIN_A) iMaxPorTensaoA = IonizadorConfig::ELETRODO_I_MIN_A;
-    float correnteMaxViavelA = (correnteMaxDisponivelA < iMaxPorTensaoA) ? correnteMaxDisponivelA : iMaxPorTensaoA;
-    r.corrente_maxima_a = correnteMaxViavelA;
+    // ========================================================================
+    // FASE 1 — DOSAGEM INICIAL (máximo PWM viável na fonte, eletrodo novo)
+    // ========================================================================
+    r.ppm_atual = (ppmAtual > 0.0f) ? ppmAtual : 0.0f;
+    float massaInicialG = (ppmAlvo > r.ppm_atual)
+        ? (ppmAlvo - r.ppm_atual) * ((float)volumeL / 1000.0f)
+        : 0.0f;
 
-    // tensão/duty previstos na corrente de manutenção (com R envelhecido ×1,5 = reserva)
-    r.tensao_prevista_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_estimada_ohm;
-    r.duty_previsto_pct = (fonte > 0.0f) ? (r.tensao_prevista_v / fonte) * 100.0f : 100.0f;
-    r.fonte_ok = (r.duty_previsto_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+    float taxa = IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
+    if (taxa <= 0.0f) { r.entrada_ok = false; return r; }
 
-    // Cenário eletrodo NOVO / estado atual (sem ×1,5): ponto de operação inicial
-    r.tensao_nova_v = IonizadorConfig::E0_CELULA_V + correnteManutencaoA * r.resistencia_nova_ohm;
-    r.duty_novo_pct = (fonte > 0.0f) ? (r.tensao_nova_v / fonte) * 100.0f : 100.0f;
-    r.fonte_nova_ok = (r.duty_novo_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
-
-    // compatibilidade com tabela de venda (volume → pares/comp/bitola mínimos)
-    IonizadorConfig::FaixaPiscinaEletrodo faixa = {};
-    r.config_ok = compatibilidadeVolume(volumeL, pares, compMm, diamMm, faixa, r.config_msg);
-    r.pares_min = faixa.pares_min;
-    r.comp_min_mm = faixa.comp_min_mm;
-    r.diam_min_mm = faixa.diam_min_mm;
-
-    r.j_atual_ma_cm2 = densidadeCorrente_mA_cm2(pidINominalA, r.area_anodo_cm2);
-
+    // Corrente inicial alvo: J alvo × área anódica, limitada pelo que a fonte suporta com R NOVO
     r.corrente_recomendada_a = eletrodoJAlvoMaCm2 * r.area_anodo_cm2 / 1000.0f;
     if (r.corrente_recomendada_a < IonizadorConfig::ELETRODO_I_MIN_A)
         r.corrente_recomendada_a = IonizadorConfig::ELETRODO_I_MIN_A;
     if (r.corrente_recomendada_a > correnteMaxDisponivelA)
         r.corrente_recomendada_a = correnteMaxDisponivelA;
     r.j_recomendado_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_recomendada_a, r.area_anodo_cm2);
-    r.pwm_recomendado_pct = (pidINominalA > 0.01f)
-                            ? constrain(r.corrente_recomendada_a / pidINominalA * 100.0f, 1.0f, 100.0f)
-                            : 0.0f;
-    // --- FASE 1 — DOSAGEM INICIAL ---
-    r.ppm_atual = (ppmAtual > 0.0f) ? ppmAtual : 0.0f;
-    float massaInicialG = (ppmAlvo > r.ppm_atual)
-        ? (ppmAlvo - r.ppm_atual) * ((float)volumeL / 1000.0f)
-        : 0.0f;
-    float taxa = IonizadorConfig::CU_RELEASE_RATE_G_PER_AH * cuEficiencia;
-    if (taxa <= 0.0f) { r.entrada_ok = false; return r; }
-    float producaoInicialGh = correnteMaxDisponivelA * taxa;
-    r.horas_fase_inicial = (producaoInicialGh > 0.01f && massaInicialG > 0.0f)
-                           ? massaInicialG / producaoInicialGh
-                           : 0.0f;
 
-    // --- FASE 2 — MANUTENÇÃO ---
+    // Máximo corrente viável na fonte com eletrodo NOVO (R base, sem ×1,5)
+    float iMaxTensaoInicialA = (fonte > 0.0f && r.resistencia_nova_ohm > 0.0f)
+        ? (IonizadorConfig::DUTY_FONTE_MAX_PCT / 100.0f * fonte - e0CelulaV) / r.resistencia_nova_ohm
+        : 0.0f;
+    if (iMaxTensaoInicialA < 0.0f) iMaxTensaoInicialA = 0.0f;
+    float correnteInicialMaxViavelA = (correnteMaxDisponivelA < iMaxTensaoInicialA)
+        ? correnteMaxDisponivelA : iMaxTensaoInicialA;
+
+    // Se a corrente recomendada excede o viável, usamos o máximo viável
+    float correnteInicialA = (r.corrente_recomendada_a <= correnteInicialMaxViavelA)
+        ? r.corrente_recomendada_a : correnteInicialMaxViavelA;
+
+    r.corrente_recomendada_a = correnteInicialA;
+    r.j_recomendado_ma_cm2 = densidadeCorrente_mA_cm2(correnteInicialA, r.area_anodo_cm2);
+
+    r.pwm_inicial_pct = (pidINominalA > 0.01f)
+        ? (correnteInicialA > 0.001f ? (correnteInicialA / pidINominalA * 100.0f) : 0.0f)
+        : 0.0f;
+    // Alias legado usado pela API e por páginas antigas: significa PWM da
+    // fase inicial, calculado após os limites de corrente e tensão da fonte.
+    r.pwm_recomendado_pct = r.pwm_inicial_pct;
+    r.duty_inicial_pct = (fonte > 0.0f)
+        ? (e0CelulaV + correnteInicialA * r.resistencia_nova_ohm) / fonte * 100.0f : 100.0f;
+    // A fase inicial usa a corrente máxima calculada dentro do limite de duty.
+    // Não é falha se essa corrente ficar abaixo do J alvo: J e tempo são
+    // estimados com a corrente realmente viável na fonte.
+    r.fonte_inicial_ok = r.duty_inicial_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT + 0.001f;
+
+    r.horas_fase_inicial = (correnteInicialA * taxa > 0.01f && massaInicialG > 0.0f)
+        ? massaInicialG / (correnteInicialA * taxa) : 0.0f;
+
+    // Alerta: fase inicial demorando mais que o limite configurado (padrão 84 h = 2 semanas @ 6 h/dia)
+    r.inicial_horas_alerta = (r.horas_fase_inicial > IonizadorConfig::CALC_HORAS_INICIAIS_ALERTA_H);
+
+    // --- FASE 2 — MANUTENÇÃO (com verificação de viabilidade elétrica) ---
     float ppmDia = decayPctDia / 100.0f * ppmAlvo;
     r.demanda_g_dia = ppmDia * ((float)volumeL / 1000.0f);
     r.capacidade_g_dia = r.corrente_recomendada_a * horasBombaDia * taxa;
@@ -353,19 +391,43 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
         : 0.0f;
     r.corrente_necessaria_a = r.corrente_demanda_a;
 
-    r.capacidade_maxima_g_dia = correnteMaxDisponivelA * horasBombaDia * taxa;
-
     r.j_limite_ma_cm2 = eletrodoJMaxMaCm2;
     r.j_demanda_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_demanda_a, r.area_anodo_cm2);
     r.j_ok = (r.j_demanda_ma_cm2 <= r.j_limite_ma_cm2 + 0.001f);
 
+    // Capacidade real de manutenção: limitada pela corrente do controlador,
+    // pela proteção e pela tensão disponível no pior caso de resistência.
+    float iMaxTensaoManutencaoA = (fonte > 0.0f && r.resistencia_estimada_ohm > 0.0f)
+        ? (IonizadorConfig::DUTY_FONTE_MAX_PCT / 100.0f * fonte - e0CelulaV) / r.resistencia_estimada_ohm
+        : 0.0f;
+    if (iMaxTensaoManutencaoA < 0.0f) iMaxTensaoManutencaoA = 0.0f;
+    const float correnteMaxEntregavelA = (correnteMaxDisponivelA < iMaxTensaoManutencaoA)
+        ? correnteMaxDisponivelA : iMaxTensaoManutencaoA;
+    const float correnteDemandaRealA = (r.corrente_demanda_a < correnteMaxEntregavelA)
+        ? r.corrente_demanda_a : correnteMaxEntregavelA;
+    r.corrente_maxima_a = correnteMaxEntregavelA;
+    r.corrente_manutencao_max_a = correnteMaxEntregavelA;
+    r.capacidade_g_dia = (r.corrente_recomendada_a < correnteMaxEntregavelA
+        ? r.corrente_recomendada_a : correnteMaxEntregavelA) * horasBombaDia * taxa;
+    r.capacidade_maxima_g_dia = correnteMaxEntregavelA * horasBombaDia * taxa;
+
     bool jDentroLimite = r.j_ok;
-    bool correnteDentroCapacidade = (r.corrente_demanda_a <= correnteMaxDisponivelA + 0.001f);
+    bool correnteDentroCapacidade = (r.corrente_demanda_a <= correnteMaxEntregavelA + 0.001f);
     float correnteMinCtrlA = IonizadorConfig::CU_CORRENTE_MIN_CONTROLAVEL_A;
     bool acimaMinCtrl = (r.corrente_demanda_a >= correnteMinCtrlA || r.corrente_demanda_a <= 0.001f);
 
     r.diferenca_g_dia = (r.demanda_g_dia > r.capacidade_maxima_g_dia)
                         ? (r.demanda_g_dia - r.capacidade_maxima_g_dia) : 0.0f;
+
+    // duty elétrico na corrente de manutenção (R envelhecido ×1,5 = reserva)
+    float correnteManutencaoA = r.corrente_demanda_a > 0.001f ? r.corrente_demanda_a : correnteDemandaRealA;
+    r.tensao_prevista_v = e0CelulaV + correnteManutencaoA * r.resistencia_estimada_ohm;
+    r.duty_manutencao_pct = (fonte > 0.0f) ? (r.tensao_prevista_v / fonte) * 100.0f : 100.0f;
+    r.manutencao_fonte_ok = (r.duty_manutencao_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+
+    // Déficit de dosagem se a fonte não suportar a demanda com R envelhecido
+    r.demanda_deficit_g_dia = 0.0f;
+    r.demanda_deficit_g_dia = r.diferenca_g_dia;
 
     if (r.demanda_g_dia <= 0.0f) {
         r.demanda_ok = true;
@@ -395,19 +457,41 @@ EletrodoDimensionamento calcularDimensionamentoEletrodo(
     } else {
         r.demanda_ok = true;
         r.status = (uint8_t)DOSAGEM_OK;
+        // PWM de manutenção baseado na corrente que a fonte realmente suporta (viável)
         r.pwm_demanda_pct = (pidINominalA > 0.01f)
-                            ? constrain(r.corrente_demanda_a / pidINominalA * 100.0f, 0.0f, 100.0f) : 0.0f;
+                            ? (correnteDemandaRealA / pidINominalA * 100.0f) : 0.0f;
         r.pwm_necessario_pct = r.pwm_demanda_pct;
     }
 
     r.j_demanda_ma_cm2 = densidadeCorrente_mA_cm2(r.corrente_demanda_a, r.area_anodo_cm2);
 
-    float capPorHora = r.corrente_recomendada_a * taxa;
+    // Manter campos elétricos de compatibilidade (tensão/duty previstos na corrente de manutenção, R envelhecido)
+    r.tensao_prevista_v = e0CelulaV + correnteManutencaoA * r.resistencia_estimada_ohm;
+    r.duty_previsto_pct = (fonte > 0.0f) ? (r.tensao_prevista_v / fonte) * 100.0f : 100.0f;
+    r.fonte_ok = (r.duty_previsto_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+
+    // Cenário eletrodo NOVO / estado atual (sem ×1,5): ponto de operação inicial
+    r.tensao_nova_v = e0CelulaV + correnteManutencaoA * r.resistencia_nova_ohm;
+    r.duty_novo_pct = (fonte > 0.0f) ? (r.tensao_nova_v / fonte) * 100.0f : 100.0f;
+    r.fonte_nova_ok = (r.duty_novo_pct <= IonizadorConfig::DUTY_FONTE_MAX_PCT);
+
+    float correnteReferenciaHorasA = (r.corrente_recomendada_a < correnteMaxEntregavelA)
+        ? r.corrente_recomendada_a : correnteMaxEntregavelA;
+    float capPorHora = correnteReferenciaHorasA * taxa;
     r.horas_necessarias = (capPorHora > 0.01f) ? r.demanda_g_dia / capPorHora : 0.0f;
 
     float consumoDiaG = (r.demanda_ok) ? r.demanda_g_dia : r.capacidade_maxima_g_dia;
     r.vida_dias  = (consumoDiaG > 0.01f && r.massa_util_g > 0.01f) ? r.massa_util_g / consumoDiaG : 0.0f;
     r.vida_meses = (r.vida_dias > 0.0f) ? r.vida_dias / 30.44f : 0.0f;
+
+    // compatibilidade com tabela de venda (volume → pares/comp/bitola mínimos)
+    IonizadorConfig::FaixaPiscinaEletrodo faixa = {};
+    r.config_ok = compatibilidadeVolume(volumeL, pares, compMm, diamMm, faixa, r.config_msg);
+    r.pares_min = faixa.pares_min;
+    r.comp_min_mm = faixa.comp_min_mm;
+    r.diam_min_mm = faixa.diam_min_mm;
+
+    r.j_atual_ma_cm2 = densidadeCorrente_mA_cm2(pidINominalA, r.area_anodo_cm2);
 
     return r;
 }

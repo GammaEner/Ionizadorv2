@@ -78,6 +78,9 @@ void registrarJanelaConsumidaAgora() {
 
 // Inicia a ionização de uma janela da agenda (usado pela agenda e pela troca de modo).
 void iniciarJanelaAgenda(int dia, int slot) {
+    // O GPIO25 esta reservado ao teste DAC; nao permita que uma janela mude o
+    // estado operacional enquanto a calibracao de Engenharia estiver ativa.
+    if (dacTesteAtivo()) return;
     JanelaOperacao &j = agendaSemanal[dia][slot];
     agendaDiaAtivo = (int8_t)dia;
     agendaJanelaAtiva = (int8_t)slot;
@@ -120,6 +123,9 @@ void iniciarJanelaAgenda(int dia, int slot) {
 void atualizarAgendaSemanal() {
     if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
     msUltimaChecagemAgenda = millis();
+
+    // A troca de autoridade precisa terminar antes que a agenda solicite outra janela.
+    if (modoTransicaoPendente) return;
 
     // A agenda só comanda no modo AGENDADO (escolha do usuário, persistida na NVS).
     if (modoUsuario != ModoUsuario::AGENDADO) {

@@ -322,6 +322,17 @@ static const char PAGE_INDEX[] PROGMEM =
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">Registre o resultado do kit para acompanhar o cobre da água.</p>
 
+      <details style="margin:0 0 8px; color:var(--muted); font-size:0.68rem;">
+        <summary>Contexto opcional da água</summary>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:7px;">
+          <input type="number" id="cu-ctx-ph" min="0" max="14" step="0.1" placeholder="pH">
+          <input type="number" id="cu-ctx-alk" min="0" max="2000" step="1" placeholder="Alcalinidade mg/L">
+          <input type="number" id="cu-ctx-cl" min="0" max="20" step="0.1" placeholder="Cloro livre mg/L">
+          <input type="number" id="cu-ctx-temp" min="0" max="60" step="0.1" placeholder="Água °C">
+          <input type="number" id="cu-ctx-hard" min="0" max="2000" step="10" placeholder="Dureza cálcica mg/L">
+        </div>
+      </details>
+
       <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px; padding:10px; border:1px solid var(--success-border); border-radius:10px; background:var(--success-bg);">
         <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit" style="text-align:center; font-size:1rem;">
         <button class="btn-act" onclick="registrarMedicaoCobre()" style="background:var(--success-border); color:#fff; font-weight:800; padding:10px 16px;">
@@ -372,12 +383,10 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="row">
         <span>Bitola da barra:</span>
         <select id="calc-diam" style="width:170px; background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;">
-          <option value="6.35">1/8" (6,35 mm)</option>
           <option value="9.5">3/8" (9,5 mm)</option>
           <option value="12.7">1/2" (12,7 mm)</option>
           <option value="15.875" selected>5/8" (15,9 mm)</option>
           <option value="19.1">3/4" (19,1 mm)</option>
-          <option value="25.4">1" (25,4 mm)</option>
         </select>
       </div>
       <div class="row">
@@ -387,6 +396,14 @@ static const char PAGE_INDEX[] PROGMEM =
       <div class="row">
         <span>Pares de eletrodos (2 barras/par):</span>
         <div style="width:110px;"><input type="number" id="calc-pares" min="1" max="8" step="1" value="1" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
+      </div>
+      <div class="row">
+        <span>Volume para simulação (L, vazio = configurado):</span>
+        <div style="width:140px;"><input type="number" id="calc-volume-sim" min="1000" max="1000000" step="1000" placeholder="volume configurado" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
+      </div>
+      <div class="row">
+        <span>Área imersa efetivamente ativa (%):</span>
+        <div style="width:110px;"><input type="number" id="calc-area-efetiva" min="1" max="100" step="5" value="100" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
       </div>
 
       <div class="row">
@@ -519,6 +536,7 @@ static const char PAGE_INDEX[] PROGMEM =
       AGENDADO: 'Opera apenas nas janelas semanais programadas.'
     };
     let modoUsuarioUI = 'ACOMPANHA_BOMBA';
+    let modoPendenteUI = '';
 
     function atualizarModoUI(modo) {
       if (!modo || !MODO_NOMES[modo]) return;
@@ -535,6 +553,14 @@ static const char PAGE_INDEX[] PROGMEM =
       if (avisoEl && modoAtualEl) {
         avisoEl.style.display = 'none';
       }
+    }
+
+    function atualizarTransicaoModoUI(destino) {
+      modoPendenteUI = MODO_NOMES[destino] ? destino : '';
+      ['modo-btn-acompanha', 'modo-btn-agendado'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !!modoPendenteUI;
+      });
     }
 
     // =========================================================================
@@ -583,6 +609,20 @@ static const char PAGE_INDEX[] PROGMEM =
       let text = '';
       let detail = '';
 
+      if (d.transicao_modo === true && MODO_NOMES[d.modo_pendente]) {
+        icon = 'arrows-left-right';
+        text = 'Trocando para ' + MODO_NOMES[d.modo_pendente];
+        detail = 'Encerrando o modo atual com rampa e pós-purga';
+        box.style.display = 'block';
+        box.classList.toggle('ionizando', false);
+        box.classList.toggle('status-fault', estado === 'FAULT');
+        stateEl.textContent = 'TROCANDO MODO';
+        iconEl.innerHTML = tablerIcon(icon, 20);
+        textEl.textContent = text;
+        detailEl.textContent = detail;
+        return;
+      }
+
       if (manualAtivoUI) {
         icon = 'player-play';
         text = 'Manual Ativado';
@@ -623,7 +663,7 @@ static const char PAGE_INDEX[] PROGMEM =
     }
 
     async function selecionarModo(modo) {
-      if (modo === modoUsuarioUI) return;
+      if (modoPendenteUI || modo === modoUsuarioUI) return;
       
       // A confirmação é obrigatória ao entrar ou sair de Acompanha a Bomba.
       if (modo === 'ACOMPANHA_BOMBA') {
@@ -648,7 +688,8 @@ static const char PAGE_INDEX[] PROGMEM =
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
-        atualizarModoUI(d.modo || modo);
+        atualizarModoUI(d.modo || modoUsuarioUI);
+        atualizarTransicaoModoUI(d.modo_pendente || '');
         
         // Auto-navegação para aba correspondente ao modo
         const abaPorModo = { AGENDADO: 'semanal' };
@@ -656,7 +697,9 @@ static const char PAGE_INDEX[] PROGMEM =
           trocarAba(abaPorModo[modo]);
         }
         
-        exibirToast('Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
+        exibirToast(d.transicao_modo
+          ? 'Transição solicitada. O modo novo inicia após rampa e pós-purga.'
+          : 'Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
         setTimeout(atualizarDados, 400);
       } catch (e) {
         exibirToast('Sem comunicação com o ESP32.', 'erro');
@@ -1537,6 +1580,11 @@ static const char PAGE_INDEX[] PROGMEM =
     // BLOCO 1B: POLLING RESILIENTE COM CONTROLE DE TIMEOUT E ANTI-TRAVAMENTO
     // =========================================================================
     let primeiraCarga = true;
+    // Contador de falhas consecutivas do /api/estado. Se exceder o limite, o
+    // overlay de carregamento é forçado a sumir para nunca travar a UI, mesmo
+    // com o ESP32 em FAULT ou com JSON truncado.
+    let falhasEstadoConsecutivas = 0;
+    const FALHAS_ESTADO_LIMITE = 12; // ~12 s de polling a 1 s
 
     async function atualizarDados() {
       if (atualizacaoEmAndamento) return; // Evita empilhamento de requisições
@@ -1561,6 +1609,7 @@ static const char PAGE_INDEX[] PROGMEM =
         // Marca timestamp de sucesso para o indicador de conexão
         ultimaAtualizacaoSucesso = Date.now();
         atualizarIndicadorConexao();
+        falhasEstadoConsecutivas = 0;
 
         // Na primeira carga bem-sucedida, esconde o overlay de carregamento
         if (primeiraCarga) {
@@ -1596,22 +1645,26 @@ static const char PAGE_INDEX[] PROGMEM =
 
         // Atualização dos elementos
         if (d.modo) atualizarModoUI(d.modo);
+        atualizarTransicaoModoUI(d.modo_pendente || '');
         
         // ---- FAIXA DE STATUS DE OPERAÇÃO (todos os modos) ----
         atualizarStatusOperacao(d);
         
         // ---- IONIZANDO GLOBAL (para badge no topo) ----
-        ionizandoUI = (pwmAtual > 0) ||
-          ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(d.estado || 'OFF');
+        ionizandoUI = d.potencia_aplicada === true && pwmAtual > 0 &&
+          ['RAMPA_SUBIDA', 'RUNNING', 'RAMPA_DESCIDA'].includes(d.estado || 'OFF');
         
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
         atualizarDiaHora();
 
         // ---- AVISO PASSIVO: potência bloqueada (somente Engenharia libera) ----
+        const elDetalhe = document.getElementById('status-op-detail');
+        const msgBloqueio = ' · Potência bloqueada (dry-run) — libere na página de Engenharia';
         if (potHab === false) {
-          const d = document.getElementById('status-op-detail');
-          if (d) d.textContent += ' · Potência bloqueada (dry-run) — libere na página de Engenharia';
+          if (elDetalhe && !elDetalhe.textContent.includes(msgBloqueio)) elDetalhe.textContent += msgBloqueio;
+        } else if (elDetalhe) {
+          elDetalhe.textContent = elDetalhe.textContent.replace(msgBloqueio, '');
         }
 
         // Status da célula para o usuário final (sem expor Ω bruto)
@@ -1709,6 +1762,15 @@ static const char PAGE_INDEX[] PROGMEM =
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
         atualizarIndicadorConexao();
+        falhasEstadoConsecutivas++;
+        if (falhasEstadoConsecutivas >= FALHAS_ESTADO_LIMITE) {
+          primeiraCarga = false;
+          const overlay = document.getElementById('loading-overlay');
+          if (overlay) {
+            overlay.classList.add('fade-out');
+            setTimeout(() => { overlay.style.display = 'none'; }, 400);
+          }
+        }
       } finally {
         atualizacaoEmAndamento = false;
       }
@@ -1835,6 +1897,28 @@ static const char PAGE_INDEX[] PROGMEM =
     // ========================================================================
     let cuHistoricoVisivel = false;
 
+    async function registrarMedicaoCobre() {
+      const num = id => {
+        const el = document.getElementById(id), v = el ? parseFloat(el.value) : NaN;
+        return Number.isFinite(v) ? v : undefined;
+      };
+      const ppm = num('inp-cu-medicao');
+      if (!(ppm >= 0 && ppm <= 5)) { await showAlert('Informe um PPM entre 0 e 5.'); return; }
+      const payload = {ppm_medido: ppm};
+      [['cu-ctx-ph','ph'],['cu-ctx-alk','alcalinidade_mg_l'],['cu-ctx-cl','cloro_livre_mg_l'],
+       ['cu-ctx-temp','temperatura_agua_c'],['cu-ctx-hard','dureza_calcio_mg_l']].forEach(([id,key]) => {
+        const v = num(id); if (v !== undefined) payload[key] = v;
+      });
+      const res = await fetch('/api/cobre/registrar', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+      });
+      if (!res.ok) { await showAlert('Não foi possível registrar a medição.'); return; }
+      document.getElementById('inp-cu-medicao').value = '';
+      ['cu-ctx-ph','cu-ctx-alk','cu-ctx-cl','cu-ctx-temp','cu-ctx-hard'].forEach(id => document.getElementById(id).value = '');
+      await carregarStatusCobre();
+      await showAlert('Medição de cobre registrada com o contexto informado.');
+    }
+
     async function carregarStatusCobre() {
       try {
         const res = await fetch('/api/cobre/status', { cache: 'no-store' });
@@ -1918,11 +2002,12 @@ static const char PAGE_INDEX[] PROGMEM =
       let q = 'diam_mm=' + num('calc-diam', 12.7) +
               '&comp_mm=' + num('calc-comp', 150) +
               '&pares=' + (parseInt(document.getElementById('calc-pares').value) || 1) +
+              '&area_efetiva_pct=' + num('calc-area-efetiva', 100) +
               '&h_bomba=' + num('calc-horas', 4.5) +
               '&ppm_alvo=' + num('calc-ppm', 0.3);
-      if (estadoHome && typeof estadoHome.volume_litros === 'number' && estadoHome.volume_litros > 0) {
-        q += '&volume_l=' + estadoHome.volume_litros;
-      }
+      const volumeSim = num('calc-volume-sim', 0);
+      const volumeCalc = volumeSim > 0 ? volumeSim : (estadoHome && estadoHome.volume_litros > 0 ? estadoHome.volume_litros : 0);
+      if (volumeCalc > 0) q += '&volume_l=' + volumeCalc;
       q += '&kappa_ms=' + num('calc-kappa', 2.0);
       let r = null;
       try {
@@ -1945,7 +2030,8 @@ static const char PAGE_INDEX[] PROGMEM =
       const okInicial = r.pwm_recomendado_pct > 0 ? '✅ OK' : '⚠️ NOK';
       const okManutencao = r.pwm_demanda_pct > 0 ? '✅ OK' : '⚠️ NOK';
 
-      const resultadoNOK = !r.j_ok || !r.demanda_ok || !r.fonte_ok;
+      const inicialJOk = r.j_recomendado_ma_cm2 <= r.j_limite_ma_cm2;
+      const resultadoNOK = !r.j_ok || !inicialJOk || !r.demanda_ok || !r.fonte_ok || !r.fonte_inicial_ok;
       let cards = '';
       if (!resultadoNOK) {
         cards =
@@ -1954,7 +2040,7 @@ static const char PAGE_INDEX[] PROGMEM =
           '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial</div>' +
           '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM ' + r.pwm_recomendado_pct.toFixed(0) + '%</div>' +
           '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas para atingir ' + r.ppm_alvo.toFixed(2) + ' ppm: <strong>' + r.horas_fase_inicial.toFixed(1) + ' h</strong> (acumuladas)</div>' +
-          '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + '</div>' +
+          '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + (inicialJOk ? ' · J OK' : ' · J acima do limite') + '</div>' +
           '</div>' +
           '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
           '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção</div>' +
@@ -1965,10 +2051,27 @@ static const char PAGE_INDEX[] PROGMEM =
           '</div>';
       }
       el.innerHTML =
+        '<div style="font-size:0.7rem; color:var(--text-subtle);">Volume calculado: ' + Math.round(r.volume_litros).toLocaleString('pt-BR') + ' L · área efetiva: ' + r.area_anodo_cm2.toFixed(1) + ' cm² (' + r.area_efetiva_pct.toFixed(0) + '% da superfície imersa)</div>' +
         cards +
+        (!r.fonte_inicial_ok ? '<div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--danger-text); margin-top:8px;">⚠️ A fonte não atinge a corrente/densidade alvo da fase inicial nesta configuração.</div>' : '') +
         (!r.fonte_ok ? '<div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--danger-text); margin-top:8px;">⚠️ Aumente pares/bitola ou aumente tempo de bomba.</div>' : '') +
         (r.demanda_ok ? '' : '<div style="background:var(--warning-bg); border:1px solid var(--warning-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--warning-text); margin-top:8px;">⚠️ A capacidade não cobre a demanda de manutenção nas horas de bomba indicadas. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia.</div>') +
 '';
+    }
+
+    async function salvarEletrodoConfig(){
+      const b = { diam_mm: parseFloat($('#calc-diam').value), comp_mm: parseFloat($('#calc-comp').value), pares: parseInt($('#calc-pares').value) };
+      const r = await jpost('/api/eng/eletrodo', b);
+      const aviso = $('calc-salvo-aviso');
+      if (r && r.status === 'ok') {
+        aviso.style.display = 'block';
+        aviso.textContent = 'Eletrodo salvo (NVS).';
+        setTimeout(() => { aviso.style.display = 'none'; }, 3000);
+      } else {
+        aviso.style.display = 'block';
+        aviso.textContent = 'Erro ao salvar eletrodo.';
+      }
+      await showAlert(r && r.status === 'ok' ? 'Eletrodo salvo (NVS).' : 'Erro ao salvar');
     }
 
     carregarStatusCobre();carregarStatusCobre();

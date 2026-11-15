@@ -74,6 +74,44 @@ void aplicarModoUsuario(bool noBoot) {
                   (modoUsuario == ModoUsuario::AGENDADO) ? "janelas" : "sem comando automático");
 }
 
+// Transfere a autoridade entre bomba externa e agenda sem deixar a ionização
+// ativa enquanto a origem do comando da bomba muda. O modo de destino só passa
+// a ser efetivo depois da rampa de descida e, quando aplicável, da pós-purga.
+bool solicitarTrocaModoUsuario(ModoUsuario novoModo) {
+    if (novoModo != ModoUsuario::ACOMPANHA_BOMBA && novoModo != ModoUsuario::AGENDADO) return false;
+    if (modoTransicaoPendente) return novoModo == modoTransicaoDestino;
+    if (novoModo == modoUsuario) return true;
+
+    if (estadoSistema == SystemState::FAULT) {
+        modoUsuario = novoModo; // preferência pode ser escolhida durante falha; não aciona saídas
+        return true;
+    }
+    if (modoLimpezaAtivo && novoModo == ModoUsuario::AGENDADO) return false;
+    if (modoLimpezaAtivo && novoModo == ModoUsuario::ACOMPANHA_BOMBA) cancelarLimpeza(true);
+
+    if (estadoSistema == SystemState::OFF || estadoSistema == SystemState::BOOT_WAIT) {
+        modoUsuario = novoModo;
+        aplicarModoUsuario(estadoSistema == SystemState::BOOT_WAIT);
+        return true;
+    }
+
+    modoTransicaoPendente = true;
+    modoTransicaoDestino = novoModo;
+    modoTransicaoPurgaPendente = (bombaLigada || modoUsuario == ModoUsuario::ACOMPANHA_BOMBA);
+    agendaRodando = false;
+    agendaDiaAtivo = -1;
+    agendaJanelaAtiva = -1;
+    modoManualFuncaoAtiva = false;
+    correnteTargetPct = 0;
+
+    // Se já está em pós-purga ou espera térmica, deixe essa sequência concluir.
+    if (estadoSistema != SystemState::WAIT_PUMP_POST &&
+        estadoSistema != SystemState::OVERTEMP_HOLD) {
+        estadoSistema = SystemState::RAMP_DOWN;
+    }
+    return true;
+}
+
 // ============================================================================
 // Acompanhamento contínuo da bomba (chamado a cada passada do loop de controle).
 //
@@ -89,6 +127,16 @@ void aplicarModoUsuario(bool noBoot) {
 // ============================================================================
 void atualizarModoBomba() {
     if (estadoSistema == SystemState::FAULT) return;
+
+    if (modoTransicaoPendente) {
+        if (estadoSistema != SystemState::OFF) return;
+        modoUsuario = modoTransicaoDestino;
+        modoTransicaoPendente = false;
+        modoTransicaoPurgaPendente = false;
+        aplicarModoUsuario(false);
+        // Continua abaixo para que Acompanha Bomba detecte uma entrada externa
+        // que já estava ligada ao concluir a transição.
+    }
 
     if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
         static bool ultimaBombaDetectada = false;

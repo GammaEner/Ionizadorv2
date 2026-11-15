@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include "comandos.h"
+#include "diagnostico.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -37,6 +38,9 @@ void registrarRotasManual() {
                 volumeDefinido = true;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
                 prefs.putBool("vol_set", true);
+                char detalhe[28];
+                snprintf(detalhe, sizeof(detalhe), "volume_litros=%u", (unsigned)volumePiscinaLitros);
+                diagnosticoRegistrarEvento("VOLUME", detalhe);
                 Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", (unsigned)volumePiscinaLitros);
             }
         }
@@ -101,6 +105,7 @@ void registrarRotasManual() {
 
             prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
             prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
+            diagnosticoRegistrarEvento("PERIFERICOS", "Sensores ou bomba auxiliar alterados");
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"temp\":%s,\"bomba\":%s}",
@@ -134,7 +139,13 @@ void registrarRotasManual() {
                 if (novoPwm >= 0 && novoPwm <= 100) {
                     // Toda a transição (alvo, modo, override da agenda, partida ou
                     // desligamento) vive em comandos.cpp — o handler só pede.
+                    uint8_t alvoAnterior = correnteTargetPct;
                     comandosExecutar(Cmd::AJUSTE_MANUAL, (uint8_t)novoPwm);
+                    if (correnteTargetPct != alvoAnterior) {
+                        char detalhe[28];
+                        snprintf(detalhe, sizeof(detalhe), "alvo_pwm_pct=%u", (unsigned)correnteTargetPct);
+                        diagnosticoRegistrarEvento("SETPOINT", detalhe);
+                    }
                 }
             }
         }
@@ -158,12 +169,22 @@ void registrarRotasManual() {
                 // A preferência pode mudar em FAULT; aplicarModoUsuario mantém
                 // as saídas bloqueadas enquanto a falha não for resetada.
                 comandosExecutar(Cmd::MODO_USUARIO, (uint8_t)novo);
-                prefs.putUChar("modo_user", (uint8_t)modoUsuario);
-                Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
+                bool aceito = modoUsuario == novo || (modoTransicaoPendente && modoTransicaoDestino == novo);
+                if (!aceito) {
+                    server.send(409, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Finalize ou cancele a limpeza antes de mudar para Agendado\"}");
+                    return;
+                }
+                ModoUsuario preferido = modoTransicaoPendente ? modoTransicaoDestino : modoUsuario;
+                prefs.putUChar("modo_user", (uint8_t)preferido);
+                diagnosticoRegistrarEvento("MODO", nomeModoUsuario(preferido));
+                Serial.printf("[MODO] Usuario selecionou: %s%s.\n", nomeModoUsuario(preferido), modoTransicaoPendente ? " (transicao pendente)" : "");
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"modo\":\"%s\"}",
-                 nomeModoUsuario(modoUsuario));
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                 "{\"modo\":\"%s\",\"modo_pendente\":\"%s\",\"transicao_modo\":%s}",
+                 nomeModoUsuario(modoUsuario),
+                 modoTransicaoPendente ? nomeModoUsuario(modoTransicaoDestino) : "",
+                 modoTransicaoPendente ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 

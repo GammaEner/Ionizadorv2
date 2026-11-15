@@ -7,7 +7,7 @@
 // ============================================================================
 #include <Arduino.h>
 
-// Verifica sobrecorrente, sobre/subtensão e proteção térmica. Em falha,
+// Verifica sobrecorrente e proteção térmica. Em falha,
 // latcheia FAULT via registrarFalha; sobretemperatura entra em OVERTEMP_HOLD.
 void verificarProtecoes();
 

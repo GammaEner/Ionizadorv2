@@ -8,6 +8,7 @@
 #include "sensores.h"
 #include "hw_potencia.h"
 #include "persistencia.h"
+#include "pid.h"
 
 // ============================================================================
 // Fila de comandos (buffer fixo, sem alocação dinâmica).
@@ -57,22 +58,31 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 
         case Cmd::MODO_USUARIO: {
         if (a != (uint8_t)ModoUsuario::ACOMPANHA_BOMBA && a != (uint8_t)ModoUsuario::AGENDADO) break;
-            modoUsuario = (ModoUsuario)a;
-            aplicarModoUsuario(false);
+            solicitarTrocaModoUsuario((ModoUsuario)a);
             break;
         }
 
         case Cmd::ALVO_CORRENTE:
             correnteTargetPct = a;
+            if (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP ||
+                estadoSistema == SystemState::RAMP_DOWN) {
+                estadoSistema = (a > 0) ? SystemState::RAMP_UP : SystemState::RAMP_DOWN;
+            }
             break;
 
         case Cmd::ALVO_ACOMPANHA:
             modoAcompanhaCorrentePct = (uint8_t)constrain((long)a, 0L, 100L);
             // Se o modo ativo é Acompanha a Bomba, aplica o novo alvo em regime
             if (modoUsuario == ModoUsuario::ACOMPANHA_BOMBA &&
-                (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP)) {
+                (estadoSistema == SystemState::RUNNING || estadoSistema == SystemState::RAMP_UP ||
+                 estadoSistema == SystemState::RAMP_DOWN)) {
                 correnteTargetPct = modoAcompanhaCorrentePct;
+                estadoSistema = (correnteTargetPct > 0) ? SystemState::RAMP_UP : SystemState::RAMP_DOWN;
             }
+            break;
+
+        case Cmd::PID_RESET:
+            pidResetar();
             break;
 
         case Cmd::INVERTER_POLARIDADE:
@@ -115,6 +125,9 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 
         case Cmd::POTENCIA_HABILITAR:
             if (a) {
+                // GPIO25 pertence ao teste DAC de Engenharia até o modo ser
+                // encerrado; não reabilite a saída normal durante o ensaio.
+                if (dacTesteAtivo()) break;
                 // O latch FAULT só sai por reset com confirmação de segurança.
                 if (estadoSistema == SystemState::FAULT) break;
                 saidaPotenciaHabilitada = true;
@@ -154,7 +167,8 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             // O agendador roda na task de rede (Nível 1) e por isso não inicia a
             // ionização diretamente: pede, e a pré-condição é revalidada aqui — a
             // autoridade sobre a partida é da task de controle.
-            if (estadoSistema == SystemState::OFF) {
+            if (estadoSistema == SystemState::OFF && !modoTransicaoPendente &&
+                modoUsuario == ModoUsuario::AGENDADO) {
                 iniciarJanelaAgenda((int)a, (int)b);
             }
             break;
@@ -169,6 +183,7 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             // Corte imediato (reset de fábrica): executa no CONTROLE para que nada
             // reative a saída no intervalo até o restart.
             correnteTargetPct = 0;
+            correnteRampaPct = 0;
             correnteAtualPct = 0;
             aplicarSaidaPotencia(0);
             desligarBombaAux();

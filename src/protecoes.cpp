@@ -2,6 +2,7 @@
 #include "estado.h"
 #include "hw_potencia.h"
 #include "limpeza.h"
+#include "diagnostico.h"
 #include <string.h>
 
 // ============================================================================
@@ -23,28 +24,15 @@ void verificarProtecoes() {
         return;
     }
 
-    // 1-3. Proteções elétricas (sobrecorrente, sobre/subtensão) — só avaliadas
-    // com leitura do INA226 confirmada como confiável; dados obsoletos/fallback
-    // não devem mascarar nem disparar falsos positivos.
+    // Proteção de sobrecorrente: só avaliada com leitura INA226 confiável.
+    // A tensão lida pelo INA226 é o barramento variável pós-buck, portanto
+    // não é usada para inferir subtensão/sobretensão da fonte de 12 V.
     if (leituraSensorValida) {
         if (sensorCorrenteA > protCorrenteMaxA) {
             registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
             return;
         }
 
-        if (sensorTensaoV > protTensaoMaxV) {
-            registrarFalha("E_OVERVOLTAGE", "Sobretensão de barramento (>13.8V)");
-            return;
-        }
-
-        // Subtensão avaliada em qualquer estado que aplique potência (inclui rampas)
-        bool emOperacaoAtiva = (estadoSistema == SystemState::RUNNING ||
-                                estadoSistema == SystemState::RAMP_UP ||
-                                estadoSistema == SystemState::RAMP_DOWN);
-        if (sensorTensaoV < protTensaoMinV && emOperacaoAtiva) {
-            registrarFalha("E_UNDERVOLTAGE", "Subtensão de barramento (<10.5V)");
-            return;
-        }
     }
 
     // 4. Proteção Térmica (se sensor de temperatura estiver habilitado)
@@ -57,6 +45,7 @@ void verificarProtecoes() {
     // Não é uma falha latcheada: ao esfriar abaixo de TEMP_AUTO_RESET_C_PADRAO, retoma sozinho.
     if (sensorTempHabilitado && sensorTemperaturaC > protTempMaxC) {
         Serial.println("[TEMP] Sobretemperatura. Potencia cortada; aguardando resfriamento (rearme automatico).");
+        correnteRampaPct = 0;
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
         estadoSistema = SystemState::OVERTEMP_HOLD;
@@ -68,9 +57,18 @@ void verificarProtecoes() {
 }
 
 void registrarFalha(const char* codigo, const char* motivo) {
+    if (modoTransicaoPendente) {
+        modoUsuario = modoTransicaoDestino;
+        modoTransicaoPendente = false;
+        modoTransicaoPurgaPendente = false;
+    }
     estadoSistema = SystemState::FAULT;
     codigoFalhaAtiva = codigo;
     mensagemFalhaAtiva = motivo;
+
+    // Registra a condicao observada antes do corte para preservar corrente,
+    // PWM e estado das saidas no instante em que a protecao atuou.
+    diagnosticoRegistrarEvento(codigo, motivo);
 
     // Intertravamento de Segurança: Modo Choque desativado imediatamente em caso de qualquer falha
     if (modoLimpezaAtivo) {
@@ -80,6 +78,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
 
     // Corte imediato de potência
     correnteTargetPct = 0;
+    correnteRampaPct = 0;
     correnteAtualPct = 0;
     modoManualFuncaoAtiva = false;
     emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
@@ -118,6 +117,7 @@ void aplicarResetFalha() {
     // O reset sempre inicia com as saídas desenergizadas. Com potência cortada,
     // tensão baixa na célula é esperada e não deve impedir a recuperação.
     correnteTargetPct = 0;
+    correnteRampaPct = 0;
     correnteAtualPct = 0;
     modoManualFuncaoAtiva = false;
     emDeadTimeInversao = false;
@@ -127,15 +127,15 @@ void aplicarResetFalha() {
 
     // Falta de tensão da bomba é um erro do feedback AC da bomba, não da leitura
     // INA da célula; após desligar as saídas, esse feedback ausente é esperado.
-    const bool falhaFeedbackBomba = codigoFalhaAtiva &&
-        strcmp(codigoFalhaAtiva, "E_BOMBA_SEM_TENSAO") == 0;
     const bool segurancaEletricaINA = leituraSensorValida &&
-                      sensorCorrenteA <= protCorrenteMaxA &&
-                      sensorTensaoV <= protTensaoMaxV;
-    const bool resetBombaSemINA = falhaFeedbackBomba &&
-        !leituraSensorValida &&
-        IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE;
-    const bool eletricoOk = segurancaEletricaINA || resetBombaSemINA;
+                      sensorCorrenteA <= protCorrenteMaxA;
+    // Quando o INA foi explicitamente desativado em config.h para testes de
+    // bancada, exigir leitura válida tornaria impossível sair de FAULT mesmo
+    // com a potência cortada. O bypass só existe nesse modo de compilação;
+    // em operação normal, a confirmação elétrica do INA continua obrigatória.
+    const bool resetSemINAEmBancada =
+        !leituraSensorValida && IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE;
+    const bool eletricoOk = segurancaEletricaINA || resetSemINAEmBancada;
     const bool termicoOk = !configPerifericos.sensor_temp_ativo ||
                      (!sensorTempInvalido && sensorTemperaturaC < protTempAutoResetC);
 
@@ -144,15 +144,22 @@ void aplicarResetFalha() {
         codigoFalhaAtiva = nullptr;
         mensagemFalhaAtiva = nullptr;
         digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+        diagnosticoRegistrarEvento("RESET", "Falha limpa; sistema em standby");
         Serial.println("[RESET] Falha limpa com sucesso. Sistema em Standby.");
     } else {
-        Serial.println("[RESET RECUSADO] Confirmacao de seguranca ausente (sensor I2C/temperatura).");
+        Serial.printf("[RESET RECUSADO] Confirmacao ausente: INA=%s temp=%s (T=%.1f C, invalido=%s, limite=%.1f C).\n",
+                      eletricoOk ? "OK" : "PENDENTE",
+                      termicoOk ? "OK" : "PENDENTE",
+                      sensorTemperaturaC,
+                      sensorTempInvalido ? "sim" : "nao",
+                      protTempAutoResetC);
     }
 }
 
 // Registra evento informativo no histórico circular de auditoria (SEM alterar o estado;
 // ao contrário de registrarFalha, não latcheia FAULT nem corta potência)
 void registrarEventoAuditoria(const char* codigo, const char* motivo) {
+    diagnosticoRegistrarEvento(codigo, motivo);
     RegistroFalhaAuditoria &reg = historicoFalhas[indiceHistoricoFalhas];
     reg.timestamp_s = (uint32_t)(millis() / 1000);
     snprintf(reg.codigo, sizeof(reg.codigo), "%s", codigo);

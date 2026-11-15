@@ -85,6 +85,8 @@
     var gapMm = parseFloat(qget(q, 'gap_mm', 20));
     var fonteV = parseFloat(qget(q, 'fonte_v', 24));
     var kappaMs = parseFloat(qget(q, 'kappa_ms', 2.0));
+    var areaPct = parseFloat(qget(q, 'area_efetiva_pct', 100));
+    var correnteProjeto = parseFloat(qget(q, 'corrente_projeto_a', -1));
     var ppmAtual = D.cu.medPpm >= 0 ? D.cu.medPpm : 0;
     if (isNaN(diam) || diam <= 2) diam = D.eletrodo.diam;
     if (isNaN(comp) || comp < 50) comp = D.eletrodo.comp;
@@ -96,6 +98,7 @@
     if (isNaN(gapMm) || gapMm <= 0) gapMm = 20;
     if (isNaN(fonteV) || fonteV <= 0) fonteV = 24;
     if (isNaN(kappaMs) || kappaMs <= 0) kappaMs = 2.0;
+    if (isNaN(areaPct) || areaPct <= 0 || areaPct > 100) areaPct = 100;
     if (pares > 8) pares = 8;
     if (diam > 60 || comp > 600) {
       return { ok: false, motivo: 'bitola fora de 2-60 mm ou comprimento fora de 50-600 mm',
@@ -104,32 +107,44 @@
     var dCm = diam/10, lCm = comp/10;
     var areaBarra = Math.PI*dCm*lCm + 2*Math.PI*(dCm/2)*(dCm/2);
     var massaBarra = Math.PI*(dCm/2)*(dCm/2)*lCm*8.96;
-    var areaAnodo = areaBarra*pares;
-    var massaUtil = 2*pares*massaBarra*0.85;
+    var areaAnodo = areaBarra*pares*areaPct/100;
+    var massaUtil = 2*pares*massaBarra*0.50;
     var inom = (D.pid && D.pid.inom) ? D.pid.inom : 1.2;
-    var iRec = Math.min(3, Math.max(0.3, 8*areaAnodo/1000));
+    var simCorrente = correnteProjeto > 0;
+    var iMaxCtrl = simCorrente ? Math.min(3, correnteProjeto) : Math.min(3, inom, (D.prot && D.prot.imax) ? D.prot.imax : 1.8);
+    var iRec = Math.min(iMaxCtrl, Math.max(0.3, 8*areaAnodo/1000));
     var jRec = iRec*1000/areaAnodo;
     var jAtual = inom*1000/areaAnodo;
-    var pwmRec = Math.max(1, Math.min(100, iRec/inom*100));
+    var pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
+    var kappa = kappaMs/1000; // mS/cm -> S/cm
+    var areaFrontal = dCm * lCm;
+    var rCelulaNovo = (gapMm/10) / (areaFrontal * kappa) / pares;
+    var rCelula = rCelulaNovo * 1.5;
+    var iTarget = iRec;
+    var iMaxFonteNovo = Math.max(0, (0.9*fonteV - 1.5) / rCelulaNovo);
+    var iMaxFonteVelho = Math.max(0, (0.9*fonteV - 1.5) / rCelula);
+    var iInicial = Math.min(iRec, iMaxFonteNovo);
+    var fonteInicialOk = iTarget <= iMaxFonteNovo + 0.001;
+    iRec = iInicial;
+    jRec = iRec*1000/areaAnodo;
+    pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
     var massaInicial = Math.max(0, ppmAl-ppmAtual)*(volL/1000);
     var taxaInicialGh = iRec*1.185*D.cu.ef;
     var horasFaseInicial = taxaInicialGh > 0.01 ? massaInicial/taxaInicialGh : 0;
     var demanda = decay/100*ppmAl*(volL/1000);
-    var capDia = iRec*hDia*1.185*D.cu.ef;
-    var iDem = demanda > 0 ? Math.min(3, demanda/(hDia*1.185*D.cu.ef)) : 0;
+    var iDem = demanda > 0 ? demanda/(hDia*1.185*D.cu.ef) : 0;
     var jDem = iDem*1000/areaAnodo;
-    var pwmDem = iDem > 0 ? Math.max(0, Math.min(100, iDem/inom*100)) : 0;
-    var capHora = iRec*1.185*D.cu.ef;
+    var iMaxEntregavel = Math.min(iMaxCtrl, iMaxFonteVelho);
+    var iDemReal = Math.min(iDem, iMaxEntregavel);
+    var pwmDem = iDemReal > 0 ? Math.max(0, iDemReal/inom*100) : 0;
+    var capDia = Math.min(iRec, iMaxEntregavel)*hDia*1.185*D.cu.ef;
+    var capMaxDia = iMaxEntregavel*hDia*1.185*D.cu.ef;
+    var capHora = Math.min(iRec, iMaxEntregavel)*1.185*D.cu.ef;
     var horasNec = capHora > 0 ? demanda/capHora : 0;
-    var consumo = (demanda > 0 && demanda <= capDia) ? demanda : capDia;
+    var consumo = (demanda > 0 && demanda <= capMaxDia) ? demanda : capMaxDia;
     var vidaDias = consumo > 0.01 ? massaUtil/consumo : 0;
 
     // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
-    var kappa = kappaMs/1000; // mS/cm -> S/cm
-    var areaFrontal = dCm * lCm; // cm² de um eletrodo voltado ao outro
-    var r1par = (gapMm/10) / (areaFrontal * kappa); // 1 par, em Ω
-    var rCelula = r1par / pares * 1.5; // pares em paralelo + fator envelhecimento ×1,5
-    var rCelulaNovo = r1par / pares; // cenário eletrodo novo (sem fator ×1,5)
     var iManut = iDem > 0.001 ? iDem : iRec;
     var vNec = 1.5 + iManut * rCelula; // E0=1,5V + I×R
     var dutyPrev = (vNec / fonteV) * 100;
@@ -139,13 +154,21 @@
     var fonteNovoOk = dutyNovo <= 90;
 
     return { ok: true, diam_mm: r2(diam), comp_mm: Math.round(comp), pares: pares,
+      area_efetiva_pct: areaPct, limite_corrente_simulado: simCorrente,
+      pwm_inicial_pct: Math.round(pwmRec), fonte_inicial_ok: fonteInicialOk,
+      duty_inicial_pct: r2((1.5+iInicial*rCelulaNovo)/fonteV*100),
+      corrente_maxima_a: r2(iMaxEntregavel), corrente_manutencao_max_a: r2(iMaxEntregavel),
+      capacidade_maxima_g_dia: r2(capMaxDia), diferenca_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      demanda_deficit_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      duty_manutencao_pct: Math.round(dutyPrev), manutencao_fonte_ok: fonteOk,
       area_barra_cm2: r1(areaBarra), massa_barra_g: Math.round(massaBarra),
       area_anodo_cm2: r1(areaAnodo), massa_util_g: Math.round(massaUtil),
       corrente_recomendada_a: r2(iRec), pwm_recomendado_pct: Math.round(pwmRec),
       corrente_demanda_a: r2(iDem), pwm_demanda_pct: Math.round(pwmDem), j_demanda_ma_cm2: r1(jDem),
-      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jRec <= 10,
+      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jDem <= 10,
       ppm_atual: r3(ppmAtual), horas_fase_inicial: r2(horasFaseInicial),
-      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda), demanda_ok: capDia >= demanda,
+      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda),
+      demanda_ok: iDem <= iMaxEntregavel+0.001 && jDem <= 10 && (iDem >= 0.05 || iDem <= 0.001),
       horas_necessarias: r1(horasNec),
       vida_dias: Math.round(vidaDias), vida_meses: r1(vidaDias/30.44),
       volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay,

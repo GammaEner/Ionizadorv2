@@ -27,6 +27,27 @@
 // Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
 // ============================================================================
 
+// Copia 'src' para 'dst' (máx dstSize-1 chars) escapando caracteres que
+// quebrariam JSON: aspas duplas e barra invertida são substituídas por espaço.
+// Garante terminação nula. Retorna dst.
+static char* copiarTextoJsonSeguro(char* dst, size_t dstSize, const char* src) {
+    if (!src) src = "";
+    size_t i = 0, j = 0;
+    while (src[i] != '\0' && j + 1 < dstSize) {
+        char c = src[i++];
+        if (c == '"' || c == '\\') c = ' ';
+        dst[j++] = c;
+    }
+    dst[j] = '\0';
+    return dst;
+}
+
+// Buffers reutilizáveis para strings que vêm de fontes externas (falhas, Wi-Fi)
+// e podem conter aspas/barra que quebrariam o JSON do /api/estado.
+static char g_falhaCodigo[32]   = "";
+static char g_falhaMsg[64]      = "";
+static char g_wifiSsid[32]      = "";
+
 void registrarRotasEstado() {
     // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
     //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
@@ -76,6 +97,14 @@ void registrarRotasEstado() {
             restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
+        // Sanitiza strings de origem externa antes de montar o JSON, evitando
+        // que aspas/barra em falhas ou SSID quebrem o parse do cliente.
+        copiarTextoJsonSeguro(g_falhaCodigo, sizeof(g_falhaCodigo),
+                              codigoFalhaAtiva ? codigoFalhaAtiva : "");
+        copiarTextoJsonSeguro(g_falhaMsg, sizeof(g_falhaMsg),
+                              mensagemFalhaAtiva ? mensagemFalhaAtiva : "");
+        copiarTextoJsonSeguro(g_wifiSsid, sizeof(g_wifiSsid), WiFi.SSID().c_str());
+
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
             "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
@@ -88,7 +117,7 @@ void registrarRotasEstado() {
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
-            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
+            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_pendente\":\"%s\",\"transicao_modo\":%s,\"modo_acompanha_pct\":%u,"
             "\"agenda_rodando\":%s,\"agenda_dia\":%d,\"agenda_janela\":%d,"
             "\"volume_definido\":%s,"
             "\"bomba_sense\":%s,\"bomba_externa_ligada\":%s,"
@@ -111,8 +140,8 @@ void registrarRotasEstado() {
             alarmeResistividadeDivergente ? "true" : "false",
             resistividadeCalibrado ? "true" : "false",
             (unsigned long)msIonizacaoParaCalibracao,
-            codigoFalhaAtiva ? codigoFalhaAtiva : "",
-            mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
+            g_falhaCodigo,
+            g_falhaMsg,
             saidaPotenciaHabilitada ? "true" : "false",
             (correnteAtualPct > 0 && !saidaPotenciaBloqueada()) ? "true" : "false",
             horasAtivasIonizacao,
@@ -128,11 +157,13 @@ void registrarRotasEstado() {
             configPerifericos.bomba_aux_ativa ? "true" : "false",
             modoManualFuncaoAtiva ? "true" : "false",
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
-            WiFi.SSID().c_str(),
+            g_wifiSsid,
             WiFi.localIP().toString().c_str(),
             (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
             apLigado ? "true" : "false",
             nomeModoUsuario(modoUsuario),
+            modoTransicaoPendente ? nomeModoUsuario(modoTransicaoDestino) : "",
+            modoTransicaoPendente ? "true" : "false",
             (unsigned)modoAcompanhaCorrentePct,
             agendaRodando ? "true" : "false",
             (int)agendaDiaAtivo,

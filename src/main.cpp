@@ -24,6 +24,7 @@
 #include "hw_sense_bomba.h"
 #include "fluxo_termico.h"
 #include "sensores.h"
+#include "diagnostico.h"
 
 // Módulos de controle
 #include "fsm.h"
@@ -147,6 +148,7 @@ static void taskRede(void *param) {
     (void)param;
     uint32_t ultimaImpressaoDiagnostico = millis() - 10000U;
     for (;;) {
+        diagnosticoPersistirPendentes(); // SPIFFS somente na task de rede, nunca no controle
         server.handleClient();      // HTTP (pode bloquear em socket lento — sem afetar o controle)
         gerenciarConectividadeRede();
         gerenciarAP();
@@ -286,8 +288,9 @@ void setup() {
     eletrodoPares  = prefs.getUChar("el_pares", 1);
     // Proteções e limites (Engenharia, NVS)
     protCorrenteMaxA    = prefs.getFloat("prot_imax", IonizadorConfig::CORRENTE_MAX_A_PADRAO);
-    protTensaoMinV      = prefs.getFloat("prot_vmin", IonizadorConfig::TENSAO_MIN_V_PADRAO);
-    protTensaoMaxV      = prefs.getFloat("prot_vmax", IonizadorConfig::TENSAO_MAX_V_PADRAO);
+    // Remove legacy limits: INA226 measures the variable post-buck bus, not the 12 V source.
+    prefs.remove("prot_vmin");
+    prefs.remove("prot_vmax");
     protTempMaxC        = prefs.getFloat("prot_tmax", IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO);
     protTempAutoResetC  = prefs.getFloat("prot_trst", IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO);
     protSensorFreezeMs  = prefs.getULong("prot_frz", IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS);
@@ -305,6 +308,50 @@ void setup() {
     cuMedidaUptime = prefs.getUInt("cu_med_up", 0);
     if (prefs.getBytesLength("cu_hist") == sizeof(historicoCobre)) {
         prefs.getBytes("cu_hist", historicoCobre, sizeof(historicoCobre));
+    } else {
+        struct RegistroCobreLegado {
+            uint32_t epoch, uptime_s;
+            float ppm_medido, ppm_estimado, massa_acum_g, corrente_a;
+        };
+        static_assert(sizeof(RegistroCobreLegado) == 24, "Formato legado de cobre inesperado");
+        if (prefs.getBytesLength("cu_hist") == sizeof(RegistroCobreLegado) * IonizadorConfig::CU_HISTORICO_MAX) {
+            RegistroCobreLegado legado[IonizadorConfig::CU_HISTORICO_MAX];
+            if (prefs.getBytes("cu_hist", legado, sizeof(legado)) == sizeof(legado)) {
+                memset(historicoCobre, 0, sizeof(historicoCobre));
+                for (uint8_t i = 0; i < IonizadorConfig::CU_HISTORICO_MAX; ++i) {
+                    historicoCobre[i].epoch = legado[i].epoch;
+                    historicoCobre[i].uptime_s = legado[i].uptime_s;
+                    historicoCobre[i].ppm_medido = legado[i].ppm_medido;
+                    historicoCobre[i].ppm_estimado = legado[i].ppm_estimado;
+                    historicoCobre[i].massa_acum_g = legado[i].massa_acum_g;
+                    historicoCobre[i].corrente_a = legado[i].corrente_a;
+                }
+                prefs.putBytes("cu_hist", historicoCobre, sizeof(historicoCobre));
+                Serial.println("[CU] Historico legado migrado; contexto da agua vazio nos registros antigos.");
+            }
+        }
+    }
+    if (prefs.isKey("cu_hn")) {
+        cuHistTotal = (uint8_t)constrain((int)prefs.getUChar("cu_hn", 0), 0, (int)IonizadorConfig::CU_HISTORICO_MAX);
+        cuHistInd = (uint8_t)(prefs.getUChar("cu_hi", 0) % IonizadorConfig::CU_HISTORICO_MAX);
+    } else {
+        // Recupera a ordem/count dos firmwares que gravavam o array, mas nao o
+        // cursor do historico. Prioriza epoch e usa uptime como fallback.
+        uint8_t validos = 0, maisNovo = 0;
+        bool encontrouHistorico = false;
+        for (uint8_t i = 0; i < IonizadorConfig::CU_HISTORICO_MAX; ++i) {
+            const RegistroCobre& r = historicoCobre[i];
+            if (!(r.epoch || r.uptime_s) || r.ppm_medido < 0.0f || r.ppm_medido > 5.0f) continue;
+            ++validos;
+            if (!encontrouHistorico) { maisNovo = i; encontrouHistorico = true; continue; }
+            const RegistroCobre& atual = historicoCobre[maisNovo];
+            if ((r.epoch && atual.epoch && r.epoch > atual.epoch) ||
+                ((!r.epoch || !atual.epoch) && r.uptime_s > atual.uptime_s)) maisNovo = i;
+        }
+        cuHistTotal = validos;
+        cuHistInd = validos ? (uint8_t)((maisNovo + 1U) % IonizadorConfig::CU_HISTORICO_MAX) : 0;
+        prefs.putUChar("cu_hn", cuHistTotal);
+        prefs.putUChar("cu_hi", cuHistInd);
     }
 
     // Relógio: aplica o fuso e restaura a última hora conhecida (fallback offline)
@@ -367,6 +414,7 @@ void setup() {
     }
 
     setupServidorWeb();
+    diagnosticoIniciar();
 
 #if WATCHDOG_HARDWARE_ENABLED
   #if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR >= 3)
@@ -447,6 +495,11 @@ void loop() {
 
     // 0. Aplica o que a camada de rede pediu (fila de comandos)
     comandosProcessar();
+#if FIRMWARE_ENGENHARIA
+    // Varredura do DAC sem delay; GPIO25 só é transferido durante o modo
+    // explícito de calibração e com a potência normal bloqueada.
+    dacTesteAtualizar();
+#endif
 
     // 0b. Detecção da bomba externa (opto GPIO 33) + reação dos modos:
     //     ACOMPANHA_BOMBA segue as bordas; Manual/Semanal verifica o feedback do relé.
@@ -493,6 +546,10 @@ void loop() {
             }
         }
     }
+
+    diagnosticoAmostraControle();
+    diagnosticoPidAmostraControle();
+    diagnosticoObservarEstado();
 
 #if WATCHDOG_HARDWARE_ENABLED
     esp_task_wdt_reset(); // alimenta o watchdog de hardware

@@ -28,6 +28,9 @@ enum class ModoUsuario {
     ACOMPANHA_BOMBA, // default: segue a energização (timer externo em paralelo)
     AGENDADO,        // opera apenas nas janelas semanais habilitadas
 };
+extern bool modoTransicaoPendente;
+extern ModoUsuario modoTransicaoDestino;
+extern bool modoTransicaoPurgaPendente;
 
 enum class SystemState {
     BOOT_WAIT,
@@ -127,7 +130,6 @@ extern float pidKi;
 extern float pidKd;
 extern float pidINominalA;
 extern float pidIntegral;
-extern float pidErroAnterior;
 extern unsigned long msUltimoPid;
 
 #if FIRMWARE_ENGENHARIA
@@ -150,8 +152,6 @@ extern float resistenciaTempoCalibH;
 
 // --- Proteções e limites (Engenharia, NVS — padrões de fábrica em config.h) ---
 extern float protCorrenteMaxA;
-extern float protTensaoMinV;
-extern float protTensaoMaxV;
 extern float protTempMaxC;
 extern float protTempAutoResetC;
 extern uint32_t protSensorFreezeMs;
@@ -225,6 +225,7 @@ extern unsigned long msIonizacaoAcumulada;
 extern unsigned long msUltimoTickIonizacao;
 
 extern uint8_t correnteTargetPct;
+extern uint8_t correnteRampaPct; // setpoint de corrente já suavizado pela FSM
 extern uint8_t correnteAtualPct;
 extern uint8_t potenciaManualPct;
 

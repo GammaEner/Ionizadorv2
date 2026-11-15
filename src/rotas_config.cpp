@@ -244,8 +244,21 @@ void registrarRotasConfig() {
         float gapMm  = server.hasArg("gap_mm")    ? server.arg("gap_mm").toFloat()    : IonizadorConfig::ELETRODO_GAP_MM;
         float fonteV = server.hasArg("fonte_v")   ? server.arg("fonte_v").toFloat()   : IonizadorConfig::FONTE_NOMINAL_V;
         float kappa  = server.hasArg("kappa_ms")  ? server.arg("kappa_ms").toFloat()/1000.0f : IonizadorConfig::CONDUTIVIDADE_REF_S_CM;
+        float e0CelulaV = server.hasArg("e0_celula_v") ? server.arg("e0_celula_v").toFloat() : IonizadorConfig::E0_CELULA_V;
+        float areaPct = server.hasArg("area_efetiva_pct") ? server.arg("area_efetiva_pct").toFloat() : 100.0f;
+        float correnteProjetoA = server.hasArg("corrente_projeto_a") ? server.arg("corrente_projeto_a").toFloat() : -1.0f;
         if (pares < 1) pares = 1;
         if (pares > 8) pares = 8;
+
+        if (!(volL >= 100.0f && volL <= 1000000.0f) ||
+            !(areaPct > 0.0f && areaPct <= 100.0f) ||
+            !(e0CelulaV >= 0.0f && e0CelulaV <= 5.0f) ||
+            (server.hasArg("corrente_projeto_a") &&
+             !(correnteProjetoA > 0.0f && correnteProjetoA <= IonizadorConfig::ELETRODO_I_MAX_A))) {
+            server.send(200, "application/json",
+                "{\"ok\":false,\"motivo\":\"volume/area efetiva/corrente de projeto fora dos limites\"}");
+            return;
+        }
 
         float ppmAtual = ppmCobreEstimado();
 
@@ -255,7 +268,7 @@ void registrarRotasConfig() {
         EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
             diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual,
             gapMm, fonteV, kappa,
-            resistividadeMediaDiretaOhm, resistividadeMediaReversaOhm, rMedidoValido);
+            resistividadeMediaDiretaOhm, resistividadeMediaReversaOhm, rMedidoValido, areaPct, correnteProjetoA, e0CelulaV);
         if (!e.entrada_ok) {
             const char* motivo = "parametros invalidos";
             if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
@@ -270,19 +283,77 @@ void registrarRotasConfig() {
             return;
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ok\":true,\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
-            "\"area_barra_cm2\":%.1f,\"massa_barra_g\":%.0f,\"area_anodo_cm2\":%.1f,\"massa_util_g\":%.0f,"
-            "\"corrente_recomendada_a\":%.2f,\"pwm_recomendado_pct\":%.0f,"
-            "\"corrente_demanda_a\":%.2f,\"pwm_demanda_pct\":%.0f,\"j_demanda_ma_cm2\":%.1f,"
-            "\"j_recomendado_ma_cm2\":%.1f,\"j_atual_ma_cm2\":%.1f,\"j_ok\":%s,"
-            "\"ppm_atual\":%.3f,\"horas_fase_inicial\":%.2f,"
-            "\"capacidade_g_dia\":%.2f,\"demanda_g_dia\":%.2f,\"demanda_ok\":%s,\"horas_necessarias\":%.1f,"
-            "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
-            "\"corrente_maxima_a\":%.2f,\"corrente_necessaria_a\":%.2f,\"pwm_necessario_pct\":%.1f,"
-            "\"j_limite_ma_cm2\":%.1f,\"j_ok\":%s,\"capacidade_maxima_g_dia\":%.2f,\"diferenca_g_dia\":%.2f,\"status\":%u,"
-            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f,\"gap_mm\":%.0f,\"fonte_v\":%.0f,\"kappa_ms\":%.1f,\"resistencia_estimada_ohm\":%.2f,\"tensao_prevista_v\":%.2f,\"duty_previsto_pct\":%.1f,\"fonte_ok\":%s,\"resistencia_nova_ohm\":%.2f,\"tensao_nova_v\":%.2f,\"duty_novo_pct\":%.1f,\"fonte_nova_ok\":%s,\"resistencia_base_ohm\":%.2f,\"resistencia_direta_ohm\":%.2f,\"resistencia_reversa_ohm\":%.2f,\"fonte_resistencia\":\"%s\",\"polaridade_limitante\":\"%s\",\"config_ok\":%s,\"config_msg\":\"%s\",\"pares_min\":%u,\"comp_min_mm\":%.0f,\"diam_min_mm\":%.2f}",
+            "{\"ok\":true,"
+            "\"diam_mm\":%.2f,"
+            "\"comp_mm\":%.0f,"
+            "\"pares\":%u,"
+            "\"area_barra_cm2\":%.1f,"
+            "\"massa_barra_g\":%.0f,"
+            "\"area_anodo_cm2\":%.1f,"
+            "\"area_efetiva_pct\":%.1f,"
+            "\"limite_corrente_simulado\":%s,"
+            "\"massa_util_g\":%.0f,"
+            "\"corrente_recomendada_a\":%.2f,"
+            "\"pwm_recomendado_pct\":%.0f,"
+            "\"corrente_demanda_a\":%.2f,"
+            "\"pwm_demanda_pct\":%.0f,"
+            "\"j_demanda_ma_cm2\":%.1f,"
+            "\"j_recomendado_ma_cm2\":%.1f,"
+            "\"j_atual_ma_cm2\":%.1f,"
+            "\"j_ok\":%s,"
+            "\"ppm_atual\":%.3f,"
+            "\"horas_fase_inicial\":%.2f,"
+            "\"capacidade_g_dia\":%.2f,"
+            "\"demanda_g_dia\":%.2f,"
+            "\"demanda_ok\":%s,"
+            "\"horas_necessarias\":%.1f,"
+            "\"vida_dias\":%.0f,"
+            "\"vida_meses\":%.1f,"
+            "\"corrente_maxima_a\":%.2f,"
+            "\"corrente_necessaria_a\":%.2f,"
+            "\"pwm_necessario_pct\":%.1f,"
+            "\"j_limite_ma_cm2\":%.1f,"
+            "\"j_ok\":%s,"
+            "\"capacidade_maxima_g_dia\":%.2f,"
+            "\"diferenca_g_dia\":%.2f,"
+            "\"status\":%u,"
+            "\"volume_litros\":%.0f,"
+            "\"h_bomba\":%.1f,"
+            "\"ppm_alvo\":%.2f,"
+            "\"decay_pct\":%.2f,"
+            "\"gap_mm\":%.0f,"
+            "\"fonte_v\":%.0f,"
+            "\"kappa_ms\":%.1f,"
+            "\"e0_celula_v\":%.2f,"
+            "\"resistencia_estimada_ohm\":%.2f,"
+            "\"tensao_prevista_v\":%.2f,"
+            "\"duty_previsto_pct\":%.1f,"
+            "\"fonte_ok\":%s,"
+            "\"resistencia_nova_ohm\":%.2f,"
+            "\"tensao_nova_v\":%.2f,"
+            "\"duty_novo_pct\":%.1f,"
+            "\"fonte_nova_ok\":%s,"
+            "\"resistencia_base_ohm\":%.2f,"
+            "\"resistencia_direta_ohm\":%.2f,"
+            "\"resistencia_reversa_ohm\":%.2f,"
+            "\"fonte_resistencia\":\"%s\","
+            "\"polaridade_limitante\":\"%s\","
+            "\"config_ok\":%s,"
+            "\"config_msg\":\"%s\","
+            "\"pares_min\":%u,"
+            "\"comp_min_mm\":%.0f,"
+            "\"diam_min_mm\":%.2f,"
+            "\"pwm_inicial_pct\":%.0f,"
+            "\"duty_inicial_pct\":%.0f,"
+            "\"fonte_inicial_ok\":%s,"
+            "\"inicial_horas_alerta\":%s,"
+            "\"duty_manutencao_pct\":%.0f,"
+            "\"manutencao_fonte_ok\":%s,"
+            "\"corrente_manutencao_max_a\":%.2f,"
+            "\"demanda_deficit_g_dia\":%.2f}",
             diam, comp, (unsigned)pares,
-            e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
+            e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.area_efetiva_pct,
+            e.limite_corrente_simulado ? "true" : "false", e.massa_util_g,
             e.corrente_recomendada_a, e.pwm_recomendado_pct,
             e.corrente_demanda_a, e.pwm_demanda_pct, e.j_demanda_ma_cm2,
             e.j_recomendado_ma_cm2, e.j_atual_ma_cm2, e.j_ok ? "true" : "false",
@@ -292,10 +363,15 @@ void registrarRotasConfig() {
             e.corrente_maxima_a, e.corrente_necessaria_a, e.pwm_necessario_pct,
             e.j_limite_ma_cm2, e.j_ok ? "true" : "false", e.capacidade_maxima_g_dia, e.diferenca_g_dia, (unsigned)e.status,
             volL, hDia, ppmAl, decay,
-            gapMm, fonteV, kappa*1000.0f,
+            gapMm, fonteV, kappa * 1000.0f, e0CelulaV,
             e.resistencia_estimada_ohm, e.tensao_prevista_v, e.duty_previsto_pct, e.fonte_ok ? "true" : "false",
             e.resistencia_nova_ohm, e.tensao_nova_v, e.duty_novo_pct, e.fonte_nova_ok ? "true" : "false",
-            e.resistencia_base_ohm, e.resistencia_direta_ohm, e.resistencia_reversa_ohm, e.fonte_resistencia, e.polaridade_limitante, e.config_ok ? "true" : "false", e.config_msg, (unsigned)e.pares_min, e.comp_min_mm, e.diam_min_mm);
+            e.resistencia_base_ohm, e.resistencia_direta_ohm, e.resistencia_reversa_ohm,
+            e.fonte_resistencia, e.polaridade_limitante,
+            e.config_ok ? "true" : "false", e.config_msg,
+            (unsigned)e.pares_min, e.comp_min_mm, e.diam_min_mm,
+            e.pwm_inicial_pct, e.duty_inicial_pct, e.fonte_inicial_ok ? "true" : "false", e.inicial_horas_alerta ? "true" : "false",
+            e.duty_manutencao_pct, e.manutencao_fonte_ok ? "true" : "false", e.corrente_manutencao_max_a, e.demanda_deficit_g_dia);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 

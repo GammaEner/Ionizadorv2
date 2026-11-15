@@ -37,6 +37,7 @@ enum class Cmd : uint8_t {
     AGENDA_ENCERROU,      // janela terminou: alvo 0 + rampa de descida
     CORTE_SEGURO,         // corte imediato (reset de fábrica/reboot)
     RESET_RESISTENCIA,    // zera a referência da linha de tendência de resistência (botão eletrodos)
+    PID_RESET,            // reinicia estado interno do PID após alterar seus parâmetros
     TOTAL
 };
 

@@ -16,6 +16,7 @@
 #include "sensores.h"
 #include "eng.h"
 #include "horimetro.h"
+#include "diagnostico.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -60,6 +61,7 @@ void registrarRotasSemanal() {
         const char* corpo = corpoStr.c_str();
         if (parsearAgendaJSON(corpo)) {
             prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
+            diagnosticoRegistrarEvento("AGENDA", "Programacao semanal atualizada");
             // Força reavaliação imediata: se houver uma janela ativa agora,
             // inicia a ionização sem esperar o próximo ciclo de 1 segundo.
             atualizarAgendaSemanal();
