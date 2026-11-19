@@ -135,6 +135,7 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             } else {
                 saidaPotenciaHabilitada = false;
                 aplicarSaidaPotencia(0);
+                desligarXL4015();
                 registrarEventoAuditoria("POTENCIA_HAB", "Potencia fisica BLOQUEADA via rota de engenharia");
             }
             break;
@@ -186,6 +187,7 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
             correnteRampaPct = 0;
             correnteAtualPct = 0;
             aplicarSaidaPotencia(0);
+            desligarXL4015();
             desligarBombaAux();
 #if FIRMWARE_ENGENHARIA
             engStrobeAtivo = false;

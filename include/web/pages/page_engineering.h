@@ -137,7 +137,7 @@ static const char PAGE_TESTE[] PROGMEM =
         <button class="act" onclick="salvarPid(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
     </div>
-    <div class="aviso">O PID é compartilhado com a aplicação geral. As proteções de sobrecorrente e térmica continuam ativas.</div>
+    <div class="aviso">Nesta versão de caracterização, a corrente é ajustada manualmente no XL4015 e o PID não atua. A agenda comanda a janela e a polaridade; INA, sobrecorrente e proteção térmica continuam ativos. A detecção automática de célula sem água fica suspensa.</div>
     <div style="margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:8px;">
       <strong style="font-size:0.78rem;">Captura rápida do PID (120 s)</strong>
       <p class="det">Amostragem a 10 Hz. Ao iniciar, substitui a captura anterior e pode descartar os resumos diários mais antigos para reservar espaço.</p>
@@ -225,6 +225,7 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:var(--purple-muted); grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
     </div>
     <div class="row" style="margin-top:8px;"><span>Bomba agora:</span><strong id="st-bomba">—</strong></div>
+    <div class="row"><span>Relé XL4015 (GPIO 16):</span><strong id="st-xl4015">—</strong></div>
     <div class="row"><span>Strobe:</span><strong id="st-strobe">—</strong></div>
     <p class="det">Bomba: acionamento DIRETO do relé (bypass da sequência automática) — só funciona em repouso. Strobe: alterna os LEDs a 4 Hz até você parar.</p>
   </div>
@@ -1203,6 +1204,7 @@ static const char PAGE_TESTE[] PROGMEM =
         if (est.potencia_habilitada) { b.className='btn-lock unlocked'; setTablerLabel(b, 'bolt', 'POTÊNCIA: LIBERADO'); }
         else { b.className='btn-lock locked'; setTablerLabel(b, 'lock', 'POTÊNCIA: BLOQUEADO (DRY-RUN)'); }
         $('st-bomba').textContent = est.bomba_ligada ? 'LIGADA' : 'DESLIGADA';
+        $('st-xl4015').textContent = est.xl4015_rele_ligado ? 'LIGADO' : 'DESLIGADO';
         const btnResetFalha = $('btn-reset-falha');
         const temFalha = (est.estado === 'FAULT') || !!(est.falha_codigo);
         if (btnResetFalha) btnResetFalha.style.display = temFalha ? 'block' : 'none';

@@ -1,6 +1,6 @@
 # Guia de Hardware e Montagem de Bancada: Protótipo Ionizador Smart V1
 
-> **Versão alinhada ao firmware `src/main.cpp` v1.1.1 (branch V03.1)** — Pinagem, topologia, módulos e procedimentos de teste reflentem o código de produção.
+> **Versão alinhada ao firmware v1.1.2 (caracterização de célula)** — Pinagem, topologia, módulos e procedimentos de teste refletem esta variante.
 
 ---
 
@@ -18,12 +18,15 @@
 | **Sensor Bomba (Opto PC817)** | **GPIO 33** | Entrada Digital (LOW = AC presente) | Coletor do PC817; lado AC: 2×33 kΩ/1W em série + 1N4007 em antiparalelo nas linhas 110/220 VAC da bomba | Pull-up 10 kΩ ao +3.3V + filtro 10 µF; INPUT_PULLUP interno como redundância (ver seção 9) |
 | **NTC Terminal (fluxo indireto)** | **GPIO 34** | Entrada Analógica ADC1_CH6 (input-only) | Divisor NTC 10k ao +3.3V / 10k ao GND + 100 nF, sensor fixado ao terminal do eletrodo (lado seco) | Mesmo flag opcional do NTC principal; isolar eletricamente do cobre energizado (ver seção 10) |
 | **Relé Bomba Auxiliar** | **GPIO 26** | Saída Digital (Active-Low) | Módulo Relé 5V/12V com optoacoplador | Pull-up 10 kΩ ao +3.3V no pino do opto |
+| **Relé habilitação XL4015** | **GPIO 16** | Saída Digital (Active-Low) | Segundo canal do módulo de relés | Pull-up externo de 10 kΩ ao +3.3V; HIGH mantém o relé desligado no boot/reset |
 | **LED Status Onboard** | **GPIO 2** | Saída Digital | LED Azul na placa ESP32 | — |
 | **LED Status Operacional** | **GPIO 23** | Saída Digital | LED Verde no painel via resistor 330Ω | Pino **livre de strapping** |
 | **LED Falha Externo** | **GPIO 4** | Saída Digital (Ativo Alto) | LED Vermelho no painel via resistor 330Ω | — |
 | **Reset Fábrica (NVS)** | **GPIO 13** | Entrada Digital (INPUT_PULLUP) | Botão para GND (segurar 3 s no boot) | Pino **livre de strapping** |
 
 > **⚠️ Strapping Pins Proibidos em Acionamento**: GPIO 0, 2, 12, 15 **não são usados** para nenhum periférico de potência/sinalização, garantindo boot seguro sempre.
+
+Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 16 habilita o XL4015 separadamente: liga após o pré-fluxo e desliga ao fim da rampa de descida, antes da pós-purga. Use pull-ups externos de 10 kΩ para 3,3 V nos dois sinais; não aplique 5 V aos GPIOs do ESP32. O XL4015 é ajustado manualmente, o PWM de controle do buck fica em zero e o PID não atua. A leitura do INA226 e as proteções de sobrecorrente e temperatura permanecem ativas; a detecção automática de célula sem água fica suspensa porque depende de uma corrente regulada conhecida.
 
 ---
 
@@ -57,6 +60,7 @@
 │  GPIO 19 (IN2) ───────┼─┐    │    └────┬─────┘
 │  GPIO 32 (NTC) ◄──────┼─┼────┼─────────┼────────── [NTC 10k opcional]
 │  GPIO 26 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé Bomba]
+│  GPIO 16 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé XL4015]
 └───────────────────────┘ │    │         │
                           │    │         ▼
                           │    │    ┌─────────────────────┐
@@ -137,7 +141,7 @@
 ### 5.1 Preparação Física
 1. **Verifique pull-downs 10 kΩ** em GPIO 18, 19, 25, 27 (para GND).
 2. **Verifique pull-ups 4.7 kΩ** em GPIO 21 (SDA), 22 (SCL) para +3.3V.
-3. **Verifique pull-up 10 kΩ** no pino do optoacoplador do relé (GPIO 26 → +3.3V).
+3. **Verifique pull-ups de 10 kΩ** nas entradas dos relés (GPIO 26 e GPIO 16 → +3.3V).
 4. **Conferir shunt 10 mΩ** no INA226 (marcação R010 ou 0.010).
 5. **NTC 10k + 100 nF** em GPIO 32 (se usar sensor temp; caso contrário, desative na web).
 6. **Carga resistiva dummy**: resistor 10–15 Ω / 25–50 W entre OUT1 e OUT2 do DRV8874PWPR.
@@ -146,7 +150,7 @@
 1. Alimente com 12V. ESP32 sobe AP `IONIZADOR-SMART-AP` (senha `12345678`).
 2. Conecte no `192.168.4.1` ou `http://ionizador.local` (mDNS).
 3. **Página Engenharia** (se firmware engenharia): verifique leituras INA226 zeradas, Manufacturer ID `0x5449`, NTC respondendo (ou fallback 25°C).
-4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26 — click audível).
+4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26) e relé XL4015 (GPIO 16 — click audível).
 5. Teste botão reset fábrica (GPIO 13, segurar 3 s no boot → apaga NVS).
 
 ### 5.3 Teste com Carga Resistiva Dummy (Sem Água)

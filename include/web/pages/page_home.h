@@ -579,6 +579,8 @@ static const char PAGE_INDEX[] PROGMEM =
       const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
       const potenciaAplicada = d.potencia_aplicada === true;
       const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+      const xl4015Ligado = d.xl4015_rele_ligado === true;
+      const detalheXL4015 = 'Relé XL4015 ' + (xl4015Ligado ? 'ligado' : 'desligado');
       const bombaExternaLig = d.bomba_externa_ligada === true;
       const modoAcompPct = d.modo_acompanha_pct !== undefined ? d.modo_acompanha_pct : 100;
       const detalheBomba = 'Saída da bomba auxiliar ' + (bombaLig ? 'ligada' : 'desligada');
@@ -612,7 +614,7 @@ static const char PAGE_INDEX[] PROGMEM =
       if (d.transicao_modo === true && MODO_NOMES[d.modo_pendente]) {
         icon = 'arrows-left-right';
         text = 'Trocando para ' + MODO_NOMES[d.modo_pendente];
-        detail = 'Encerrando o modo atual com rampa e pós-purga';
+        detail = 'Encerrando o modo atual com rampa e pós-purga · ' + detalheXL4015;
         box.style.display = 'block';
         box.classList.toggle('ionizando', false);
         box.classList.toggle('status-fault', estado === 'FAULT');
@@ -657,6 +659,7 @@ static const char PAGE_INDEX[] PROGMEM =
       }
 
       if (detalhePotencia) detail += (detail ? ' · ' : '') + detalhePotencia;
+      detail += (detail ? ' · ' : '') + detalheXL4015;
       iconEl.innerHTML = tablerIcon(icon, 20);
       textEl.textContent = text;
       detailEl.textContent = detail;
@@ -1660,11 +1663,14 @@ static const char PAGE_INDEX[] PROGMEM =
 
         // ---- AVISO PASSIVO: potência bloqueada (somente Engenharia libera) ----
         const elDetalhe = document.getElementById('status-op-detail');
-        const msgBloqueio = ' · Potência bloqueada (dry-run) — libere na página de Engenharia';
+        const msgBloqueio = ' · Potência bloqueada pelo firmware — libere na página de Engenharia';
+        const msgLiberada = ' · Potência liberada pelo firmware';
         if (potHab === false) {
           if (elDetalhe && !elDetalhe.textContent.includes(msgBloqueio)) elDetalhe.textContent += msgBloqueio;
+          if (elDetalhe) elDetalhe.textContent = elDetalhe.textContent.replace(msgLiberada, '');
         } else if (elDetalhe) {
           elDetalhe.textContent = elDetalhe.textContent.replace(msgBloqueio, '');
+          if (!elDetalhe.textContent.includes(msgLiberada)) elDetalhe.textContent += msgLiberada;
         }
 
         // Status da célula para o usuário final (sem expor Ω bruto)

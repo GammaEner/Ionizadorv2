@@ -35,7 +35,11 @@ namespace IonizadorConfig {
     // VERSÃO DO FIRMWARE (exibida na página de Engenharia e no relatório
     // de comissionamento; incremente a cada build liberada)
     // ========================================================================
-    constexpr const char* FIRMWARE_VERSION = "1.1.1"; // branch V03.1
+    constexpr const char* FIRMWARE_VERSION = "1.1.2"; // Caracterizacao de celula
+
+    // Variante de caracterizacao: corrente ajustada manualmente no XL4015;
+    // a agenda/FSM continuam controlando a janela e a ponte H.
+    constexpr bool MODO_CARACTERIZACAO_CELULA = true;
 
     // ========================================================================
     // LIMITES DE AJUSTE EM BANCADA DOS PARÂMETROS DE TEMPO (NVS)
@@ -126,16 +130,20 @@ namespace IonizadorConfig {
     // - GPIO 23: LED Status Operacional (Pino 100% livre de strapping pins)
     // - GPIO 4:  LED Falha / Alarme (Saída digital segura)
     // - GPIO 26: Relé Bomba (Active-Low) com Pull-up de 10kΩ ao +3.3V
+    // - GPIO 16: Relé XL4015 (Active-Low) com Pull-up de 10kΩ ao +3.3V
     // NOTA DE SEGURANÇA: GPIO 2, GPIO 0, GPIO 12 e GPIO 15 estão INTENCIONALMENTE
     // DESCONECTADOS para evitar que o ESP32 trave em modo bootloader/UART download!
     // ========================================================================
     constexpr uint8_t PIN_LED_STATUS           = 23; // LED Status Operacional (Verde) - Pino limpo sem strapping
     constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Alarme / Falha (Vermelho)
     constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé da Motobomba (Módulo Optoisolado Active-Low)
+    constexpr uint8_t PIN_RELE_XL4015          = 16; // Relé independente de habilitação do XL4015 (Active-Low)
 
     // Lógica do Relé Optoisolado (Active-Low)
     constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)
     constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
+    constexpr uint8_t RELE_XL4015_NIVEL_LIGADO   = LOW;
+    constexpr uint8_t RELE_XL4015_NIVEL_DESLIGADO = HIGH;
 
     // ========================================================================
     // 2b. DETECÇÃO DA BOMBA EXTERNA (110/220 VAC) — PC817 sentido único, GPIO 33
@@ -172,9 +180,9 @@ namespace IonizadorConfig {
     constexpr uint32_t PWM_BUCK_FUTURO_FREQ_HZ = 50000; // 50 kHz para filtro RC rápido no FB do Buck futuro
     constexpr uint8_t  PWM_RESOLUTION          = 8;     // Resolução de 8 bits (0 a 255)
 
-    // Flag de Bloqueio Físico de Potência (Dry-Run Seguro Inicial)
-    // Permite testar bancada sem emitir corrente nos eletrodos
-    constexpr bool POWER_STAGE_ENABLED_DEFAULT = false;
+    // Variante de caracterização: potência física liberada por padrão.
+    // A aplicação de corrente ainda depende da agenda/FSM e dos intertravamentos.
+    constexpr bool POWER_STAGE_ENABLED_DEFAULT = true;
 
     // Rampa Suave de Corrente (1% a cada 50ms = 5,0 segundos de 0 a 100%)
     // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS:

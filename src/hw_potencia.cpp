@@ -122,6 +122,27 @@ void desligarBombaAux() {
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
 }
 
+void ligarXL4015() {
+    // Defesa adicional: nunca energizar o conversor com potência bloqueada,
+    // sensor inválido, driver não inicializado ou fora de uma fase operacional.
+    bool faseOperacional = estadoSistema == SystemState::PROBING_OVERCURRENT ||
+                           estadoSistema == SystemState::WAIT_VOLTAGE_STABILIZATION ||
+                           estadoSistema == SystemState::RAMP_UP ||
+                           estadoSistema == SystemState::RUNNING ||
+                           estadoSistema == SystemState::RAMP_DOWN;
+    if (!saidaPotenciaHabilitada || !leituraSensorValida || !ledcPotenciaOk ||
+        estadoSistema == SystemState::FAULT || estadoSistema == SystemState::OVERTEMP_HOLD ||
+        !faseOperacional) {
+        desligarXL4015();
+        return;
+    }
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_LIGADO);
+}
+
+void desligarXL4015() {
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_DESLIGADO);
+}
+
 // Invariante de segurança em um único lugar: toda condição que impeça fisicamente
 // a aplicação de potência está aqui. O estágio de potência a reavalia por conta
 // própria (defesa em profundidade), de modo que um chamador com bug NUNCA consiga
@@ -163,7 +184,16 @@ void aplicarSaidaPotencia(uint8_t nivelPct) {
         ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, 0);
         ledcWriteChannel(IonizadorConfig::LEDC_CH_IN1, 0);
         ledcWriteChannel(IonizadorConfig::LEDC_CH_IN2, 0);
+        if (!saidaPotenciaHabilitada || estadoSistema == SystemState::FAULT ||
+            estadoSistema == SystemState::OVERTEMP_HOLD || !leituraSensorValida ||
+            !ledcPotenciaOk || dacTesteAtivo()) {
+            desligarXL4015();
+        }
         return;
+    }
+
+    if (IonizadorConfig::MODO_CARACTERIZACAO_CELULA) {
+        ligarXL4015(); // habilita o conversor somente com saída autorizada e leitura válida
     }
 
     // 1. Define a Polaridade Estática (0 Hz) na Ponte H DRV8871 - SEMPRE antes do
@@ -181,7 +211,9 @@ void aplicarSaidaPotencia(uint8_t nivelPct) {
 
     // 2. Ajusta o nível de Corrente Contínua no LD24AJTA (via pino DIM/ADJ no GPIO 25)
     // 0 a 255 corresponde a 0 a 100% da corrente ajustada no módulo
-    uint32_t dutyBuck = (nivelPct * 255) / 100;
+    uint32_t dutyBuck = IonizadorConfig::MODO_CARACTERIZACAO_CELULA
+                            ? 0
+                            : (nivelPct * 255) / 100;
     ledcWriteChannel(IonizadorConfig::LEDC_CH_BUCK_CTRL, dutyBuck);
 }
 

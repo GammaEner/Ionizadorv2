@@ -29,6 +29,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
                         estadoSistema == SystemState::RAMP_DOWN;
     if (jaEmOperacao) {
         estadoSistema = SystemState::RAMP_UP; // apenas ajuste de nível
+        ligarXL4015();
         return;
     }
 
@@ -38,6 +39,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
     correnteRampaPct = 0;
 
     if (bombaAuxAtiva) {
+        desligarXL4015(); // a bomba executa o pré-fluxo antes de habilitar o XL4015
         ligarBombaAux();
         msInicioFaseBomba = millis();
         estadoSistema = SystemState::WAIT_PUMP_PRE;
@@ -48,6 +50,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
         correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
         msInicioProbe = millis();
         estadoSistema = SystemState::PROBING_OVERCURRENT;
+        ligarXL4015();
     }
 }
 
@@ -83,6 +86,7 @@ void atualizarRampaCorrente() {
             correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
             msInicioProbe = millis();
             estadoSistema = SystemState::PROBING_OVERCURRENT;
+            ligarXL4015();
         }
         return;
     }
@@ -112,7 +116,8 @@ void atualizarRampaCorrente() {
         // fora d'agua / circuito aberto). O limiar relativo nao dispara falso
         // positivo com celulas de alta resistencia; sem modelo confiavel
         // (limiar < 2 mA) a deteccao e simplesmente suspensa (fail-safe).
-        if (saidaPotenciaHabilitada && leituraSensorValida &&
+        if (!IonizadorConfig::MODO_CARACTERIZACAO_CELULA &&
+            saidaPotenciaHabilitada && leituraSensorValida &&
             (millis() - msInicioProbe > 1000)) {
             float esperadaDutyA = ((float)IonizadorConfig::PROBE_PWM_PERCENT / 100.0f) * pidINominalA;
             float esperadaResistivaA = 0.0f;
@@ -168,6 +173,7 @@ void atualizarRampaCorrente() {
             correnteRampaPct = 0;
             pidResetar();
             estadoSistema = SystemState::RAMP_UP;
+            ligarXL4015();
         }
         return;
     }
@@ -220,6 +226,7 @@ void atualizarRampaCorrente() {
         correnteAtualPct = 0;
         pidResetar();
         aplicarSaidaPotencia(0);
+        desligarXL4015();
         // Sequência de desligamento: ionização já em zero; purga a bomba antes de desligá-la.
         // No modo Acompanha a Bomba a purga vira timer de espera (a bomba é
         // externa e pode já ter sido desenergizada pelo timer/contator).

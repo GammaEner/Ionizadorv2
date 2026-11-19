@@ -44,3 +44,7 @@ DacTesteStatus dacTesteObterStatus();
 // Relé da bomba auxiliar (GPIO 26, optoisolado, active-low).
 void ligarBombaAux();
 void desligarBombaAux();
+
+// Habilitação independente do XL4015 (GPIO 16, active-low).
+void ligarXL4015();
+void desligarXL4015();

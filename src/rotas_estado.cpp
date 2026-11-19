@@ -113,7 +113,7 @@ void registrarRotasEstado() {
             "\"potencia_aplicada\":%s,"
             "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
             "\"sensor_temp_hab\":%s,"
-            "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
+            "\"bomba_ligada\":%s,\"xl4015_rele_ligado\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
@@ -148,6 +148,7 @@ void registrarRotasEstado() {
             (unsigned)volumePiscinaLitros,
             sensorTempHabilitado ? "true" : "false",
             bombaLigada ? "true" : "false",
+            digitalRead(IonizadorConfig::PIN_RELE_XL4015) == IonizadorConfig::RELE_XL4015_NIVEL_LIGADO ? "true" : "false",
             polaridadeDireta ? "true" : "false",
             jaConectouRoteadorAlgumaVez ? "true" : "false",
             watchdogSuspensoPorTempo ? "true" : "false",

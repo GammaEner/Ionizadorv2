@@ -60,6 +60,7 @@ uint8_t pidPasso(float medidaA) {
 }
 
 bool pidPodeAtuar() {
+    if (IonizadorConfig::MODO_CARACTERIZACAO_CELULA) return false;
 #if FIRMWARE_ENGENHARIA
     if (pidMalhaAbertaTeste) return false; // teste A/B de bancada: malha aberta
 #endif

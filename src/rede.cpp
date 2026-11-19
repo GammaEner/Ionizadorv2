@@ -95,6 +95,7 @@ void gerenciarConectividadeRede() {
         correnteRampaPct = 0;
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
+        desligarXL4015();
         bombaLigada = false;
         digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
         delay(20); // garante propagação das saídas antes do reset de hardware

@@ -1315,8 +1315,9 @@
       <button class="act control-action btn-stop" id="btn-parar" onclick="pararManual()" disabled><span class="control-icon" aria-hidden="true"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-stop"></use></svg></span><span>Parar</span></button>
     </div>
     <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
-      <div class="row"><span>Potência solicitada:</span><strong class="kv"><span id="p-alvo">—</span> %</strong></div>
-      <div class="row"><span>Potência aplicada:</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
+      <div class="row"><span>Alvo final de corrente:</span><strong class="kv"><span id="p-alvo">—</span> % nominal</strong></div>
+      <div class="row"><span>Setpoint após rampa:</span><strong class="kv"><span id="p-rampa">—</span> % nominal</strong></div>
+      <div class="row"><span>Comando PWM aplicado:</span><strong class="kv"><span id="p-atual">—</span> %</strong></div>
       <div class="row"><span>Corrente estimada (V/R):</span><strong class="kv"><span id="p-iest">—</span> A</strong></div>
       <div class="row"><span>Corrente medida:</span><strong class="kv"><span id="p-ireal">—</span> A</strong></div>
       <div class="row"><span>Setpoint PID (alvo × I nom):</span><strong class="kv"><span id="p-sp">—</span> A</strong></div>
@@ -1335,7 +1336,43 @@
         <button class="act" onclick="salvarPid(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
       </div>
     </div>
-    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> O PID é o MESMO controlador da aplicação geral (ganhos na NVS, compartilhados). As proteções de sobrecorrente (1,5 A), subtensão, sobretensão e térmica CONTINUAM ativas. Restaura os padrões antes de liberar o firmware de produção!</div>
+    <div class="aviso">Nesta versão de caracterização, a corrente é ajustada manualmente no XL4015 e o PID não atua. A agenda comanda a janela e a polaridade; INA, sobrecorrente e proteção térmica continuam ativos. A detecção automática de célula sem água fica suspensa.</div>
+    <div style="margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:8px;">
+      <strong style="font-size:0.78rem;">Captura rápida do PID (120 s)</strong>
+      <p class="det">Amostragem a 10 Hz. Ao iniciar, substitui a captura anterior e pode descartar os resumos diários mais antigos para reservar espaço.</p>
+      <div class="row"><span>Status:</span><strong class="kv" id="pid-cap-status">Carregando...</strong></div>
+      <div class="grid2" style="margin-top:6px;">
+        <button class="act" id="pid-cap-start" onclick="iniciarCapturaPid()">Iniciar captura (120 s)</button>
+        <a id="pid-cap-export" download class="act" aria-disabled="true" style="text-align:center; display:block; padding:8px; text-decoration:none; opacity:.5;">Exportar captura CSV</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="box">
+    <h3>Calibração do DAC1 (GPIO25)</h3>
+    <p class="det">Teste isolado do DAC interno do ESP32 clássico. O cálculo considera escala máxima estimada de 3,0 V (calibrada pela varredura de bancada) e 47 kΩ entre GPIO25 e o nó, com 4,7 kΩ entre o nó e GND. A tensão no nó é estimativa linear sem carga; confirme com multímetro. O divisor ainda não foi validado conectado ao XL4015.</p>
+    <div class="aviso">Para iniciar: sistema em OFF ou nos 5 minutos de BOOT, potência bloqueada, corrente zerada e sem bomba/limpeza. O DAC sempre inicia em zero; o modo encerra automaticamente após 5 minutos. Mantenha o divisor desconectado do pad B do XL4015 neste ensaio.</div>
+    <div class="row"><span>Modo / varredura:</span><strong class="kv" id="dac-status">Carregando...</strong></div>
+    <div class="row"><span>Código DAC aplicado:</span><strong class="kv"><span id="dac-code-live">0</span> / 255</strong></div>
+    <div class="row"><span>Tensão estimada no nó do divisor:</span><strong class="kv"><span id="dac-voltage-live">0.000</span> V</strong></div>
+    <div class="row" style="align-items:center;"><span>Código manual (0–255):</span><div style="width:110px;"><input type="number" id="dac-code-input" min="0" max="255" step="1" value="0" oninput="dacMarcarEdicao(); $('dac-code-slider').value=this.value"></div></div>
+    <input type="range" id="dac-code-slider" min="0" max="255" value="0" oninput="dacMarcarEdicao(); $('dac-code-input').value=this.value">
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="dacIniciar()">Iniciar em zero</button>
+      <button class="act" onclick="dacAplicarManual()">Aplicar código</button>
+      <button class="act" onclick="dacIniciarVarredura()">Varredura 0 → 255</button>
+      <button class="act" onclick="dacPararVarredura()" style="color:var(--warning-text);">Parar e zerar</button>
+    </div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="dacEncerrar()" style="grid-column:span 2;">Encerrar modo e restaurar LEDC</button>
+    </div>
+    <div class="row" style="margin-top:8px;"><span>V medida no multímetro (opcional):</span><div style="width:110px;"><input type="number" id="dac-v-measured" min="0" max="3.6" step="0.001" placeholder="V"></div></div>
+    <div class="grid2">
+      <button class="act" onclick="dacRegistrarPonto()">Registrar ponto atual</button>
+      <button class="act" onclick="dacExportarCsv()">Exportar calibração CSV</button>
+    </div>
+    <div class="row"><span>Pontos registrados neste navegador:</span><strong class="kv" id="dac-log-count">0</strong></div>
+    <div id="dac-log-latest" class="det">Nenhum ponto registrado.</div>
   </div>
 
   <div class="box">
@@ -1348,8 +1385,6 @@
   <div class="box">
     <h3>Proteções e Limites (segurança)</h3>
     <div class="row"><span>Corrente máx (A):</span><div style="width:110px;"><input type="number" id="prot-imax" min="0.3" max="5" step="0.05"></div></div>
-    <div class="row"><span>Tensão mín (V):</span><div style="width:110px;"><input type="number" id="prot-vmin" min="5" max="24" step="0.1"></div></div>
-    <div class="row"><span>Tensão máx (V):</span><div style="width:110px;"><input type="number" id="prot-vmax" min="6" max="36" step="0.1"></div></div>
     <div class="row"><span>Temp corte (°C):</span><div style="width:110px;"><input type="number" id="prot-tmax" min="30" max="95" step="1"></div></div>
     <div class="row"><span>Temp rearme (°C):</span><div style="width:110px;"><input type="number" id="prot-trst" min="20" max="90" step="1"></div></div>
     <div class="row"><span>Freeze INA226 (s):</span><div style="width:110px;"><input type="number" id="prot-frz" min="5" max="300" step="5"></div></div>
@@ -1364,7 +1399,7 @@
       <button class="act" onclick="salvarProtecoes(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
       <button class="act" onclick="salvarProtecoes(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
-    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Estes valores são LIMITES DE SEGURANÇA (sobrecorrente, tensão, térmica, freeze). Altere só com validação em bancada. Gravados na NVS.</div>
+    <div class="aviso">Estes valores são limites de segurança para corrente, temperatura e sensores. Valide alterações em bancada. Gravados na NVS.</div>
   </div>
 
   <div class="box">
@@ -1389,6 +1424,7 @@
       <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:var(--purple-muted); grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
     </div>
     <div class="row" style="margin-top:8px;"><span>Bomba agora:</span><strong id="st-bomba">—</strong></div>
+    <div class="row"><span>Relé XL4015 (GPIO 16):</span><strong id="st-xl4015">—</strong></div>
     <div class="row"><span>Strobe:</span><strong id="st-strobe">—</strong></div>
     <p class="det">Bomba: acionamento DIRETO do relé (bypass da sequência automática) — só funciona em repouso. Strobe: alterna os LEDs a 4 Hz até você parar.</p>
   </div>
@@ -1415,17 +1451,15 @@
 
   <div class="box">
     <h3>Calculadora de Eletrodos</h3>
-    <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">Estima o PWM e as horas para atingir o PPM alvo. Valide sempre com o kit de teste.</p>
+    <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">Estimativa preliminar de corrente e dosagem para análise de engenharia. Condutividade padrão: 1.500 µS/cm; fonte padrão: 12 V. Os dois valores podem ser ajustados abaixo.</p>
 
     <div class="row">
       <span>Bitola da barra:</span>
       <select id="el-diam" style="width:170px;">
-        <option value="6.35">1/8" (6,35 mm)</option>
         <option value="9.5">3/8" (9,5 mm)</option>
         <option value="12.7">1/2" (12,7 mm)</option>
         <option value="15.875" selected>5/8" (15,9 mm)</option>
         <option value="19.1">3/4" (19,1 mm)</option>
-        <option value="25.4">1" (25,4 mm)</option>
       </select>
     </div>
     <div class="row">
@@ -1437,7 +1471,7 @@
       <div style="width:110px;"><input type="number" id="el-pares" min="1" max="8" step="1" value="1"></div>
     </div>
     <div class="row">
-      <span>Volume da simulação (L, vazio = configurado):</span>
+      <span>Volume da simulação (L):</span>
       <div style="width:140px;"><input type="number" id="el-volume-sim" min="1000" max="1000000" step="1000" placeholder="volume configurado"></div>
     </div>
     <div class="row">
@@ -1445,7 +1479,7 @@
       <div style="width:110px;"><input type="number" id="el-area-efetiva" min="1" max="100" step="5" value="100"></div>
     </div>
     <div class="row">
-      <span>Corrente máxima para simulação (A, vazio = instalada):</span>
+      <span>Limite de corrente do cenário (A, vazio = instalado):</span>
       <div style="width:140px;"><input type="number" id="el-corrente-projeto" min="0.1" max="3" step="0.1" placeholder="corrente atual"></div>
     </div>
     <div class="row">
@@ -1453,13 +1487,18 @@
       <div style="width:110px;"><input type="number" id="el-gap" min="5" max="100" step="1" value="20"></div>
     </div>
     <div class="row">
-      <span>Fonte de potência (V):</span>
-      <div style="width:110px;"><input type="number" id="el-fonte" min="12" max="48" step="1" value="24"></div>
+      <span>Tensão da fonte da célula (V):</span>
+      <div style="width:110px;"><input type="number" id="el-fonte" min="6" max="48" step="1" value="12"></div>
     </div>
     <div class="row">
-      <span>Condutividade água (mS/cm):</span>
-      <div style="width:110px;"><input type="number" id="el-kappa" min="0.2" max="20" step="0.1" value="2.0"></div>
+      <span>Condutividade da água (µS/cm):</span>
+      <div style="width:130px;"><input type="number" id="el-kappa" min="200" max="20000" step="100" value="1500"></div>
     </div>
+    <div class="row">
+      <span>Tensão fixa estimada da célula (V):</span>
+      <div style="width:110px;"><input type="number" id="el-e0" min="0" max="5" step="0.1" value="1.0"></div>
+    </div>
+    <p style="font-size:0.68rem; color:var(--muted); margin:2px 0 8px; line-height:1.35;">Premissa simplificada somada à queda resistiva da água; não é uma medição da célula. Padrão de engenharia: 1,0 V.</p>
     <div class="row">
       <span>Horas de bomba/dia:</span>
       <div style="width:110px;"><input type="number" id="el-horas" min="1" max="24" step="0.5" value="4.5"></div>
@@ -1548,7 +1587,7 @@
       <div class="row"><span>Polaridade original:</span><strong id="lim-pol">—</strong></div>
       <div class="row"><span>Restante:</span><strong class="kv"><span id="lim-rest">—</span> s</strong></div>
     </div>
-    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> A limpeza usa corrente elevada (até 1,5 A) REGULADA pelo PID. As proteções de sobrecorrente, subtensão, sobretensão e térmica CONTINUAM ativas. Uso frequente aumenta o desgaste dos eletrodos.</div>
+    <div class="aviso">A limpeza usa corrente regulada pelo PID; as proteções de sobrecorrente e térmica continuam ativas.</div>
   </div>
 
   <div class="box">
@@ -1571,6 +1610,15 @@
     <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
     <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
       <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
+      <details style="margin:6px 0; color:var(--muted); font-size:0.68rem;"><summary>Contexto opcional da água</summary>
+        <div class="grid2" style="margin-top:6px;">
+          <input type="number" id="eng-cu-ph" min="0" max="14" step="0.1" placeholder="pH">
+          <input type="number" id="eng-cu-alk" min="0" max="2000" step="1" placeholder="Alcalinidade mg/L">
+          <input type="number" id="eng-cu-cl" min="0" max="20" step="0.1" placeholder="Cloro livre mg/L">
+          <input type="number" id="eng-cu-temp" min="0" max="60" step="0.1" placeholder="Água °C">
+          <input type="number" id="eng-cu-hard" min="0" max="2000" step="10" placeholder="Dureza cálcica mg/L">
+        </div>
+      </details>
       <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar medição</button>
       <div class="row" style="margin-top:8px;"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
       <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
@@ -1589,7 +1637,7 @@
 
   <div class="box">
     <h3>Resistência da Célula por Polaridade (Engenharia)</h3>
-    <p class="det" style="margin-bottom:8px;">R = V/I por polaridade, com EMA independente e delta entre polaridades para avaliar desgaste assimétrico dos eletrodos. Parâmetros gravados na NVS.</p>
+    <p class="det" style="margin-bottom:8px;">Resistência aparente estimada por VBUS/I por polaridade. VBUS é medida antes da ponte H; o valor não representa a tensão diferencial nos eletrodos. As médias servem para acompanhar tendências.</p>
     <div class="row"><span>Alpha EMA direta:</span><div style="width:110px;"><input type="number" id="res-alpha-dir" min="0.001" max="1" step="0.001"></div></div>
     <div class="row"><span>Alpha EMA reversa:</span><div style="width:110px;"><input type="number" id="res-alpha-rev" min="0.001" max="1" step="0.001"></div></div>
     <div class="row"><span>Limiar divergência absoluta (%):</span><div style="width:110px;"><input type="number" id="res-limiar-div" min="1" max="200" step="1"></div></div>
@@ -1623,8 +1671,6 @@
     <h3>Injeção de Cenários Virtuais</h3>
     <div class="grid2">
       <button class="act" onclick="cenario('normal')" style="color:var(--success-text);">Normal</button>
-      <button class="act" onclick="cenario('subtensao')" style="color:var(--warning-text);">Subtensão 9.2V</button>
-      <button class="act" onclick="cenario('sobretensao')" style="color:var(--warning-text);">Sobretensão 14.5V</button>
       <button class="act" onclick="cenario('sobrecorrente')" style="color:var(--danger-text);">Sobrecorrente 2.85A</button>
       <button class="act" onclick="cenario('sobretemperatura')" style="color:var(--danger-text);">Sobretemp 68°C</button>
       <button class="act" onclick="cenario('calcificacao')" style="color:var(--purple-muted); grid-column:span 2;">Incrustação (42Ω)</button>
@@ -1647,6 +1693,16 @@
     <h3>Reset de Fábrica</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
     <button class="act" onclick="resetFabrica()" style="width:100%; color:var(--danger-text); border-color:var(--danger-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> RESET DE FÁBRICA (dupla confirmação)</button>
+  </div>
+
+  <div class="box">
+    <h3>Logs de Diagnostico (SPIFFS)</h3>
+    <p class="det">Resumo operacional a cada 5 min e eventos persistidos em memoria flash. O INA226 e VBUS aparecem como invalidos quando a leitura do sensor nao esta habilitada.</p>
+    <div class="row"><span>Status / retencao:</span><strong class="kv" id="diag-log-status">Carregando...</strong></div>
+    <div class="grid2" style="margin-top:6px;">
+      <a href="/api/eng/logs/resumos.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;">Exportar resumos CSV</a>
+      <a href="/api/eng/logs/eventos.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;">Exportar eventos CSV</a>
+    </div>
   </div>
 
   <script>
@@ -1767,7 +1823,7 @@
     jRec = iRec*1000/areaAnodo;
     pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
     var massaInicial = Math.max(0, ppmAl-ppmAtual)*(volL/1000);
-    var taxaInicialGh = iInicial*1.185*D.cu.ef;
+    var taxaInicialGh = iRec*1.185*D.cu.ef;
     var horasFaseInicial = taxaInicialGh > 0.01 ? massaInicial/taxaInicialGh : 0;
     var demanda = decay/100*ppmAl*(volL/1000);
     var iDem = demanda > 0 ? demanda/(hDia*1.185*D.cu.ef) : 0;
@@ -2328,6 +2384,32 @@ return resp({ status: 'ok', mock: true });
 <script>
     const $ = id => document.getElementById(id);
     let est = null, diag = null;
+    let ultimoStatusLogsMs = 0;
+    async function lerCapturaPid(){
+      try {
+        const c = await jget('/api/eng/pid/captura');
+        const el = $('pid-cap-status');
+        if (el) el.textContent = c.ativa ? ('Capturando — ' + c.amostras + ' amostras')
+          : c.disponivel ? ('Pronta — ' + c.amostras + ' amostras; Kp/Ki/Kd ' + c.kp.toFixed(1) + '/' + c.ki.toFixed(1) + '/' + c.kd.toFixed(1))
+          : 'Sem captura disponível';
+        const b = $('pid-cap-start'); if (b) b.disabled = c.ativa;
+        const ex = $('pid-cap-export');
+        if (ex) {
+          if (c.disponivel && !c.ativa) { ex.href = '/api/eng/pid/captura.csv'; ex.style.opacity = '1'; ex.setAttribute('aria-disabled','false'); }
+          else { ex.removeAttribute('href'); ex.style.opacity = '.5'; ex.setAttribute('aria-disabled','true'); }
+        }
+      } catch(e) { const el = $('pid-cap-status'); if (el) el.textContent = 'Sem comunicação'; }
+    }
+    async function iniciarCapturaPid(){
+      try {
+        const r = await fetch('/api/eng/pid/captura', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+        const d = await r.json();
+        if (!r.ok) { await showAlert(d.mensagem || 'Não foi possível iniciar a captura.'); return; }
+        await showAlert('Captura PID iniciada. A coleta termina em 120 segundos.');
+        lerCapturaPid();
+      } catch(e) { await showAlert('Falha ao iniciar a captura PID.'); }
+    }
+    setInterval(lerCapturaPid, 2000);
     let eletrodoSalvo = null;
     let eletrodoCarregado = false;
     let eletrodoEditado = false;
@@ -2339,7 +2421,10 @@ return resp({ status: 'ok', mock: true });
       if (!aviso || !eletrodoSalvo) return;
       const diferente = camposEletrodo.some(([id,k]) => {
         const valor = $(id).value.trim();
-        return (valor === '' ? null : Number(valor)) !== eletrodoSalvo[k];
+        const num = valor === '' ? null : Number(valor);
+        if (id === 'el-diam' && num !== null && eletrodoSalvo[k] !== null)
+          return Math.abs(num - eletrodoSalvo[k]) > 0.05;
+        return num !== eletrodoSalvo[k];
       });
       aviso.style.display = diferente ? 'block' : 'none';
       if (diferente) {
@@ -2354,7 +2439,19 @@ return resp({ status: 'ok', mock: true });
       camposEletrodo.forEach(([id,k]) => {
         if (config[k] == null) return;
         eletrodoSalvo[k] = Number(config[k]);
-        if (aplicarSelecao) $(id).value = config[k];
+        if (aplicarSelecao) {
+            if (id === 'el-diam') {
+              const sel = $(id);
+              let melhor = null, melhorDiff = Infinity;
+              for (let i = 0; i < sel.options.length; i++) {
+                const d = Math.abs(Number(sel.options[i].value) - config[k]);
+                if (d < melhorDiff) { melhorDiff = d; melhor = sel.options[i].value; }
+              }
+              if (melhorDiff <= 0.05) sel.value = melhor;
+            } else {
+              $(id).value = config[k];
+            }
+          }
       });
       eletrodoCarregado = true;
       if (aplicarSelecao) eletrodoEditado = false;
@@ -2369,6 +2466,75 @@ return resp({ status: 'ok', mock: true });
     });
     async function jget(u){ const r = await fetch(u, {cache:'no-store'}); return r.json(); }
     async function jpost(u,b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b||{})}); return r.json(); }
+
+    // Calibração DAC: os pontos ficam no navegador (localStorage), evitando
+    // escritas repetidas na flash do ESP durante a varredura.
+    const DAC_LOG_KEY = 'ionizador_dac_cal_v1';
+    let dacSyncSuspensoAte = 0;
+    let dacPontos = [];
+    let dacUltimoCodigoVarredura = -1;
+    function dacMarcarEdicao(){ dacSyncSuspensoAte = Date.now() + 10000; }
+    try { dacPontos = JSON.parse(localStorage.getItem(DAC_LOG_KEY) || '[]'); if (!Array.isArray(dacPontos)) dacPontos = []; } catch(e) { dacPontos = []; }
+    function dacRenderizarPontos(){
+      const count = $('dac-log-count'), latest = $('dac-log-latest');
+      if (count) count.textContent = String(dacPontos.length);
+      if (latest) latest.textContent = dacPontos.length
+        ? dacPontos.slice(-5).reverse().map(p => '#' + p.codigo + ' → ' + p.estimada.toFixed(3) + ' V; medida ' + (p.medida == null ? '—' : p.medida.toFixed(3) + ' V')).join(' | ')
+        : 'Nenhum ponto registrado.';
+    }
+    function dacRegistrar(s, medida){
+      if (!s || !s.ativo) return;
+      dacPontos.push({data:new Date().toISOString(), codigo:Number(s.codigo), gpio:Number(s.tensao_gpio_nominal_v || 0), estimada:Number(s.tensao_estimada_v), medida:medida == null || !Number.isFinite(medida) ? null : medida});
+      if (dacPontos.length > 512) dacPontos = dacPontos.slice(-512);
+      try { localStorage.setItem(DAC_LOG_KEY, JSON.stringify(dacPontos)); } catch(e) {}
+      dacRenderizarPontos();
+    }
+    async function dacLerStatus(){
+      try {
+        const s = await jget('/api/eng/dac');
+        $('dac-status').textContent = s.varredura ? 'Varredura ativa (' + s.estado + ')' : s.ativo ? 'Ativo (' + s.estado + ')' : 'Inativo (' + s.estado + ')';
+        $('dac-code-live').textContent = s.codigo;
+        $('dac-voltage-live').textContent = Number(s.tensao_estimada_v).toFixed(3);
+        const slider = $('dac-code-slider'), manual = $('dac-code-input');
+        if (Date.now() >= dacSyncSuspensoAte && document.activeElement !== slider && document.activeElement !== manual) {
+          slider.value = s.codigo; manual.value = s.codigo;
+        }
+        if (s.varredura && Number(s.codigo) !== dacUltimoCodigoVarredura) {
+          dacRegistrar(s, null); dacUltimoCodigoVarredura = Number(s.codigo);
+        }
+      } catch(e) { $('dac-status').textContent = 'Sem comunicação'; }
+    }
+    async function dacEnviar(corpo){
+      const r = await fetch('/api/eng/dac', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(corpo)});
+      const d = await r.json();
+      if (!r.ok) { await showAlert(d.mensagem || 'Comando DAC recusado.'); return null; }
+      return d;
+    }
+    async function dacIniciar(){ const d = await dacEnviar({acao:'iniciar'}); if (d) { dacUltimoCodigoVarredura=-1; await dacLerStatus(); } }
+    async function dacAplicarManual(){
+      const codigo = Math.max(0, Math.min(255, parseInt($('dac-code-input').value,10)||0));
+      const d = await dacEnviar({acao:'definir', codigo});
+      if (d) { dacSyncSuspensoAte=0; await dacLerStatus(); dacRegistrar(d, null); }
+    }
+    async function dacIniciarVarredura(){
+      const d = await dacEnviar({acao:'varrer', inicio:0, fim:255, passo:1, intervalo_ms:500});
+      if (d) { dacUltimoCodigoVarredura=-1; await dacLerStatus(); }
+    }
+    async function dacPararVarredura(){ const d = await dacEnviar({acao:'parar'}); if (d) await dacLerStatus(); }
+    async function dacEncerrar(){ const d = await dacEnviar({acao:'encerrar'}); if (d) await dacLerStatus(); }
+    async function dacRegistrarPonto(){
+      try { const s = await jget('/api/eng/dac'); const v = $('dac-v-measured').value.trim(); dacRegistrar(s, v === '' ? null : Number(v)); }
+      catch(e) { await showAlert('Não foi possível ler o estado atual do DAC.'); }
+    }
+    function dacExportarCsv(){
+      const linhas = ['Data_ISO;Codigo_DAC;Tensao_GPIO_Nominal_V;Tensao_No_Divisor_Estimada_V;Tensao_No_Divisor_Medida_V'];
+      dacPontos.forEach(p => linhas.push(p.data + ';' + p.codigo + ';' + (p.gpio || 0).toFixed(4) + ';' + p.estimada.toFixed(4) + ';' + (p.medida == null ? '' : p.medida.toFixed(4))));
+      const url = URL.createObjectURL(new Blob(['\uFEFF' + linhas.join('\r\n')], {type:'text/csv;charset=utf-8'}));
+      const a = document.createElement('a'); a.href=url; a.download='calibracao_dac_gpio25.csv'; a.click(); URL.revokeObjectURL(url);
+    }
+    dacRenderizarPontos();
+    dacLerStatus();
+    setInterval(dacLerStatus, 200);
 
     async function toggleLock(){
       const b = $('btn-lock');
@@ -2421,8 +2587,6 @@ return resp({ status: 'ok', mock: true });
     async function salvarProtecoes(padrao){
       const corpo = padrao ? {padrao_fabrica: true} : {
         corrente_max_a: parseFloat($('prot-imax').value)||0,
-        tensao_min_v: parseFloat($('prot-vmin').value)||0,
-        tensao_max_v: parseFloat($('prot-vmax').value)||0,
         temp_max_c: parseFloat($('prot-tmax').value)||0,
         temp_autoreset_c: parseFloat($('prot-trst').value)||0,
         sensor_freeze_s: parseInt($('prot-frz').value)||0,
@@ -2467,11 +2631,12 @@ return resp({ status: 'ok', mock: true });
       const volumeSim = num('el-volume-sim', 0);
       const volumeCalc = volumeSim > 0 ? volumeSim : (est && est.volume_litros > 0 ? est.volume_litros : 0);
       if (volumeCalc > 0) q += '&volume_l=' + volumeCalc;
+      q += '&gap_mm=' + num('el-gap', 20) +
+           '&fonte_v=' + num('el-fonte', 12) +
+           '&kappa_ms=' + (num('el-kappa', 1500) / 1000) +
+           '&e0_celula_v=' + num('el-e0', 1.0);
       const correnteProjeto = num('el-corrente-projeto', 0);
       if (correnteProjeto > 0) q += '&corrente_projeto_a=' + correnteProjeto;
-      q += '&gap_mm=' + num('el-gap', 20) +
-           '&fonte_v=' + num('el-fonte', 24) +
-           '&kappa_ms=' + num('el-kappa', 2.0);
       let r = null;
       try {
         const resp = await fetch('/api/eng/eletrodo/calc?' + q, {cache:'no-store'});
@@ -2487,27 +2652,36 @@ return resp({ status: 'ok', mock: true });
       }
       elRec = r;
       const vu = $('el-vol-usado'); if (vu) vu.textContent = Math.round(r.volume_litros).toLocaleString('pt-BR') + ' L';
-      const jOk1 = r.j_demanda_ma_cm2 <= 10 ? '✅' : '⚠️';
-      const jOk2 = r.j_ok ? '✅' : '⚠️ J alta!';
+      const jOk1 = r.j_demanda_ma_cm2 <= r.j_limite_ma_cm2 ? '✅' : '⚠️';
+      const jOk2 = r.j_recomendado_ma_cm2 <= r.j_limite_ma_cm2 ? '✅' : '⚠️ J alta!';
 
+      const fonteInicialAviso = !r.fonte_inicial_ok ? '<div class="aviso">⚠️ Fonte não cobre a corrente inicial com eletrodo novo (duty > 90%): reduza bitola/pares ou aumente a fonte.</div>' : '';
+      const horasAlerta = r.inicial_horas_alerta ? '<div class="aviso">⚠️ Fase inicial estimada em mais de 84 h (> 2 semanas @ 6 h/dia): considere aumentar corrente ou pares/bitola.</div>' : '';
       const fonteAviso = !r.fonte_ok ? '<div class="aviso">⚠️ Fonte de ' + r.fonte_v.toFixed(0) + ' V não cobre essa corrente no pior caso (eletrodo envelhecido, duty > 90%): reduza corrente ou aumente pares/bitola.</div>' : '';
       const demandaAviso = !r.demanda_ok ? '<div class="aviso">⚠️ Nas ' + r.h_bomba.toFixed(1) + ' h/dia a capacidade não cobre a demanda de manutenção. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia de bomba na corrente da fase inicial — ou aumente pares/bitola.</div>' : '';
-      const jAltaAviso = !r.j_ok ? '<div class="aviso">⚠️ Densidade de corrente acima de 10 mA/cm² na fase inicial: aumente a área (pares/bitola).</div>' : '';
+      const jAltaAviso = r.j_recomendado_ma_cm2 > r.j_limite_ma_cm2 ? '<div class="aviso">⚠️ Densidade de corrente inicial acima do limite configurado: aumente a área efetiva (pares/bitola) ou reduza a corrente.</div>' : '';
+      const deficitAviso = r.demanda_deficit_g_dia > 0.01 ? '<div class="aviso">⚠️ Déficit de manutenção com fonte limitada: faltam ' + r.demanda_deficit_g_dia.toFixed(1) + ' g/dia (corrente viável: ' + r.corrente_manutencao_max_a.toFixed(2) + ' A).</div>' : '';
       el.innerHTML =
-        (r.limite_corrente_simulado ? '<div class="aviso">SIMULAÇÃO: limite de corrente de projeto; não representa capacidade da placa atual.</div>' : '') +
+        '<div class="row"><span>Área geométrica × fator efetivo:</span><strong>' + r.area_barra_cm2.toFixed(1) + ' × ' + r.area_efetiva_pct.toFixed(0) + '% cm²/barra</strong></div>' +
+        (r.limite_corrente_simulado ? '<div class="aviso">SIMULAÇÃO de corrente de projeto: ' + r.corrente_maxima_a.toFixed(2) + ' A máx. Isso não altera o limite atual do firmware.</div>' : '') +
         `<div class="row"><span>Eletrodo (${r.pares} par(es), ${r.area_anodo_cm2.toFixed(0)} cm² anódicos):</span><strong>${r.massa_util_g.toFixed(0)} g úteis</strong></div>` +
         '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
         '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
-        '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial</div>' +
-        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM ' + r.pwm_recomendado_pct.toFixed(0) + '%</div>' +
+        '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial — eletrodo novo</div>' +
+        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM equivalente: ' + r.pwm_inicial_pct.toFixed(0) + '%</div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">PWM equivalente = corrente calculada ÷ corrente nominal do PID; não é o duty da fonte.</div>' +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Duty elétrico estimado da fonte: ' + r.duty_inicial_pct.toFixed(0) + '% (limite de cálculo 90%; parcela fixa da célula ' + r.e0_celula_v.toFixed(1) + ' V) ' + (r.fonte_inicial_ok ? '✅' : '⚠️') + '</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">' + r.corrente_recomendada_a.toFixed(2) + ' A → J=' + r.j_recomendado_ma_cm2.toFixed(1) + ' mA/cm² ' + jOk2 + '</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas para atingir ' + r.ppm_alvo.toFixed(2) + ' ppm: <strong>' + r.horas_fase_inicial.toFixed(1) + ' h</strong> acumuladas</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">PPM inicial estimado: ' + r.ppm_atual.toFixed(3) + ' ppm</div>' +
         '<div style="display:flex; gap:8px; margin-top:8px;"><button class="act" onclick="aplicarEletrodo(\'inicial\')" style="flex:1; margin:0;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bolt"></use></svg> Aplicar FASE INICIAL</button></div>' +
         '</div>' +
+        horasAlerta +
         '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
-        '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção</div>' +
-        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--success-text); margin-top:4px;">PWM ' + r.pwm_demanda_pct.toFixed(0) + '%</div>' +
+        '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção — resistência envelhecida estimada</div>' +
+        '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--success-text); margin-top:4px;">' + (r.demanda_ok ? 'PWM equivalente: ' + r.pwm_demanda_pct.toFixed(0) + '%' : 'PWM aplicável: não viável') + '</div>' +
+        (!r.demanda_ok ? '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">O PWM fica indisponível porque o cenário não atende à demanda dentro dos limites calculados de corrente, tensão, densidade J ou faixa controlável.</div>' : '') +
+        '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Duty elétrico (R envelhecido): ' + r.duty_manutencao_pct.toFixed(0) + '% ' + (r.manutencao_fonte_ok ? '✅' : '⚠️') + '</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">' + r.corrente_demanda_a.toFixed(2) + ' A → J=' + r.j_demanda_ma_cm2.toFixed(1) + ' mA/cm² ' + jOk1 + '</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas de bomba/dia: <strong>' + r.h_bomba.toFixed(1) + ' h</strong></div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Dosagem / demanda: <strong>' + r.capacidade_g_dia.toFixed(1) + ' / ' + r.demanda_g_dia.toFixed(1) + ' g/dia ' + (r.demanda_ok ? '✅' : '⚠️') + '</strong></div>' +
@@ -2516,14 +2690,14 @@ return resp({ status: 'ok', mock: true });
         '</div>' +
         '</div>' +
         '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px; margin-top:8px;">' +
-        '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700; margin-bottom:6px;">⚡ Elétrico (duty máx. p/ PID: 90%)</div>' +
+        '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700; margin-bottom:6px;">⚡ Estimativa elétrica (fonte ' + r.fonte_v.toFixed(0) + ' V; duty máximo do conversor considerado: 90%)</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Fonte R: <strong>' + (r.fonte_resistencia === 'medido_pior_caso' ? 'medido (pior caso)' : 'teórico (fallback)') + '</strong></div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Eletrodo novo / atual: <strong>' + r.tensao_nova_v.toFixed(1) + ' V</strong> → duty <strong>' + r.duty_novo_pct.toFixed(0) + '%</strong> ' + (r.fonte_nova_ok ? '✅' : '⚠️') + '</div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Envelhecido (R ×1,5): <strong>' + r.tensao_prevista_v.toFixed(1) + ' V</strong> → duty <strong>' + r.duty_previsto_pct.toFixed(0) + '%</strong> ' + (r.fonte_ok ? '✅' : '⚠️') + ' <span style="font-size:0.65rem; color:var(--text-subtle);">reserva manutenção</span></div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">R base: <strong>' + r.resistencia_base_ohm.toFixed(1) + ' Ω</strong> → R envelhecido: <strong>' + r.resistencia_estimada_ohm.toFixed(1) + ' Ω</strong></div>' +
         '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Polaridades: dir <strong>' + r.resistencia_direta_ohm.toFixed(1) + ' Ω</strong> / rev <strong>' + r.resistencia_reversa_ohm.toFixed(1) + ' Ω</strong> | limitante: <strong>' + r.polaridade_limitante + '</strong></div>' +
         '</div>' +
-        fonteAviso + demandaAviso + jAltaAviso +
+        fonteInicialAviso + horasAlerta + fonteAviso + demandaAviso + jAltaAviso + deficitAviso +
         '<div class="aviso">O tempo da fase inicial é estimado em horas acumuladas com corrente aplicada; não é o tempo diário da bomba. As horas de bomba/dia servem somente ao cálculo de manutenção. Confirme o PPM com o kit de teste.</div>';
       el.style.display = 'grid';
     }
@@ -2791,8 +2965,14 @@ return resp({ status: 'ok', mock: true });
     async function registrarMedicao(){
       const ppm = parseFloat($('cu-novo').value);
       if (!(ppm >= 0)) { await showAlert('Informe o ppm medido no kit de teste.'); return; }
-      await jpost('/api/eng/cobre', {ppm_medido: ppm});
+      const corpo = {ppm_medido: ppm};
+      [['eng-cu-ph','ph'],['eng-cu-alk','alcalinidade_mg_l'],['eng-cu-cl','cloro_livre_mg_l'],
+       ['eng-cu-temp','temperatura_agua_c'],['eng-cu-hard','dureza_calcio_mg_l']].forEach(([id,key]) => {
+        const v = parseFloat($(id).value); if (Number.isFinite(v)) corpo[key] = v;
+      });
+      await jpost('/api/eng/cobre', corpo);
       $('cu-novo').value = '';
+      ['eng-cu-ph','eng-cu-alk','eng-cu-cl','eng-cu-temp','eng-cu-hard'].forEach(id => $(id).value = '');
       await showAlert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
       lerEstado();
     }
@@ -2873,6 +3053,18 @@ return resp({ status: 'ok', mock: true });
     }
 
     async function lerEstado(){
+      if (Date.now() - ultimoStatusLogsMs >= 30000) {
+        ultimoStatusLogsMs = Date.now();
+        try {
+          const l = await jget('/api/eng/logs/status');
+          const el = $('diag-log-status');
+          if (el) el.textContent = l.montado
+            ? (l.resumos + ' resumos de 5 min / ' + l.eventos + ' eventos (limite 128); ' + Math.round(l.bytes_livres / 1024) + ' KiB livres; perdidos/erros ' + (l.descartes_fila + l.erros_escrita))
+            : 'SPIFFS indisponivel';
+        } catch(e) {
+          const el = $('diag-log-status'); if (el) el.textContent = 'Sem comunicacao';
+        }
+      }
       try { est = await jget('/api/estado'); } catch(e){}
       try { diag = await jget('/api/eng/diagnostico'); } catch(e){}
 
@@ -2887,6 +3079,7 @@ return resp({ status: 'ok', mock: true });
         if (est.potencia_habilitada) { b.className='btn-lock unlocked'; setTablerLabel(b, 'bolt', 'POTÊNCIA: LIBERADO'); }
         else { b.className='btn-lock locked'; setTablerLabel(b, 'lock', 'POTÊNCIA: BLOQUEADO (DRY-RUN)'); }
         $('st-bomba').textContent = est.bomba_ligada ? 'LIGADA' : 'DESLIGADA';
+        $('st-xl4015').textContent = est.xl4015_rele_ligado ? 'LIGADO' : 'DESLIGADO';
         const btnResetFalha = $('btn-reset-falha');
         const temFalha = (est.estado === 'FAULT') || !!(est.falha_codigo);
         if (btnResetFalha) btnResetFalha.style.display = temFalha ? 'block' : 'none';
@@ -2936,6 +3129,7 @@ return resp({ status: 'ok', mock: true });
       try {
         const p = await jget('/api/eng/pid');
         $('p-alvo').textContent = (p.pwm_alvo_pct != null) ? p.pwm_alvo_pct : '—';
+        $('p-rampa').textContent = (p.pwm_rampa_pct != null) ? p.pwm_rampa_pct : '—';
         $('p-atual').textContent = (p.pwm_atual_pct != null) ? p.pwm_atual_pct : '—';
         $('p-iest').textContent = (p.corrente_estimada_a != null) ? p.corrente_estimada_a.toFixed(3) : '—';
         $('p-ireal').textContent = (p.corrente_real_a != null) ? p.corrente_real_a.toFixed(3) : '—';
@@ -2978,7 +3172,7 @@ return resp({ status: 'ok', mock: true });
       } catch(e){}
       try {
         const pr = await jget('/api/eng/protecoes');
-        [['prot-imax','corrente_max_a'],['prot-vmin','tensao_min_v'],['prot-vmax','tensao_max_v'],
+        [['prot-imax','corrente_max_a'],
          ['prot-tmax','temp_max_c'],['prot-trst','temp_autoreset_c'],['prot-frz','sensor_freeze_s'],
          ['prot-bfb','bomba_feedback_s'],['prot-trate','term_rate_c_min'],['prot-tabs','term_abs_c'],
          ['prot-tbase','term_margem_c'],['prot-timin','term_imin_a'],['prot-jalvo','eletrodo_j_alvo'],

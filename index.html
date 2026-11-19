@@ -1522,6 +1522,17 @@
       </div>
       <p style="color:var(--muted); font-size:0.7rem; margin-bottom:10px; line-height:1.4;">Registre o resultado do kit para acompanhar o cobre da água.</p>
 
+      <details style="margin:0 0 8px; color:var(--muted); font-size:0.68rem;">
+        <summary>Contexto opcional da água</summary>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:7px;">
+          <input type="number" id="cu-ctx-ph" min="0" max="14" step="0.1" placeholder="pH">
+          <input type="number" id="cu-ctx-alk" min="0" max="2000" step="1" placeholder="Alcalinidade mg/L">
+          <input type="number" id="cu-ctx-cl" min="0" max="20" step="0.1" placeholder="Cloro livre mg/L">
+          <input type="number" id="cu-ctx-temp" min="0" max="60" step="0.1" placeholder="Água °C">
+          <input type="number" id="cu-ctx-hard" min="0" max="2000" step="10" placeholder="Dureza cálcica mg/L">
+        </div>
+      </details>
+
       <div style="display:grid; grid-template-columns:1fr auto; gap:8px; margin-bottom:12px; padding:10px; border:1px solid var(--success-border); border-radius:10px; background:var(--success-bg);">
         <input type="number" id="inp-cu-medicao" step="0.01" min="0" max="5" placeholder="PPM medido no kit" style="text-align:center; font-size:1rem;">
         <button class="btn-act" onclick="registrarMedicaoCobre()" style="background:var(--success-border); color:#fff; font-weight:800; padding:10px 16px;">
@@ -1572,12 +1583,10 @@
       <div class="row">
         <span>Bitola da barra:</span>
         <select id="calc-diam" style="width:170px; background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;">
-          <option value="6.35">1/8" (6,35 mm)</option>
           <option value="9.5">3/8" (9,5 mm)</option>
           <option value="12.7">1/2" (12,7 mm)</option>
           <option value="15.875" selected>5/8" (15,9 mm)</option>
           <option value="19.1">3/4" (19,1 mm)</option>
-          <option value="25.4">1" (25,4 mm)</option>
         </select>
       </div>
       <div class="row">
@@ -1587,6 +1596,14 @@
       <div class="row">
         <span>Pares de eletrodos (2 barras/par):</span>
         <div style="width:110px;"><input type="number" id="calc-pares" min="1" max="8" step="1" value="1" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
+      </div>
+      <div class="row">
+        <span>Volume para simulação (L, vazio = configurado):</span>
+        <div style="width:140px;"><input type="number" id="calc-volume-sim" min="1000" max="1000000" step="1000" placeholder="volume configurado" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
+      </div>
+      <div class="row">
+        <span>Área imersa efetivamente ativa (%):</span>
+        <div style="width:110px;"><input type="number" id="calc-area-efetiva" min="1" max="100" step="5" value="100" style="background:var(--surface); border:1px solid var(--border); color:var(--text); border-radius:10px; padding:8px 10px; font-size:0.88rem;"></div>
       </div>
 
       <div class="row">
@@ -1760,6 +1777,8 @@
     var gapMm = parseFloat(qget(q, 'gap_mm', 20));
     var fonteV = parseFloat(qget(q, 'fonte_v', 24));
     var kappaMs = parseFloat(qget(q, 'kappa_ms', 2.0));
+    var areaPct = parseFloat(qget(q, 'area_efetiva_pct', 100));
+    var correnteProjeto = parseFloat(qget(q, 'corrente_projeto_a', -1));
     var ppmAtual = D.cu.medPpm >= 0 ? D.cu.medPpm : 0;
     if (isNaN(diam) || diam <= 2) diam = D.eletrodo.diam;
     if (isNaN(comp) || comp < 50) comp = D.eletrodo.comp;
@@ -1771,6 +1790,7 @@
     if (isNaN(gapMm) || gapMm <= 0) gapMm = 20;
     if (isNaN(fonteV) || fonteV <= 0) fonteV = 24;
     if (isNaN(kappaMs) || kappaMs <= 0) kappaMs = 2.0;
+    if (isNaN(areaPct) || areaPct <= 0 || areaPct > 100) areaPct = 100;
     if (pares > 8) pares = 8;
     if (diam > 60 || comp > 600) {
       return { ok: false, motivo: 'bitola fora de 2-60 mm ou comprimento fora de 50-600 mm',
@@ -1779,32 +1799,44 @@
     var dCm = diam/10, lCm = comp/10;
     var areaBarra = Math.PI*dCm*lCm + 2*Math.PI*(dCm/2)*(dCm/2);
     var massaBarra = Math.PI*(dCm/2)*(dCm/2)*lCm*8.96;
-    var areaAnodo = areaBarra*pares;
-    var massaUtil = 2*pares*massaBarra*0.85;
+    var areaAnodo = areaBarra*pares*areaPct/100;
+    var massaUtil = 2*pares*massaBarra*0.50;
     var inom = (D.pid && D.pid.inom) ? D.pid.inom : 1.2;
-    var iRec = Math.min(3, Math.max(0.3, 8*areaAnodo/1000));
+    var simCorrente = correnteProjeto > 0;
+    var iMaxCtrl = simCorrente ? Math.min(3, correnteProjeto) : Math.min(3, inom, (D.prot && D.prot.imax) ? D.prot.imax : 1.8);
+    var iRec = Math.min(iMaxCtrl, Math.max(0.3, 8*areaAnodo/1000));
     var jRec = iRec*1000/areaAnodo;
     var jAtual = inom*1000/areaAnodo;
-    var pwmRec = Math.max(1, Math.min(100, iRec/inom*100));
+    var pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
+    var kappa = kappaMs/1000; // mS/cm -> S/cm
+    var areaFrontal = dCm * lCm;
+    var rCelulaNovo = (gapMm/10) / (areaFrontal * kappa) / pares;
+    var rCelula = rCelulaNovo * 1.5;
+    var iTarget = iRec;
+    var iMaxFonteNovo = Math.max(0, (0.9*fonteV - 1.5) / rCelulaNovo);
+    var iMaxFonteVelho = Math.max(0, (0.9*fonteV - 1.5) / rCelula);
+    var iInicial = Math.min(iRec, iMaxFonteNovo);
+    var fonteInicialOk = iTarget <= iMaxFonteNovo + 0.001;
+    iRec = iInicial;
+    jRec = iRec*1000/areaAnodo;
+    pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
     var massaInicial = Math.max(0, ppmAl-ppmAtual)*(volL/1000);
     var taxaInicialGh = iRec*1.185*D.cu.ef;
     var horasFaseInicial = taxaInicialGh > 0.01 ? massaInicial/taxaInicialGh : 0;
     var demanda = decay/100*ppmAl*(volL/1000);
-    var capDia = iRec*hDia*1.185*D.cu.ef;
-    var iDem = demanda > 0 ? Math.min(3, demanda/(hDia*1.185*D.cu.ef)) : 0;
+    var iDem = demanda > 0 ? demanda/(hDia*1.185*D.cu.ef) : 0;
     var jDem = iDem*1000/areaAnodo;
-    var pwmDem = iDem > 0 ? Math.max(0, Math.min(100, iDem/inom*100)) : 0;
-    var capHora = iRec*1.185*D.cu.ef;
+    var iMaxEntregavel = Math.min(iMaxCtrl, iMaxFonteVelho);
+    var iDemReal = Math.min(iDem, iMaxEntregavel);
+    var pwmDem = iDemReal > 0 ? Math.max(0, iDemReal/inom*100) : 0;
+    var capDia = Math.min(iRec, iMaxEntregavel)*hDia*1.185*D.cu.ef;
+    var capMaxDia = iMaxEntregavel*hDia*1.185*D.cu.ef;
+    var capHora = Math.min(iRec, iMaxEntregavel)*1.185*D.cu.ef;
     var horasNec = capHora > 0 ? demanda/capHora : 0;
-    var consumo = (demanda > 0 && demanda <= capDia) ? demanda : capDia;
+    var consumo = (demanda > 0 && demanda <= capMaxDia) ? demanda : capMaxDia;
     var vidaDias = consumo > 0.01 ? massaUtil/consumo : 0;
 
     // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
-    var kappa = kappaMs/1000; // mS/cm -> S/cm
-    var areaFrontal = dCm * lCm; // cm² de um eletrodo voltado ao outro
-    var r1par = (gapMm/10) / (areaFrontal * kappa); // 1 par, em Ω
-    var rCelula = r1par / pares * 1.5; // pares em paralelo + fator envelhecimento ×1,5
-    var rCelulaNovo = r1par / pares; // cenário eletrodo novo (sem fator ×1,5)
     var iManut = iDem > 0.001 ? iDem : iRec;
     var vNec = 1.5 + iManut * rCelula; // E0=1,5V + I×R
     var dutyPrev = (vNec / fonteV) * 100;
@@ -1814,13 +1846,21 @@
     var fonteNovoOk = dutyNovo <= 90;
 
     return { ok: true, diam_mm: r2(diam), comp_mm: Math.round(comp), pares: pares,
+      area_efetiva_pct: areaPct, limite_corrente_simulado: simCorrente,
+      pwm_inicial_pct: Math.round(pwmRec), fonte_inicial_ok: fonteInicialOk,
+      duty_inicial_pct: r2((1.5+iInicial*rCelulaNovo)/fonteV*100),
+      corrente_maxima_a: r2(iMaxEntregavel), corrente_manutencao_max_a: r2(iMaxEntregavel),
+      capacidade_maxima_g_dia: r2(capMaxDia), diferenca_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      demanda_deficit_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      duty_manutencao_pct: Math.round(dutyPrev), manutencao_fonte_ok: fonteOk,
       area_barra_cm2: r1(areaBarra), massa_barra_g: Math.round(massaBarra),
       area_anodo_cm2: r1(areaAnodo), massa_util_g: Math.round(massaUtil),
       corrente_recomendada_a: r2(iRec), pwm_recomendado_pct: Math.round(pwmRec),
       corrente_demanda_a: r2(iDem), pwm_demanda_pct: Math.round(pwmDem), j_demanda_ma_cm2: r1(jDem),
-      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jRec <= 10,
+      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jDem <= 10,
       ppm_atual: r3(ppmAtual), horas_fase_inicial: r2(horasFaseInicial),
-      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda), demanda_ok: capDia >= demanda,
+      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda),
+      demanda_ok: iDem <= iMaxEntregavel+0.001 && jDem <= 10 && (iDem >= 0.05 || iDem <= 0.001),
       horas_necessarias: r1(horasNec),
       vida_dias: Math.round(vidaDias), vida_meses: r1(vidaDias/30.44),
       volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay,
@@ -2372,6 +2412,7 @@ return resp({ status: 'ok', mock: true });
       AGENDADO: 'Opera apenas nas janelas semanais programadas.'
     };
     let modoUsuarioUI = 'ACOMPANHA_BOMBA';
+    let modoPendenteUI = '';
 
     function atualizarModoUI(modo) {
       if (!modo || !MODO_NOMES[modo]) return;
@@ -2390,6 +2431,14 @@ return resp({ status: 'ok', mock: true });
       }
     }
 
+    function atualizarTransicaoModoUI(destino) {
+      modoPendenteUI = MODO_NOMES[destino] ? destino : '';
+      ['modo-btn-acompanha', 'modo-btn-agendado'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !!modoPendenteUI;
+      });
+    }
+
     // =========================================================================
     // FAIXA DE STATUS DE OPERAÇÃO - Mostra se está ionizando em QUALQUER modo
     // =========================================================================
@@ -2406,6 +2455,8 @@ return resp({ status: 'ok', mock: true });
       const pwmAtual = d.corrente_atual_pct !== undefined ? d.corrente_atual_pct : (d.pwm_atual || 0);
       const potenciaAplicada = d.potencia_aplicada === true;
       const bombaLig = d.bomba_ligada !== undefined ? d.bomba_ligada : false;
+      const xl4015Ligado = d.xl4015_rele_ligado === true;
+      const detalheXL4015 = 'Relé XL4015 ' + (xl4015Ligado ? 'ligado' : 'desligado');
       const bombaExternaLig = d.bomba_externa_ligada === true;
       const modoAcompPct = d.modo_acompanha_pct !== undefined ? d.modo_acompanha_pct : 100;
       const detalheBomba = 'Saída da bomba auxiliar ' + (bombaLig ? 'ligada' : 'desligada');
@@ -2435,6 +2486,20 @@ return resp({ status: 'ok', mock: true });
       let icon = 'plug-connected';
       let text = '';
       let detail = '';
+
+      if (d.transicao_modo === true && MODO_NOMES[d.modo_pendente]) {
+        icon = 'arrows-left-right';
+        text = 'Trocando para ' + MODO_NOMES[d.modo_pendente];
+        detail = 'Encerrando o modo atual com rampa e pós-purga · ' + detalheXL4015;
+        box.style.display = 'block';
+        box.classList.toggle('ionizando', false);
+        box.classList.toggle('status-fault', estado === 'FAULT');
+        stateEl.textContent = 'TROCANDO MODO';
+        iconEl.innerHTML = tablerIcon(icon, 20);
+        textEl.textContent = text;
+        detailEl.textContent = detail;
+        return;
+      }
 
       if (manualAtivoUI) {
         icon = 'player-play';
@@ -2470,13 +2535,14 @@ return resp({ status: 'ok', mock: true });
       }
 
       if (detalhePotencia) detail += (detail ? ' · ' : '') + detalhePotencia;
+      detail += (detail ? ' · ' : '') + detalheXL4015;
       iconEl.innerHTML = tablerIcon(icon, 20);
       textEl.textContent = text;
       detailEl.textContent = detail;
     }
 
     async function selecionarModo(modo) {
-      if (modo === modoUsuarioUI) return;
+      if (modoPendenteUI || modo === modoUsuarioUI) return;
 
       // A confirmação é obrigatória ao entrar ou sair de Acompanha a Bomba.
       if (modo === 'ACOMPANHA_BOMBA') {
@@ -2501,7 +2567,8 @@ return resp({ status: 'ok', mock: true });
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok) { exibirToast(d.mensagem || ('Falha ao mudar de modo (HTTP ' + res.status + ')'), 'erro'); return; }
-        atualizarModoUI(d.modo || modo);
+        atualizarModoUI(d.modo || modoUsuarioUI);
+        atualizarTransicaoModoUI(d.modo_pendente || '');
 
         // Auto-navegação para aba correspondente ao modo
         const abaPorModo = { AGENDADO: 'semanal' };
@@ -2509,7 +2576,9 @@ return resp({ status: 'ok', mock: true });
           trocarAba(abaPorModo[modo]);
         }
 
-        exibirToast('Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
+        exibirToast(d.transicao_modo
+          ? 'Transição solicitada. O modo novo inicia após rampa e pós-purga.'
+          : 'Modo alterado: ' + MODO_NOMES[modo], 'sucesso');
         setTimeout(atualizarDados, 400);
       } catch (e) {
         exibirToast('Sem comunicação com o ESP32.', 'erro');
@@ -3390,6 +3459,11 @@ return resp({ status: 'ok', mock: true });
     // BLOCO 1B: POLLING RESILIENTE COM CONTROLE DE TIMEOUT E ANTI-TRAVAMENTO
     // =========================================================================
     let primeiraCarga = true;
+    // Contador de falhas consecutivas do /api/estado. Se exceder o limite, o
+    // overlay de carregamento é forçado a sumir para nunca travar a UI, mesmo
+    // com o ESP32 em FAULT ou com JSON truncado.
+    let falhasEstadoConsecutivas = 0;
+    const FALHAS_ESTADO_LIMITE = 12; // ~12 s de polling a 1 s
 
     async function atualizarDados() {
       if (atualizacaoEmAndamento) return; // Evita empilhamento de requisições
@@ -3414,6 +3488,7 @@ return resp({ status: 'ok', mock: true });
         // Marca timestamp de sucesso para o indicador de conexão
         ultimaAtualizacaoSucesso = Date.now();
         atualizarIndicadorConexao();
+        falhasEstadoConsecutivas = 0;
 
         // Na primeira carga bem-sucedida, esconde o overlay de carregamento
         if (primeiraCarga) {
@@ -3449,22 +3524,29 @@ return resp({ status: 'ok', mock: true });
 
         // Atualização dos elementos
         if (d.modo) atualizarModoUI(d.modo);
+        atualizarTransicaoModoUI(d.modo_pendente || '');
 
         // ---- FAIXA DE STATUS DE OPERAÇÃO (todos os modos) ----
         atualizarStatusOperacao(d);
 
         // ---- IONIZANDO GLOBAL (para badge no topo) ----
-        ionizandoUI = (pwmAtual > 0) ||
-          ['RAMPA_SUBIDA', 'RUNNING', 'ESTABILIZANDO', 'SONDAGEM', 'PRE_BOMBA'].includes(d.estado || 'OFF');
+        ionizandoUI = d.potencia_aplicada === true && pwmAtual > 0 &&
+          ['RAMPA_SUBIDA', 'RUNNING', 'RAMPA_DESCIDA'].includes(d.estado || 'OFF');
 
         atualizarWifiIcon(d.rssi_dbm !== undefined ? Number(d.rssi_dbm) : 0,
                           d.wifi_conectado !== undefined ? !!d.wifi_conectado : false);
         atualizarDiaHora();
 
         // ---- AVISO PASSIVO: potência bloqueada (somente Engenharia libera) ----
+        const elDetalhe = document.getElementById('status-op-detail');
+        const msgBloqueio = ' · Potência bloqueada pelo firmware — libere na página de Engenharia';
+        const msgLiberada = ' · Potência liberada pelo firmware';
         if (potHab === false) {
-          const d = document.getElementById('status-op-detail');
-          if (d) d.textContent += ' · Potência bloqueada (dry-run) — libere na página de Engenharia';
+          if (elDetalhe && !elDetalhe.textContent.includes(msgBloqueio)) elDetalhe.textContent += msgBloqueio;
+          if (elDetalhe) elDetalhe.textContent = elDetalhe.textContent.replace(msgLiberada, '');
+        } else if (elDetalhe) {
+          elDetalhe.textContent = elDetalhe.textContent.replace(msgBloqueio, '');
+          if (!elDetalhe.textContent.includes(msgLiberada)) elDetalhe.textContent += msgLiberada;
         }
 
         // Status da célula para o usuário final (sem expor Ω bruto)
@@ -3562,6 +3644,15 @@ return resp({ status: 'ok', mock: true });
       } catch (erro) {
         console.warn("[HEARTBEAT] Falha no polling de estado:", erro.message || erro);
         atualizarIndicadorConexao();
+        falhasEstadoConsecutivas++;
+        if (falhasEstadoConsecutivas >= FALHAS_ESTADO_LIMITE) {
+          primeiraCarga = false;
+          const overlay = document.getElementById('loading-overlay');
+          if (overlay) {
+            overlay.classList.add('fade-out');
+            setTimeout(() => { overlay.style.display = 'none'; }, 400);
+          }
+        }
       } finally {
         atualizacaoEmAndamento = false;
       }
@@ -3688,6 +3779,28 @@ return resp({ status: 'ok', mock: true });
     // ========================================================================
     let cuHistoricoVisivel = false;
 
+    async function registrarMedicaoCobre() {
+      const num = id => {
+        const el = document.getElementById(id), v = el ? parseFloat(el.value) : NaN;
+        return Number.isFinite(v) ? v : undefined;
+      };
+      const ppm = num('inp-cu-medicao');
+      if (!(ppm >= 0 && ppm <= 5)) { await showAlert('Informe um PPM entre 0 e 5.'); return; }
+      const payload = {ppm_medido: ppm};
+      [['cu-ctx-ph','ph'],['cu-ctx-alk','alcalinidade_mg_l'],['cu-ctx-cl','cloro_livre_mg_l'],
+       ['cu-ctx-temp','temperatura_agua_c'],['cu-ctx-hard','dureza_calcio_mg_l']].forEach(([id,key]) => {
+        const v = num(id); if (v !== undefined) payload[key] = v;
+      });
+      const res = await fetch('/api/cobre/registrar', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+      });
+      if (!res.ok) { await showAlert('Não foi possível registrar a medição.'); return; }
+      document.getElementById('inp-cu-medicao').value = '';
+      ['cu-ctx-ph','cu-ctx-alk','cu-ctx-cl','cu-ctx-temp','cu-ctx-hard'].forEach(id => document.getElementById(id).value = '');
+      await carregarStatusCobre();
+      await showAlert('Medição de cobre registrada com o contexto informado.');
+    }
+
     async function carregarStatusCobre() {
       try {
         const res = await fetch('/api/cobre/status', { cache: 'no-store' });
@@ -3771,11 +3884,12 @@ return resp({ status: 'ok', mock: true });
       let q = 'diam_mm=' + num('calc-diam', 12.7) +
               '&comp_mm=' + num('calc-comp', 150) +
               '&pares=' + (parseInt(document.getElementById('calc-pares').value) || 1) +
+              '&area_efetiva_pct=' + num('calc-area-efetiva', 100) +
               '&h_bomba=' + num('calc-horas', 4.5) +
               '&ppm_alvo=' + num('calc-ppm', 0.3);
-      if (estadoHome && typeof estadoHome.volume_litros === 'number' && estadoHome.volume_litros > 0) {
-        q += '&volume_l=' + estadoHome.volume_litros;
-      }
+      const volumeSim = num('calc-volume-sim', 0);
+      const volumeCalc = volumeSim > 0 ? volumeSim : (estadoHome && estadoHome.volume_litros > 0 ? estadoHome.volume_litros : 0);
+      if (volumeCalc > 0) q += '&volume_l=' + volumeCalc;
       q += '&kappa_ms=' + num('calc-kappa', 2.0);
       let r = null;
       try {
@@ -3798,7 +3912,8 @@ return resp({ status: 'ok', mock: true });
       const okInicial = r.pwm_recomendado_pct > 0 ? '✅ OK' : '⚠️ NOK';
       const okManutencao = r.pwm_demanda_pct > 0 ? '✅ OK' : '⚠️ NOK';
 
-      const resultadoNOK = !r.j_ok || !r.demanda_ok || !r.fonte_ok;
+      const inicialJOk = r.j_recomendado_ma_cm2 <= r.j_limite_ma_cm2;
+      const resultadoNOK = !r.j_ok || !inicialJOk || !r.demanda_ok || !r.fonte_ok || !r.fonte_inicial_ok;
       let cards = '';
       if (!resultadoNOK) {
         cards =
@@ -3807,7 +3922,7 @@ return resp({ status: 'ok', mock: true });
           '<div style="font-size:0.62rem; color:var(--cyan); text-transform:uppercase; font-weight:700;">▶ Fase Inicial</div>' +
           '<div style="font-size:1.1rem; font-weight:900; font-family:monospace; color:var(--cyan); margin-top:4px;">PWM ' + r.pwm_recomendado_pct.toFixed(0) + '%</div>' +
           '<div style="font-size:0.7rem; color:var(--text-subtle); margin-top:2px;">Horas para atingir ' + r.ppm_alvo.toFixed(2) + ' ppm: <strong>' + r.horas_fase_inicial.toFixed(1) + ' h</strong> (acumuladas)</div>' +
-          '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + '</div>' +
+          '<div style="font-size:0.68rem; margin-top:2px;">' + okInicial + (inicialJOk ? ' · J OK' : ' · J acima do limite') + '</div>' +
           '</div>' +
           '<div style="background:var(--surface-deep); border:1px solid var(--border); border-radius:8px; padding:10px;">' +
           '<div style="font-size:0.62rem; color:var(--success-text); text-transform:uppercase; font-weight:700;">▶ Manutenção</div>' +
@@ -3818,10 +3933,27 @@ return resp({ status: 'ok', mock: true });
           '</div>';
       }
       el.innerHTML =
+        '<div style="font-size:0.7rem; color:var(--text-subtle);">Volume calculado: ' + Math.round(r.volume_litros).toLocaleString('pt-BR') + ' L · área efetiva: ' + r.area_anodo_cm2.toFixed(1) + ' cm² (' + r.area_efetiva_pct.toFixed(0) + '% da superfície imersa)</div>' +
         cards +
+        (!r.fonte_inicial_ok ? '<div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--danger-text); margin-top:8px;">⚠️ A fonte não atinge a corrente/densidade alvo da fase inicial nesta configuração.</div>' : '') +
         (!r.fonte_ok ? '<div style="background:var(--danger-bg); border:1px solid var(--danger-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--danger-text); margin-top:8px;">⚠️ Aumente pares/bitola ou aumente tempo de bomba.</div>' : '') +
         (r.demanda_ok ? '' : '<div style="background:var(--warning-bg); border:1px solid var(--warning-border); border-radius:8px; padding:8px; font-size:0.7rem; color:var(--warning-text); margin-top:8px;">⚠️ A capacidade não cobre a demanda de manutenção nas horas de bomba indicadas. Seriam necessárias ' + r.horas_necessarias.toFixed(1) + ' h/dia.</div>') +
 '';
+    }
+
+    async function salvarEletrodoConfig(){
+      const b = { diam_mm: parseFloat($('#calc-diam').value), comp_mm: parseFloat($('#calc-comp').value), pares: parseInt($('#calc-pares').value) };
+      const r = await jpost('/api/eng/eletrodo', b);
+      const aviso = $('calc-salvo-aviso');
+      if (r && r.status === 'ok') {
+        aviso.style.display = 'block';
+        aviso.textContent = 'Eletrodo salvo (NVS).';
+        setTimeout(() => { aviso.style.display = 'none'; }, 3000);
+      } else {
+        aviso.style.display = 'block';
+        aviso.textContent = 'Erro ao salvar eletrodo.';
+      }
+      await showAlert(r && r.status === 'ok' ? 'Eletrodo salvo (NVS).' : 'Erro ao salvar');
     }
 
     carregarStatusCobre();carregarStatusCobre();

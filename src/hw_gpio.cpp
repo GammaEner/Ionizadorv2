@@ -7,11 +7,16 @@
 // ============================================================================
 
 void inicializarHardware() {
-    // Configure o modo antes de digitalWrite (Arduino-ESP32 reporta erro se o
-    // pino ainda não está habilitado como GPIO). Pull-up externo mantém o relé
-    // desenergizado durante reset/boot, antes desta inicialização.
+    // Os pull-ups externos mantêm os relés desligados enquanto os GPIOs estão
+    // em alta impedância durante reset/boot. Pré-carrega HIGH antes de OUTPUT.
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
     pinMode(IonizadorConfig::PIN_RELE_BOMBA, OUTPUT);
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+
+    // Relé do XL4015: pull-up externo a 3,3 V mantém o módulo desligado em reset/boot.
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_DESLIGADO);
+    pinMode(IonizadorConfig::PIN_RELE_XL4015, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_DESLIGADO);
 
     // 2. Sinalização Visual (LEDs)
     // GPIO 23: LED Status Verde (Livre de strapping pins)

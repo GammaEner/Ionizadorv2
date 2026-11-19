@@ -454,6 +454,7 @@ void setup() {
     Serial.println("Sensor Temp: NTC 10k GPIO 32 (Beta 3950K - VALIDAR EM BANCADA)");
     Serial.println("LED Status: GPIO 23 (Pino limpo sem strapping)");
     Serial.println("Relé Bomba: GPIO 26 (Optoisolado Active-Low)");
+    Serial.println("Relé XL4015: GPIO 16 (Optoisolado Active-Low)");
     Serial.println("Sensor Bomba: opto PC817 GPIO 33 (110/220VAC lado da bomba)");
     Serial.println("NTC Terminal: GPIO 34 (fluxo indireto, lado seco - VALIDAR EM BANCADA)");
     Serial.println("Strapping Pins: GPIO 2, 0, 12, 15 mantidos livres");

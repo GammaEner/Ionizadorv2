@@ -48,6 +48,7 @@ void verificarProtecoes() {
         correnteRampaPct = 0;
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
+        desligarXL4015();
         estadoSistema = SystemState::OVERTEMP_HOLD;
         digitalWrite(IonizadorConfig::PIN_LED_FALHA, HIGH);
         return;
@@ -83,6 +84,7 @@ void registrarFalha(const char* codigo, const char* motivo) {
     modoManualFuncaoAtiva = false;
     emDeadTimeInversao = false; // cancela inversão pendente (evita flip após reset com potência)
     aplicarSaidaPotencia(0);
+    desligarXL4015();
     // Desliga a bomba auxiliar em qualquer falha
     bombaLigada = false;
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
@@ -122,6 +124,7 @@ void aplicarResetFalha() {
     modoManualFuncaoAtiva = false;
     emDeadTimeInversao = false;
     aplicarSaidaPotencia(0);
+    desligarXL4015();
     bombaLigada = false;
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
 
