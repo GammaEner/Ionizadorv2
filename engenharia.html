@@ -4,25 +4,26 @@
     color-scheme: var(--color-scheme);
     font-size: 17px;
     --color-scheme: dark;
-    --bg: #0f172a;
-    --card: #1e293b;
-    --card-raised: #263449;
-    --surface: #111c2f;
-    --border: #334155;
-    --text: #f8fafc;
-    --muted: #b0bfd3;
-    --text-soft: #d5deeb;
-    --text-subtle: #c1ccdc;
-    --surface-deep: #0a0f1b;
-    --surface-alt: #121927;
-    --surface-muted: #1e293b;
-    --table-border: #1a2538;
-    --track: #52647e;
-    --accent: #557c99;
-    --accent-text: #9ab5c8;
-    --accent-glow: rgba(85, 124, 153, 0.28);
-    --accent-gradient: linear-gradient(135deg, #557c99, #7d9db1);
-    --cyan: var(--accent-text);
+    background-color: var(--bg);
+    --bg: #071D36;
+    --card: #0B2945;
+    --card-raised: #12385B;
+    --surface: #0A2440;
+    --border: #24577D;
+    --text: #F4F8FC;
+    --muted: #A9BED2;
+    --text-soft: #D5E6F2;
+    --text-subtle: #BBD1E2;
+    --surface-deep: #06182C;
+    --surface-alt: #0A2440;
+    --surface-muted: #103455;
+    --table-border: #153C5D;
+    --track: #426783;
+    --accent: #087BC1;
+    --accent-text: #8DC8E8;
+    --accent-glow: rgba(0, 185, 232, 0.24);
+    --accent-gradient: linear-gradient(135deg, #063B70, #087BC1);
+    --cyan: #00B9E8;
     --cyan-glow: var(--accent-glow);
     --green: #10b981;
     --green-gradient: var(--accent-gradient);
@@ -57,25 +58,25 @@
   :root[data-theme="light"] {
     color-scheme: light;
     --color-scheme: light;
-    --bg: #edf2f6;
+    --bg: #EDF3F8;
     --card: #ffffff;
-    --card-raised: #e4ebf1;
-    --surface: #f6f8fa;
-    --border: #c4d0da;
-    --text: #1f2937;
-    --muted: #526578;
-    --text-soft: #334155;
-    --text-subtle: #526578;
-    --surface-deep: #f5f8fa;
-    --surface-alt: #edf2f6;
-    --surface-muted: #e7edf2;
-    --table-border: #dce4ea;
-    --track: #aab9c5;
-    --accent: #557c99;
-    --accent-text: #436782;
-    --accent-glow: rgba(85, 124, 153, 0.2);
-    --accent-gradient: linear-gradient(135deg, #557c99, #7899ae);
-    --cyan: var(--accent-text);
+    --card-raised: #E2ECF4;
+    --surface: #F7FAFC;
+    --border: #B6C9D8;
+    --text: #172B3D;
+    --muted: #526B80;
+    --text-soft: #29465E;
+    --text-subtle: #526B80;
+    --surface-deep: #F5F9FC;
+    --surface-alt: #EDF3F8;
+    --surface-muted: #E4EDF4;
+    --table-border: #D5E1EA;
+    --track: #A6BAC9;
+    --accent: #087BC1;
+    --accent-text: #075A91;
+    --accent-glow: rgba(8, 123, 193, 0.18);
+    --accent-gradient: linear-gradient(135deg, #063B70, #087BC1);
+    --cyan: #087BC1;
     --cyan-glow: var(--accent-glow);
     --success-bg: #e7f5ef;
     --success-text: #176345;
@@ -103,7 +104,7 @@
   }
   * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
   body {
-    background: var(--bg);
+    background: transparent;
     color: var(--text);
     font-family: Roboto, "Helvetica Neue", Arial, sans-serif;
     font-size: 1rem;
@@ -112,7 +113,7 @@
     text-rendering: optimizeLegibility;
     padding: 16px;
     margin: 0 auto;
-    max-width: 1180px;
+    max-width: 1480px;
   }
   @media (max-width: 600px) {
     :root { font-size: 16px; }
@@ -154,14 +155,16 @@
   .theme-footer .theme-toggle { min-width: 104px; }
 
   /* ÍCONE DE SINAL WI-FI (ESTILO CELULAR, 4 BARRAS) */
-  .wifi-signal { display: flex; align-items: flex-end; gap: 2px; height: 18px; padding: 2px 4px; opacity: 0.4; transition: opacity 0.2s; }
-  .wifi-signal .bar { width: 4px; border-radius: 1px; background: var(--border); }
-  .wifi-signal .bar.b1 { height: 5px; }
-  .wifi-signal .bar.b2 { height: 8px; }
-  .wifi-signal .bar.b3 { height: 12px; }
-  .wifi-signal .bar.b4 { height: 16px; }
-  .wifi-signal .bar.on { background: var(--green); box-shadow: 0 0 4px rgba(16,185,129,0.6); }
-  .wifi-signal.stale .bar.on { background: var(--red); box-shadow: none; }
+  .wifi-signal { position: relative; display: block; width: 32px; height: 26px; padding: 0; transition: opacity 0.2s; }
+  .wifi-signal .bar { position: absolute; left: 50%; bottom: 0; display: block; border: 2px solid var(--border); border-bottom: 0; border-radius: 50% 50% 0 0; background: transparent; transform: translateX(-50%); }
+  .wifi-signal .bar.b1 { width: 5px; height: 5px; border: 0; border-radius: 50%; background: var(--border); }
+  .wifi-signal .bar.b2 { width: 13px; height: 9px; }
+  .wifi-signal .bar.b3 { width: 21px; height: 15px; }
+  .wifi-signal .bar.b4 { width: 29px; height: 22px; }
+  .wifi-signal .bar.on { border-color: var(--cyan); background: transparent; box-shadow: 0 0 4px var(--cyan-glow); }
+  .wifi-signal .bar.b1.on { background: var(--cyan); }
+  .wifi-signal.stale .bar.on { border-color: var(--red); background: transparent; box-shadow: none; }
+  .wifi-signal.stale .bar.b1.on { background: var(--red); }
 
   /* SELETOR DE MODO DE OPERAÇÃO (LINHA DESTACADA) */
   .modo-bar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
@@ -576,20 +579,38 @@
   .toast-info { background: var(--info-bg); border: 1px solid var(--info-border); color: var(--info-text); }
 
   /* Shared visual system */
-  .top {
-    padding: 4px 2px 16px;
-    margin-bottom: 16px;
-    border-color: var(--border);
-  }
-  .title { font-size: 1.35rem; letter-spacing: -0.035em; }
+  .zion-header { position: relative; isolation: isolate; padding: 12px 2px 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .zion-header-wave { position: absolute; z-index: 0; top: -12px; left: 50%; width: 100vw; height: 152px; transform: translateX(-50%); pointer-events: none; }
+  .zion-header-wave-mobile { display: none; }
+  :root[data-theme="light"] .zion-header-wave { opacity: 0.22; }
+  .zion-header-main, .zion-header-meta { position: relative; z-index: 1; }
+  .zion-header-main.top { min-height: 88px; padding: 0; margin: 0; border: 0; }
+  .brand-lockup { display: flex; min-width: 0; align-items: center; gap: 0; }
+  .brand-logo { display: block; width: 342px; max-width: none; height: auto; flex: 0 0 auto; margin-right: -86px; transform: translateX(-40px); }
+  .brand-divider { width: 1px; height: 56px; margin: 0 42px 0 12px; background: var(--accent-text); }
+  .brand-copy { min-width: 0; }
+  .title { font-size: clamp(1.35rem, 2vw, 1.9rem); letter-spacing: -0.035em; }
+  .brand-tagline { color: var(--accent-text); font-size: 1.05rem; line-height: 1.35; }
+  .zion-header-meta { display: flex; align-items: center; gap: 18px; padding: 10px 4px 0; }
   .top-sub {
-    font-size: 0.94rem;
+    font-size: 1.15rem;
     line-height: 1.4;
-    font-weight: 400;
-    color: var(--text-soft);
-    gap: 8px;
+    font-weight: 700;
+    color: var(--text);
+    gap: 12px;
   }
-  .badge { font-size: 0.72rem; padding: 5px 10px; }
+  .badge { font-size: 0.82rem; padding: 7px 13px; }
+  .badge-col { flex-direction: row; align-items: center; gap: 18px; }
+  .top-mode-badge { display: inline-flex; align-items: center; }
+  .top-mode-badge::before { content: ""; width: 9px; height: 9px; flex: 0 0 9px; margin-right: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(16,185,129,0.55); }
+  .header-settings { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: 0 0 48px; border: 1px solid var(--border); border-radius: 50%; background: rgba(11,41,69,0.72); color: var(--text-soft); cursor: pointer; }
+  .header-settings:hover { background: var(--card-raised); color: var(--cyan); }
+  .header-settings .icon { width: 23px; height: 23px; }
+  .top-sub .icon { width: 27px; height: 27px; color: var(--accent-text); }
+  .zion-header-meta .theme-toggle { min-height: 44px; padding: 8px 16px; border-radius: 999px; font-size: 1rem; }
+  .header-help { display: inline-flex; width: 30px; height: 30px; flex: 0 0 30px; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
+  .header-help:hover { color: var(--cyan); }
+  .header-help .icon { width: 20px; height: 20px; }
   .modo-bar { gap: 10px; margin-bottom: 16px; }
   .modo-btn {
     min-height: 76px;
@@ -602,12 +623,14 @@
   .modo-btn .modo-ico { font-size: 1.3rem; }
   .modo-btn { color: var(--text-soft); }
   .modo-btn .modo-txt { font-size: 0.92rem; font-weight: 500; line-height: 1.25; }
-  .modo-btn.active { background: var(--accent-gradient); color: #fff; border-color: var(--accent); box-shadow: 0 0 14px var(--accent-glow); }
+  .modo-btn.active { background: var(--accent-gradient); color: #fff; border-color: #00B9E8; box-shadow: 0 0 14px var(--accent-glow); }
   .status-op-box, .banner, .section-box, .card, .win-item, .ramp-bar-box {
     border-radius: 16px;
   }
-  .status-op-box { background: var(--card); padding: 12px 16px; margin: 8px 0 14px; }
-  .status-op-text { font-size: 0.9rem; }
+  .status-op-box { background: linear-gradient(110deg, var(--card), var(--surface)); padding: 14px 18px; margin: 8px 0 14px; border-color: var(--accent); }
+  .status-op-icon { color: var(--cyan); }
+  .status-op-state { min-height: 32px; padding: 5px 12px; font-size: 0.76rem; }
+  .status-op-text { font-size: 1rem; }
   .status-op-detail { font-size: 0.78rem; }
   .banner { padding: 14px 16px; font-size: 0.86rem; line-height: 1.5; }
   .section-box {
@@ -616,12 +639,14 @@
     padding: 18px;
     margin-bottom: 14px;
     font-size: 0.9rem;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
   }
   .section-title {
     font-size: 1rem;
-    font-weight: 500;
+    font-weight: 700;
     letter-spacing: 0.025em;
     margin-bottom: 12px;
+    color: var(--accent-text);
   }
   .clock-info .row > span {
     color: var(--text);
@@ -650,11 +675,11 @@
     align-items: center;
     justify-content: center;
     gap: 10px;
-    min-height: 56px;
+    min-height: 60px;
     padding: 12px 16px;
     border-radius: 18px;
-    font-size: 1.05rem;
-    font-weight: 600;
+    font-size: 1rem;
+    font-weight: 700;
     line-height: 1.2;
   }
   .control-action .control-icon {
@@ -666,9 +691,9 @@
   }
   .control-action:disabled { opacity: 1; }
   .control-action.btn-aux {
-    background: var(--accent-gradient);
+    background: linear-gradient(135deg, #16466C, #245D84);
     color: #fff;
-    border: 1px solid var(--accent);
+    border: 1px solid #4B83A7;
   }
   .control-action.btn-aux.bomba-on {
     background: var(--surface-muted);
@@ -722,8 +747,9 @@
     min-height: 42px;
   }
   .day-tab, .nav-tab, .ppm-tab { border-radius: 10px; }
+  .nav-tabs { border-bottom-color: var(--accent); }
   .nav-tab { padding: 10px 14px; font-size: 0.88rem; }
-  .nav-tab.active { background: var(--accent-gradient); color: #fff; border-color: var(--accent); box-shadow: 0 0 14px var(--accent-glow); }
+  .nav-tab.active { background: var(--accent-gradient); color: #fff; border-color: #00B9E8; box-shadow: inset 0 -3px 0 #00B9E8, 0 0 14px var(--accent-glow); }
   .day-tab { font-size: 0.84rem; font-weight: 500; }
   .day-tab.active { background: var(--accent-gradient); color: #fff; border-color: var(--accent); }
   .ppm-tab { font-size: 0.84rem; font-weight: 500; }
@@ -734,12 +760,37 @@
   .win-item { background: var(--surface); padding: 12px; }
   .win-slider-box { background: var(--card); border-radius: 10px; }
   .ppm-tab.active { background: var(--accent-gradient); border-color: var(--accent); color: #fff; }
+  @media (max-width: 900px) {
+    .zion-header-main.top { flex-wrap: wrap; gap: 10px; }
+    .badge-col { width: 100%; justify-content: flex-end; }
+    .brand-logo { width: 220px; max-width: 32vw; margin-right: 0; transform: none; }
+    .brand-divider { margin-right: 24px; }
+  }
   @media (max-width: 600px) {
-    .top { align-items: flex-start; }
+    .zion-header { padding: 8px 2px 12px; margin-bottom: 16px; }
+    .zion-header-wave { top: -8px; height: 140px; }
+    .zion-header-wave-desktop { display: none; }
+    .zion-header-wave-mobile { display: block; }
+    .zion-header-main.top { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+    .brand-lockup { align-items: center; }
+    .brand-logo { width: 150px; max-width: 38vw; margin-right: 0; transform: none; }
+    .brand-divider { height: 42px; margin: 0 10px 0 6px; }
+    .title { font-size: 1.12rem; }
+    .brand-tagline { font-size: 0.72rem; }
+    .badge-col { width: 100%; max-width: none; justify-content: flex-end; gap: 12px; }
+    .header-settings { width: 38px; height: 38px; flex-basis: 38px; }
+    .top-mode-badge { white-space: normal; }
+    .zion-header-meta { gap: 12px; padding: 10px 2px 0; }
+    .top-sub { font-size: 1rem; gap: 8px; }
+    .top-sub .icon { width: 23px; height: 23px; }
+    .zion-header-meta .theme-toggle { min-height: 38px; padding: 6px 11px; font-size: 0.82rem; }
+    .header-help { width: 26px; height: 30px; flex-basis: 26px; }
     .modo-btn { min-height: 72px; }
     .section-box { padding: 15px; }
     .nav-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; }
     .nav-tab { min-height: 44px; padding: 7px 5px; font-size: 0.76rem; }
+    .manual-control-actions { grid-template-columns: 1fr !important; }
+    .control-action { min-height: 54px; }
   }
   .status-op-text { font-weight: 500; }
   .status-op-detail { color: var(--text-subtle); }
@@ -1123,6 +1174,10 @@
 <body>
 
 <svg id="tabler-icons" xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <symbol id="tabler-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2" />
+    <path d="M16 3v4M8 3v4M2 11h20" />
+  </symbol>
   <symbol id="tabler-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5" />
   <path d="M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5" />
@@ -1583,6 +1638,7 @@
       <button class="act" onclick="salvarCobre(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
   </div>
+
   <div class="box">
     <h3>Resistência da Célula por Polaridade (Engenharia)</h3>
     <p class="det" style="margin-bottom:8px;">Resistência aparente estimada por VBUS/I por polaridade. VBUS é medida antes da ponte H; o valor não representa a tensão diferencial nos eletrodos. As médias servem para acompanhar tendências.</p>
