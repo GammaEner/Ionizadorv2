@@ -603,9 +603,6 @@
   .badge-col { flex-direction: row; align-items: center; gap: 18px; }
   .top-mode-badge { display: inline-flex; align-items: center; }
   .top-mode-badge::before { content: ""; width: 9px; height: 9px; flex: 0 0 9px; margin-right: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px rgba(16,185,129,0.55); }
-  .header-settings { display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 48px; flex: 0 0 48px; border: 1px solid var(--border); border-radius: 50%; background: rgba(11,41,69,0.72); color: var(--text-soft); cursor: pointer; }
-  .header-settings:hover { background: var(--card-raised); color: var(--cyan); }
-  .header-settings .icon { width: 23px; height: 23px; }
   .top-sub .icon { width: 27px; height: 27px; color: var(--accent-text); }
   .zion-header-meta .theme-toggle { min-height: 44px; padding: 8px 16px; border-radius: 999px; font-size: 1rem; }
   .header-help { display: inline-flex; width: 30px; height: 30px; flex: 0 0 30px; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--muted); cursor: pointer; }
@@ -762,7 +759,7 @@
   .ppm-tab.active { background: var(--accent-gradient); border-color: var(--accent); color: #fff; }
   @media (max-width: 900px) {
     .zion-header-main.top { flex-wrap: wrap; gap: 10px; }
-    .badge-col { width: 100%; justify-content: flex-end; }
+    .badge-col { width: 100%; flex-direction: column; align-items: flex-end; justify-content: flex-start; gap: 0; }
     .brand-logo { width: 220px; max-width: 32vw; margin-right: 0; transform: none; }
     .brand-divider { margin-right: 24px; }
   }
@@ -777,14 +774,14 @@
     .brand-divider { height: 42px; margin: 0 10px 0 6px; }
     .title { font-size: 1.12rem; }
     .brand-tagline { font-size: 0.72rem; }
-    .badge-col { width: 100%; max-width: none; justify-content: flex-end; gap: 12px; }
-    .header-settings { width: 38px; height: 38px; flex-basis: 38px; }
+    .badge-col { width: auto; max-width: none; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: flex-start; gap: 0; margin-left: auto; }
     .top-mode-badge { white-space: normal; }
-    .zion-header-meta { gap: 12px; padding: 10px 2px 0; }
+    .zion-header-meta { flex-wrap: wrap; gap: 8px; padding: 10px 2px 0; }
+    .zion-header-meta .top-mode-badge { padding: 5px 8px; font-size: 0.68rem; white-space: nowrap; }
     .top-sub { font-size: 1rem; gap: 8px; }
     .top-sub .icon { width: 23px; height: 23px; }
     .zion-header-meta .theme-toggle { min-height: 38px; padding: 6px 11px; font-size: 0.82rem; }
-    .header-help { width: 26px; height: 30px; flex-basis: 26px; }
+    .header-help { width: 26px; height: 26px; flex-basis: 26px; }
     .modo-btn { min-height: 72px; }
     .section-box { padding: 15px; }
     .nav-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; overflow: visible; }

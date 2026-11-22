@@ -120,11 +120,10 @@ static const char PAGE_INDEX[] PROGMEM =
         </div>
       </div>
       <div class="badge-col">
-        <span class="badge top-mode-badge" id="top-modo-nome">ACOMPANHA A BOMBA</span>
         <div class="wifi-signal" id="wifi-signal" title="Wi-Fi">
           <span class="bar b1"></span><span class="bar b2"></span><span class="bar b3"></span><span class="bar b4"></span>
         </div>
-        <button type="button" class="header-settings" aria-label="Abrir configurações" title="Configurações" onclick="trocarAba('configuracao')"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-settings"></use></svg></button>
+        <button type="button" class="header-help" onclick="mostrarAjudaAtalho()" aria-label="Ajuda para adicionar à tela inicial" title="Adicionar à tela inicial"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-info-circle"></use></svg></button>
       </div>
     </div>
     <div class="zion-header-meta">
@@ -132,8 +131,8 @@ static const char PAGE_INDEX[] PROGMEM =
         <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-calendar"></use></svg>
         <span id="top-dia-hora">--/-- --:--</span>
       </div>
+      <span class="badge top-mode-badge" id="top-modo-nome">ACOMPANHA A BOMBA</span>
       <button type="button" class="theme-toggle" onclick="alternarTema()" aria-label="Alternar tema"></button>
-      <button type="button" class="header-help" onclick="mostrarAjudaAtalho()" aria-label="Ajuda para adicionar à tela inicial" title="Adicionar à tela inicial"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-info-circle"></use></svg></button>
     </div>
   </div>
 

@@ -393,8 +393,8 @@ void setup() {
         prefs.putString("ap_pass", apSenha);
     }
 
-    // Rede: modo híbrido AP + STA. Se houver credenciais STA salvas, conecta;
-    // o AP fica ligado até o STA conectar (desligado por gerenciarAP()).
+    // Rede: modo híbrido AP + STA. O AP permanece disponível mesmo conectado
+    // ao roteador para permitir acesso direto ao equipamento.
     WiFi.mode(WIFI_AP_STA);
     String staSsid = prefs.getString("sta_ssid", "");
     String staPass = prefs.getString("sta_pass", "");

@@ -419,15 +419,9 @@ namespace IonizadorConfig {
     // Watchdog de Hardware (Task WDT) — reinicia em caso de travamento do loop()
     constexpr uint32_t WATCHDOG_HW_TIMEOUT_S = 30;
 
-    // Watchdog de Rede Refinado
-    // 1. Só reseta se já tiver sido conectado anteriormente em STA ao roteador
-    // 2. Em modo AP nunca reseta
-    // 3. Reseta apenas se desconectado entre 15 minutos e 48 horas
-    // 4. Se desconectado por mais de 48 horas contínuas, CESSA os resets e opera indefinidamente
-    constexpr unsigned long WATCHDOG_NET_RESET_MIN_MS  = 15UL * 60UL * 1000UL;   // 15 minutos
-    constexpr unsigned long WATCHDOG_NET_RESET_MAX_MS  = 48UL * 3600UL * 1000UL; // 48 horas
-    constexpr unsigned long RECONNECT_INTERVAL_FAST_MS = 15000;                  // 15s nas primeiras horas
-    constexpr unsigned long RECONNECT_INTERVAL_SLOW_MS = 300000;                 // 5min após 48h
+    // Reconexão STA em segundo plano. A perda de internet não reinicia o ESP;
+    // assim o AP segue disponível para acesso local direto.
+    constexpr unsigned long RECONNECT_INTERVAL_FAST_MS = 60000;                  // 60s
 
     // Configurações Wi-Fi e mDNS Local
     constexpr const char* AP_SSID_DEFAULT      = "IONIZADOR-SMART-AP";
