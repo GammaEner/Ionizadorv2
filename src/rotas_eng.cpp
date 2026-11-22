@@ -20,6 +20,7 @@
 #include "protecoes.h"
 #include "diagnostico.h"
 #include <WiFi.h>
+#include <Update.h>
 #include <time.h>
 
 // ============================================================================
@@ -28,6 +29,20 @@
 // ============================================================================
 
 #if FIRMWARE_ENGENHARIA
+namespace {
+bool otaUploadAutorizado = false;
+bool otaUploadFalhou = false;
+bool otaGravacaoIniciada = false;
+bool otaGravacaoConcluida = false;
+
+void reiniciarAposFalhaOta() {
+    if (manutencaoOtaAtiva) {
+        delay(500);
+        ESP.restart();
+    }
+}
+}
+
 static float dacTensaoPinoNominal(uint8_t codigo) {
     return IonizadorConfig::DAC_TENSAO_MAX_ESTIMADA_V * (float)codigo / 255.0f;
 }
@@ -1178,9 +1193,10 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!autenticado()) return;
         DiagnosticoPidCapturaInfo i = diagnosticoPidObterInfo();
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ativa\":%s,\"disponivel\":%s,\"amostras\":%u,\"duracao_s\":120,\"inicio_epoch\":%u,\"kp\":%.2f,\"ki\":%.2f,\"kd\":%.2f,\"inom_a\":%.2f}",
+            "{\"ativa\":%s,\"disponivel\":%s,\"amostras\":%u,\"duracao_s\":%u,\"inicio_epoch\":%u,\"kp\":%.2f,\"ki\":%.2f,\"kd\":%.2f,\"inom_a\":%.2f}",
             i.ativa ? "true" : "false", i.disponivel ? "true" : "false",
-            (unsigned)i.amostras, (unsigned)i.inicio_epoch, i.kp, i.ki, i.kd, i.inom_a);
+            (unsigned)i.amostras, (unsigned)DIAGNOSTICO_PID_DURACAO_S,
+            (unsigned)i.inicio_epoch, i.kp, i.ki, i.kd, i.inom_a);
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -1188,8 +1204,14 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (diagnosticoPidIniciarCaptura()) {
-            diagnosticoRegistrarEvento("PID_CAPTURE", "Captura PID iniciada; duracao 120 s");
-            server.send(202, "application/json", "{\"status\":\"capturando\",\"duracao_s\":120}");
+            char resposta[64];
+            snprintf(resposta, sizeof(resposta), "{\"status\":\"capturando\",\"duracao_s\":%u}",
+                     (unsigned)DIAGNOSTICO_PID_DURACAO_S);
+            char detalhe[44];
+            snprintf(detalhe, sizeof(detalhe), "Captura PID iniciada; duracao %u s",
+                     (unsigned)DIAGNOSTICO_PID_DURACAO_S);
+            diagnosticoRegistrarEvento("PID_CAPTURE", detalhe);
+            server.send(202, "application/json", resposta);
         } else {
             server.send(409, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Captura ativa ou espaco SPIFFS insuficiente\"}");
         }
@@ -1200,11 +1222,76 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         DiagnosticoPidCapturaInfo i = diagnosticoPidObterInfo();
         if (!i.disponivel || i.ativa) { server.send(404, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Captura ainda indisponivel\"}"); return; }
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-        server.sendHeader("Content-Disposition", "attachment; filename=\"captura_pid_120s.csv\"");
+        server.sendHeader("Content-Disposition", "attachment; filename=\"captura_pid_68s.csv\"");
         server.send(200, "text/csv; charset=utf-8", "");
         server.sendContent("Tempo_ms;Inicio_Epoch;Inicio_Uptime_s;Corrente_A;Setpoint_A;Erro_A;Integral_PID_As;PWM_pct;Estado;Modo;INA_Valida;PID_Ativo;Potencia_Ativa;Polaridade_Direta;Kp;Ki;Kd;INom_A\r\n");
         diagnosticoPidPercorrer(diagEnviarAmostraPid, &i);
         server.sendContent("");
+    });
+
+    // Atualização OTA protegida pela autenticação HTTP já usada pelo painel.
+    server.on("/api/eng/firmware", HTTP_POST, []() {
+        if (!otaUploadAutorizado) return; // o desafio 401/403 já foi enviado no callback
+        if (!otaGravacaoConcluida) {
+            server.send(400, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Arquivo .bin invalido, incompleto ou maior que a particao OTA; firmware atual preservado\"}");
+            reiniciarAposFalhaOta();
+            return;
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Firmware gravado; reiniciando\"}");
+        delay(500);
+        ESP.restart();
+    }, []() {
+        HTTPUpload& upload = server.upload();
+        switch (upload.status) {
+            case UPLOAD_FILE_START: {
+                otaUploadAutorizado = false;
+                otaUploadFalhou = false;
+                otaGravacaoIniciada = false;
+                otaGravacaoConcluida = false;
+                if (!autenticado()) return;
+                if (!origemConfiavel()) {
+                    server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}");
+                    return;
+                }
+                otaUploadAutorizado = true;
+                String nomeArquivo = upload.filename;
+                nomeArquivo.toLowerCase();
+                if (!nomeArquivo.endsWith(".bin")) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                if (!comandosExecutarEAguardar(Cmd::OTA_MODO_SEGURO, 0, 0, 1000)) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                otaGravacaoIniciada = true;
+                break;
+            }
+            case UPLOAD_FILE_WRITE:
+                if (otaGravacaoIniciada && !otaUploadFalhou &&
+                    Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+                    otaUploadFalhou = true;
+                    Update.abort();
+                }
+                break;
+            case UPLOAD_FILE_END:
+                if (otaGravacaoIniciada && !otaUploadFalhou) {
+                    otaGravacaoConcluida = Update.end(true) && !Update.hasError();
+                    otaUploadFalhou = !otaGravacaoConcluida;
+                }
+                break;
+            case UPLOAD_FILE_ABORTED:
+                otaUploadFalhou = true;
+                if (otaGravacaoIniciada) Update.abort();
+                break;
+            default:
+                break;
+        }
     });
 
 #endif

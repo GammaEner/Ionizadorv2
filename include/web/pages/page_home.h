@@ -27,6 +27,8 @@ static const char PAGE_INDEX[] PROGMEM =
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Ionizador Smart V1</title>
+  <link rel="icon" type="image/png" href="/assets/zion-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/zion-icon.png">
 )rawliteral"
     JS_MODAL
     JS_UTILS
@@ -87,10 +89,12 @@ static const char PAGE_INDEX[] PROGMEM =
   <!-- CABEÇALHO: TÍTULO + DIA/HORA · MODO DE OPERAÇÃO · SINAL WI-FI -->
   <div class="top">
     <div>
+      <img src="/assets/zion-logo.jpg" alt="ZION" style="display:block; width:140px; max-width:42vw; height:auto; border-radius:6px; margin-bottom:6px;">
       <div class="title">Ionizador <span>Smart V1</span></div>
       <div class="top-sub">
         <span id="top-dia-hora">--/-- --:--</span>
       </div>
+      <button type="button" class="theme-toggle" style="margin-top:6px; min-height:30px; padding:4px 8px;" onclick="mostrarAjudaAtalho()">Adicionar à tela inicial</button>
     </div>
     <div class="badge-col">
       <span class="badge top-mode-badge" id="top-modo-nome">ACOMPANHA A BOMBA</span>
@@ -2078,6 +2082,10 @@ static const char PAGE_INDEX[] PROGMEM =
         aviso.textContent = 'Erro ao salvar eletrodo.';
       }
       await showAlert(r && r.status === 'ok' ? 'Eletrodo salvo (NVS).' : 'Erro ao salvar');
+    }
+
+    function mostrarAjudaAtalho(){
+      showAlert('Salve esta página como um ícone para abrir o painel rapidamente.\n\nAndroid: no menu do navegador (⋮), escolha “Adicionar à tela inicial” e confirme “Criar atalho”, se aparecer.\n\niPhone: no Safari, toque em Compartilhar e escolha “Adicionar à Tela de Início”.\n\nO celular precisa estar conectado ao Wi-Fi do Ionizador para acessar o painel. Como a conexão é local e usa HTTP, o navegador ainda pode indicar que ela não é segura; salvar o atalho não remove esse aviso.', 'Adicionar à tela inicial');
     }
 
     carregarStatusCobre();carregarStatusCobre();

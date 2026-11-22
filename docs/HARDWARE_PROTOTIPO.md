@@ -18,7 +18,7 @@
 | **Sensor Bomba (Opto PC817)** | **GPIO 33** | Entrada Digital (LOW = AC presente) | Coletor do PC817; lado AC: 2×33 kΩ/1W em série + 1N4007 em antiparalelo nas linhas 110/220 VAC da bomba | Pull-up 10 kΩ ao +3.3V + filtro 10 µF; INPUT_PULLUP interno como redundância (ver seção 9) |
 | **NTC Terminal (fluxo indireto)** | **GPIO 34** | Entrada Analógica ADC1_CH6 (input-only) | Divisor NTC 10k ao +3.3V / 10k ao GND + 100 nF, sensor fixado ao terminal do eletrodo (lado seco) | Mesmo flag opcional do NTC principal; isolar eletricamente do cobre energizado (ver seção 10) |
 | **Relé Bomba Auxiliar** | **GPIO 26** | Saída Digital (Active-Low) | Módulo Relé 5V/12V com optoacoplador | Pull-up 10 kΩ ao +3.3V no pino do opto |
-| **Relé habilitação XL4015** | **GPIO 16** | Saída Digital (Active-Low) | Segundo canal do módulo de relés | Pull-up externo de 10 kΩ ao +3.3V; HIGH mantém o relé desligado no boot/reset |
+| **Relé habilitação XL4015** | **GPIO 14** | Saída Digital (Active-Low) | Segundo canal do módulo de relés | Pull-up externo de 10 kΩ ao +3.3V; HIGH mantém o relé desligado no boot/reset |
 | **LED Status Onboard** | **GPIO 2** | Saída Digital | LED Azul na placa ESP32 | — |
 | **LED Status Operacional** | **GPIO 23** | Saída Digital | LED Verde no painel via resistor 330Ω | Pino **livre de strapping** |
 | **LED Falha Externo** | **GPIO 4** | Saída Digital (Ativo Alto) | LED Vermelho no painel via resistor 330Ω | — |
@@ -26,9 +26,45 @@
 
 > **⚠️ Strapping Pins Proibidos em Acionamento**: GPIO 0, 2, 12, 15 **não são usados** para nenhum periférico de potência/sinalização, garantindo boot seguro sempre.
 
-Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 16 habilita o XL4015 separadamente: liga após o pré-fluxo e desliga ao fim da rampa de descida, antes da pós-purga. Use pull-ups externos de 10 kΩ para 3,3 V nos dois sinais; não aplique 5 V aos GPIOs do ESP32. O XL4015 é ajustado manualmente, o PWM de controle do buck fica em zero e o PID não atua. A leitura do INA226 e as proteções de sobrecorrente e temperatura permanecem ativas; a detecção automática de célula sem água fica suspensa porque depende de uma corrente regulada conhecida.
+Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 14 habilita o XL4015 separadamente: liga após o pré-fluxo e desliga ao fim da rampa de descida, antes da pós-purga. Use pull-ups externos de 10 kΩ para 3,3 V nos dois sinais; não aplique 5 V aos GPIOs do ESP32. O XL4015 é ajustado manualmente, o PWM de controle do buck fica em zero e o PID não atua. A leitura do INA226 e as proteções de sobrecorrente e temperatura permanecem ativas; a detecção automática de célula sem água fica suspensa porque depende de uma corrente regulada conhecida.
 
 ---
+
+### 1.1 Diagrama de ligação do módulo de relé duplo
+
+O módulo usa CH1 para a bomba auxiliar e CH2 para habilitar o XL4015. Os comandos são ativos em nível baixo: GPIO 26/14 em LOW energiza o respectivo relé; HIGH ou reset mantém o contato normalmente aberto (NO) desligado. Instale um pull-up de 10 kΩ entre cada entrada de comando e 3,3 V, como indicado abaixo.
+
+```mermaid
+flowchart LR
+    subgraph ESP32[ESP32 DevKit — lado de comando 3,3 V]
+        V3[3V3] -->|10 kΩ| IN1[IN1]
+        V3 -->|10 kΩ| IN2[IN2]
+        G26[GPIO 26 — ativo LOW] --> IN1
+        G14[GPIO 14 — ativo LOW] --> IN2
+        GND[GND de comando] --- MCOM[GND / referência de entrada*]
+    end
+
+    subgraph MOD[ Módulo de relé duplo optoisolado ]
+        IN1 --> OP1[Opto CH1]
+        IN2 --> OP2[Opto CH2]
+        VCC[Alimentação do módulo conforme etiqueta] --> K1[Bobina CH1]
+        VCC --> K2[Bobina CH2]
+        OP1 -. aciona .-> K1
+        OP2 -. aciona .-> K2
+        K1 --> C1[Contatos CH1: COM / NO / NC]
+        K2 --> C2[Contatos CH2: COM / NO / NC]
+    end
+
+    C1 --> LOAD1[Circuito da bomba auxiliar]
+    C2 --> LOAD2[Entrada de habilitação do XL4015]
+```
+
+`*` Ligue o GND de comando à referência de entrada do módulo somente se o esquema/borne do módulo exigir. Em módulos com alimentação lógica e alimentação das bobinas separadas (por exemplo, VCC/JD-VCC), mantenha o jumper e a ligação de GND conforme o fabricante; não suponha isolamento galvânico com o jumper instalado. Confirme que as entradas aceitam lógica de 3,3 V e que o módulo é ativo em LOW antes de conectar ao ESP32. Use COM–NO para que as cargas fiquem desligadas quando o relé estiver desenergizado; deixe NC sem conexão neste uso. A tensão da carga deve ser ligada somente aos bornes de contato correspondentes, nunca aos pinos GPIO.
+
+| Canal | Comando ESP32 | Estado que energiza o relé | Uso dos contatos |
+| :--- | :--- | :--- | :--- |
+| CH1 | IN1 ← GPIO 26 | LOW | COM–NO interrompe/alimenta a bomba auxiliar conforme o circuito existente |
+| CH2 | IN2 ← GPIO 14 | LOW | COM–NO habilita o XL4015 |
 
 ## 2. Diagrama de Interligação de Potência e Sinais
 
@@ -60,7 +96,7 @@ Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 1
 │  GPIO 19 (IN2) ───────┼─┐    │    └────┬─────┘
 │  GPIO 32 (NTC) ◄──────┼─┼────┼─────────┼────────── [NTC 10k opcional]
 │  GPIO 26 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé Bomba]
-│  GPIO 16 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé XL4015]
+│  GPIO 14 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé XL4015]
 └───────────────────────┘ │    │         │
                           │    │         ▼
                           │    │    ┌─────────────────────┐
@@ -141,7 +177,7 @@ Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 1
 ### 5.1 Preparação Física
 1. **Verifique pull-downs 10 kΩ** em GPIO 18, 19, 25, 27 (para GND).
 2. **Verifique pull-ups 4.7 kΩ** em GPIO 21 (SDA), 22 (SCL) para +3.3V.
-3. **Verifique pull-ups de 10 kΩ** nas entradas dos relés (GPIO 26 e GPIO 16 → +3.3V).
+3. **Verifique pull-ups de 10 kΩ** nas entradas dos relés (GPIO 26 e GPIO 14 → +3.3V).
 4. **Conferir shunt 10 mΩ** no INA226 (marcação R010 ou 0.010).
 5. **NTC 10k + 100 nF** em GPIO 32 (se usar sensor temp; caso contrário, desative na web).
 6. **Carga resistiva dummy**: resistor 10–15 Ω / 25–50 W entre OUT1 e OUT2 do DRV8874PWPR.
@@ -150,7 +186,7 @@ Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 1
 1. Alimente com 12V. ESP32 sobe AP `IONIZADOR-SMART-AP` (senha `12345678`).
 2. Conecte no `192.168.4.1` ou `http://ionizador.local` (mDNS).
 3. **Página Engenharia** (se firmware engenharia): verifique leituras INA226 zeradas, Manufacturer ID `0x5449`, NTC respondendo (ou fallback 25°C).
-4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26) e relé XL4015 (GPIO 16 — click audível).
+4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26) e relé XL4015 (GPIO 14 — click audível).
 5. Teste botão reset fábrica (GPIO 13, segurar 3 s no boot → apaga NVS).
 
 ### 5.3 Teste com Carga Resistiva Dummy (Sem Água)
@@ -199,6 +235,38 @@ leituras e proteções.
 
 ---
 
+## Calibração de bancada do DAC1 (GPIO 25)
+
+> **Status da interface:** esta função está **fora das páginas de engenharia atualmente**. A lógica C++ e as rotas da API permanecem no firmware de Engenharia para possível uso futuro.
+
+O recurso permite testar isoladamente o DAC1 do ESP32 clássico no GPIO 25, aplicar códigos de 0 a 255 e executar uma varredura. A API de Engenharia usa `GET /api/eng/dac` para consultar o estado e `POST /api/eng/dac` para os comandos `iniciar`, `definir`, `varrer`, `parar` e `encerrar`. As rotas exigem autenticação; o POST também valida a origem da requisição.
+
+Para iniciar, o firmware exige o sistema em `OFF` ou `BOOT_WAIT`, potência bloqueada, corrente zerada e bomba/limpeza inativas. O modo inicia com saída DAC em zero, encerra após cinco minutos sem atividade e restaura o controle LEDC do buck ao terminar. Os valores de tensão do divisor são estimativas; a ligação ao XL4015 não é presumida nem deve ser feita sem validação elétrica em bancada.
+
+---
+
+## Retenção de logs de diagnóstico (SPIFFS)
+
+O firmware de Engenharia usa uma partição SPIFFS de **60 KiB** definida em `partitions_60k.csv`. Para caber nesse limite, mantém até **dois segmentos de resumos** de 24 horas (resolução de 5 minutos), até **128 eventos** e uma captura PID de no máximo **8 KiB** (68 segundos a 10 Hz). Ao iniciar uma captura PID, o firmware reserva 10 KiB e pode apagar resumos antigos se faltar espaço. Os dois slots OTA permanecem em **1,875 MiB**: com o coredump de 64 KiB preservado, a redução do SPIFFS não permite aumentar os dois slots em incrementos alinhados de 64 KiB. O novo mapa de partições precisa ser gravado por USB/serial; uma atualização OTA do aplicativo não altera a tabela de partições. Como o tamanho do SPIFFS muda, os logs antigos podem ser perdidos ou o sistema de arquivos pode ser formatado no primeiro boot.
+
+---
+
+## Checklist Guiado de Comissionamento (Engenharia)
+
+Execute os passos em ordem durante a validação do equipamento. Os passos automáticos verificam o estado reportado pelo controlador; os passos manuais exigem confirmação física ou acompanhamento do operador.
+
+1. Alimentação e boot do controlador (automático).
+2. Leitura e identificação do sensor (automático).
+3. Célula submersa e conduzindo, com corrente acima de 0,05 A em operação (automático).
+4. Leitura plausível do sensor de temperatura (automático).
+5. Relé da bomba auxiliar: confirmar o clique físico após o ciclo de acionamento (manual).
+6. Rampa de corrente de 0 a 100% após liberar potência física (manual/supervisionado).
+7. Inversão de polaridade e dead-time (manual/supervisionado).
+8. Cenário de falha e reset (manual/supervisionado).
+9. Limpeza curta dos eletrodos: confirmar ativação e cancelamento (manual/supervisionado).
+10. Conectividade Wi-Fi STA ou acesso pelo Ponto de Acesso (AP) (automático).
+
+---
 ## 6. Checklist de Comissionamento (Produção)
 
 - [ ] Pull-downs 10k: GPIO 18, 19, 25, 27 medidos < 1 Ω para GND

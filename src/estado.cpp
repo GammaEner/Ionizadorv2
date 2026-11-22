@@ -20,6 +20,8 @@ ModoUsuario modoUsuario = ModoUsuario::ACOMPANHA_BOMBA; // default de fábrica
 // attach no boot - bloqueia a aplicacao de potencia (nunca operar com canal morto)
 bool ledcPotenciaOk = true;
 
+volatile bool manutencaoOtaAtiva = false;
+
 // Flag de Saída Física de Potência (Dry-Run Seguro Inicial)
 bool saidaPotenciaHabilitada = IonizadorConfig::POWER_STAGE_ENABLED_DEFAULT;
 

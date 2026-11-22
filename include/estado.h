@@ -61,6 +61,9 @@ extern ModoUsuario modoUsuario;
 // attach no boot - bloqueia a aplicacao de potencia (nunca operar com canal morto)
 extern bool ledcPotenciaOk;
 
+// Mantém o controle em estado inerte enquanto o firmware é gravado via OTA.
+extern volatile bool manutencaoOtaAtiva;
+
 // Flag de Saída Física de Potência (Dry-Run Seguro Inicial)
 extern bool saidaPotenciaHabilitada;
 

@@ -130,14 +130,14 @@ namespace IonizadorConfig {
     // - GPIO 23: LED Status Operacional (Pino 100% livre de strapping pins)
     // - GPIO 4:  LED Falha / Alarme (Saída digital segura)
     // - GPIO 26: Relé Bomba (Active-Low) com Pull-up de 10kΩ ao +3.3V
-    // - GPIO 16: Relé XL4015 (Active-Low) com Pull-up de 10kΩ ao +3.3V
+    // - GPIO 14: Relé XL4015 (Active-Low) com Pull-up de 10kΩ ao +3.3V
     // NOTA DE SEGURANÇA: GPIO 2, GPIO 0, GPIO 12 e GPIO 15 estão INTENCIONALMENTE
     // DESCONECTADOS para evitar que o ESP32 trave em modo bootloader/UART download!
     // ========================================================================
     constexpr uint8_t PIN_LED_STATUS           = 23; // LED Status Operacional (Verde) - Pino limpo sem strapping
     constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Alarme / Falha (Vermelho)
     constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé da Motobomba (Módulo Optoisolado Active-Low)
-    constexpr uint8_t PIN_RELE_XL4015          = 16; // Relé independente de habilitação do XL4015 (Active-Low)
+    constexpr uint8_t PIN_RELE_XL4015          = 14; // Relé independente de habilitação do XL4015 (Active-Low)
 
     // Lógica do Relé Optoisolado (Active-Low)
     constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)

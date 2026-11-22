@@ -122,8 +122,9 @@ bool solicitarTrocaModoUsuario(ModoUsuario novoModo) {
 //     timer pós-ionização (WAIT_PUMP_POST vira espera, sem tocar o relé).
 //
 // AGENDADO com bomba_aux_ativa: o relé (GPIO 26) comanda a bomba e o
-// opto vira FEEDBACK da saída — relé ligado sem 110/220 VAC confirmada dentro
-// do prazo -> E_BOMBA_SEM_TENSAO (latch FAULT: corta potência e bomba).
+// opto vira FEEDBACK da saída. A atuação de E_BOMBA_SEM_TENSAO está
+// temporariamente inibida; a falta de confirmação continua sendo registrada
+// no log, sem latchear FAULT nem cortar saídas.
 // ============================================================================
 void atualizarModoBomba() {
     if (estadoSistema == SystemState::FAULT) return;
@@ -170,8 +171,7 @@ void atualizarModoBomba() {
             } else if (millis() - msReleSemConfirmacao >=
                        protBombaFeedbackS * 1000UL) {
                 msReleSemConfirmacao = 0;
-                registrarFalha("E_BOMBA_SEM_TENSAO",
-                               "Rele da bomba ligado sem 110/220VAC detectada no opto");
+                Serial.println("[AVISO] E_BOMBA_SEM_TENSAO: rele ligado sem 110/220VAC detectada no opto (atuacao inibida)");
             }
         } else {
             msReleSemConfirmacao = 0;

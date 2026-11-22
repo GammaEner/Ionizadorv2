@@ -45,6 +45,6 @@ DacTesteStatus dacTesteObterStatus();
 void ligarBombaAux();
 void desligarBombaAux();
 
-// Habilitação independente do XL4015 (GPIO 16, active-low).
+// Habilitação independente do XL4015 (GPIO 14, active-low).
 void ligarXL4015();
 void desligarXL4015();

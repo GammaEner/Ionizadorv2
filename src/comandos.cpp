@@ -194,6 +194,23 @@ void aplicar(Cmd tipo, uint8_t a, uint8_t b) {
 #endif
             break;
 
+        case Cmd::OTA_MODO_SEGURO:
+            // Suspende o controle antes de iniciar gravações que podem bloquear a flash.
+            manutencaoOtaAtiva = true;
+            correnteTargetPct = 0;
+            correnteRampaPct = 0;
+            correnteAtualPct = 0;
+            saidaPotenciaHabilitada = false;
+            estadoSistema = SystemState::OFF;
+            aplicarSaidaPotencia(0);
+            desligarXL4015();
+            desligarBombaAux();
+#if FIRMWARE_ENGENHARIA
+            dacTesteEncerrar();
+            engStrobeAtivo = false;
+#endif
+            break;
+
         case Cmd::RESET_RESISTENCIA:
             // Botão "Reiniciar referência dos eletrodos": zera a linha de tendência
             // e obriga nova calibração automática (tempo mínimo configurado).

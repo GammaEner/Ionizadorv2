@@ -20,7 +20,8 @@
 namespace {
 constexpr uint8_t RESUMO_VERSAO = 1;
 constexpr uint8_t EVENTO_VERSAO = 1;
-constexpr uint8_t RESUMOS_SEGMENTOS = 7;
+constexpr uint8_t RESUMOS_SEGMENTOS = 2;
+constexpr uint8_t RESUMOS_SEGMENTOS_LEGADO = 7;
 constexpr uint16_t RESUMOS_POR_SEGMENTO = 288; // 24 h em passos de 5 min
 constexpr uint8_t EVENTOS_SEGMENTOS = 4;
 constexpr uint8_t EVENTOS_POR_SEGMENTO = 32;
@@ -28,9 +29,9 @@ constexpr uint16_t FILA_RESUMOS = 8;
 constexpr uint8_t FILA_EVENTOS = 16;
 constexpr uint32_t PERIODO_AMOSTRA_MS = 1000;
 constexpr uint32_t PERIODO_RESUMO_MS = 300000;
-constexpr uint16_t PID_CAPTURA_AMOSTRAS = 1200; // 120 s a 10 Hz, alinhado ao PID/INA
+constexpr uint16_t PID_CAPTURA_AMOSTRAS = DIAGNOSTICO_PID_AMOSTRAS_MAX;
 constexpr uint32_t PID_CAPTURA_PASSO_MS = 100;
-constexpr uint32_t PID_CAPTURA_RESERVA_BYTES = 28U * 1024U;
+constexpr uint32_t PID_CAPTURA_RESERVA_BYTES = 10U * 1024U;
 constexpr uint8_t FLAG_INA_VALIDA = 1U << 0;
 constexpr uint8_t FLAG_TEMP_CTRL_VALIDA = 1U << 1;
 constexpr uint8_t FLAG_TEMP_TERM_VALIDA = 1U << 2;
@@ -52,6 +53,8 @@ struct __attribute__((packed)) CabecalhoCapturaPid {
     float kp, ki, kd, inomA;
 };
 static_assert(sizeof(CabecalhoCapturaPid) == 31, "Formato do cabecalho PID inesperado");
+static_assert(sizeof(CabecalhoCapturaPid) + PID_CAPTURA_AMOSTRAS * sizeof(DiagnosticoPidAmostra) <= DIAGNOSTICO_PID_MAX_BYTES,
+              "Captura PID excede o limite de 8 KiB");
 
 struct SegmentoResumo {
     uint16_t validos = 0;
@@ -416,6 +419,12 @@ void diagnosticoIniciar() {
     // filesystem montavel (primeiro uso ou filesystem corrompido).
     montado = SPIFFS.begin(true);
     if (!montado) { ++errosEscrita; Serial.println("[DIAG-LOG] SPIFFS indisponivel; logs persistentes desativados."); return; }
+    // Remove os segmentos extras do layout anterior, caso o filesystem monte
+    // sem precisar ser formatado após a redução da retenção.
+    for (uint8_t i = RESUMOS_SEGMENTOS; i < RESUMOS_SEGMENTOS_LEGADO; ++i) {
+        char path[20]; nomeArquivoResumo(i, path, sizeof(path));
+        SPIFFS.remove(path);
+    }
     resumoAtual = eventoAtual = -1;
     varrerResumos(); varrerEventos();
     fs::File pidFile = SPIFFS.open(ARQUIVO_CAPTURA_PID, FILE_READ);
@@ -424,7 +433,8 @@ void diagnosticoIniciar() {
         if (pidFile.read((uint8_t*)&h, sizeof(h)) == sizeof(h) &&
             memcmp(h.magic, "PID1", 4) == 0 && h.versao == 1 &&
             h.amostras <= PID_CAPTURA_AMOSTRAS &&
-            pidFile.size() == sizeof(h) + (size_t)h.amostras * sizeof(DiagnosticoPidAmostra)) {
+            pidFile.size() == sizeof(h) + (size_t)h.amostras * sizeof(DiagnosticoPidAmostra) &&
+            pidFile.size() <= DIAGNOSTICO_PID_MAX_BYTES) {
             pidCapturaCabecalho = h;
             pidCapturaCount = h.amostras;
             pidCapturaDisponivel = h.amostras > 0;
@@ -551,7 +561,8 @@ void diagnosticoPidAmostraControle() {
     if (!pidCapturaAtiva) return;
     uint32_t agora = millis();
     if ((int32_t)(agora - pidCapturaProximaMs) < 0) return;
-    if ((uint32_t)(agora - pidCapturaInicioMs) >= 120000U || pidCapturaCount >= PID_CAPTURA_AMOSTRAS) {
+    if ((uint32_t)(agora - pidCapturaInicioMs) >= (uint32_t)DIAGNOSTICO_PID_DURACAO_S * 1000U ||
+        pidCapturaCount >= PID_CAPTURA_AMOSTRAS) {
         pidCapturaAtiva = false;
         pidCapturaPendente = pidCapturaCount > 0;
         return;

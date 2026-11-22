@@ -10,6 +10,7 @@
             "includePath": [
                 "D:/Documentos/GUI/ION/FW/Ionizadorv2/include",
                 "D:/Documentos/GUI/ION/FW/Ionizadorv2/src",
+                "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Hash/src",
@@ -365,7 +366,6 @@
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/SimpleBLE/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Ticker/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/USB/src",
-                "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
                 "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Zigbee/src",
                 ""
@@ -375,6 +375,7 @@
                 "path": [
                     "D:/Documentos/GUI/ION/FW/Ionizadorv2/include",
                     "D:/Documentos/GUI/ION/FW/Ionizadorv2/src",
+                    "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WiFi/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WebServer/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Hash/src",
@@ -730,7 +731,6 @@
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/SimpleBLE/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Ticker/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/USB/src",
-                    "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Update/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/WiFiProv/src",
                     "C:/Users/zago_/.platformio/packages/framework-arduinoespressif32/libraries/Zigbee/src",
                     ""
@@ -745,7 +745,7 @@
                 "ARDUINO=10812",
                 "ARDUINO_BOARD=\"Espressif ESP32 Dev Module\"",
                 "ARDUINO_VARIANT=\"esp32\"",
-                "ARDUINO_PARTITION_min_spiffs",
+                "ARDUINO_PARTITION_partitions_60k",
                 "ESP32=ESP32",
                 "ARDUINO_RUNNING_CORE=1",
                 "ARDUINO_EVENT_RUNNING_CORE=1",

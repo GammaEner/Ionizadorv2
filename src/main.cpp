@@ -454,7 +454,7 @@ void setup() {
     Serial.println("Sensor Temp: NTC 10k GPIO 32 (Beta 3950K - VALIDAR EM BANCADA)");
     Serial.println("LED Status: GPIO 23 (Pino limpo sem strapping)");
     Serial.println("Relé Bomba: GPIO 26 (Optoisolado Active-Low)");
-    Serial.println("Relé XL4015: GPIO 16 (Optoisolado Active-Low)");
+    Serial.println("Relé XL4015: GPIO 14 (Optoisolado Active-Low)");
     Serial.println("Sensor Bomba: opto PC817 GPIO 33 (110/220VAC lado da bomba)");
     Serial.println("NTC Terminal: GPIO 34 (fluxo indireto, lado seco - VALIDAR EM BANCADA)");
     Serial.println("Strapping Pins: GPIO 2, 0, 12, 15 mantidos livres");
@@ -496,6 +496,13 @@ void loop() {
 
     // 0. Aplica o que a camada de rede pediu (fila de comandos)
     comandosProcessar();
+    if (manutencaoOtaAtiva) {
+#if WATCHDOG_HARDWARE_ENABLED
+        esp_task_wdt_reset();
+#endif
+        vTaskDelay(1);
+        return;
+    }
 #if FIRMWARE_ENGENHARIA
     // Varredura do DAC sem delay; GPIO25 só é transferido durante o modo
     // explícito de calibração e com a potência normal bloqueada.

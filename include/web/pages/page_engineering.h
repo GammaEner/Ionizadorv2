@@ -139,41 +139,14 @@ static const char PAGE_TESTE[] PROGMEM =
     </div>
     <div class="aviso">Nesta versão de caracterização, a corrente é ajustada manualmente no XL4015 e o PID não atua. A agenda comanda a janela e a polaridade; INA, sobrecorrente e proteção térmica continuam ativos. A detecção automática de célula sem água fica suspensa.</div>
     <div style="margin-top:10px; padding:10px; border:1px solid var(--border); border-radius:8px;">
-      <strong style="font-size:0.78rem;">Captura rápida do PID (120 s)</strong>
+      <strong style="font-size:0.78rem;">Captura rápida do PID (68 s; até 8 KiB)</strong>
       <p class="det">Amostragem a 10 Hz. Ao iniciar, substitui a captura anterior e pode descartar os resumos diários mais antigos para reservar espaço.</p>
       <div class="row"><span>Status:</span><strong class="kv" id="pid-cap-status">Carregando...</strong></div>
       <div class="grid2" style="margin-top:6px;">
-        <button class="act" id="pid-cap-start" onclick="iniciarCapturaPid()">Iniciar captura (120 s)</button>
+        <button class="act" id="pid-cap-start" onclick="iniciarCapturaPid()">Iniciar captura (68 s)</button>
         <a id="pid-cap-export" download class="act" aria-disabled="true" style="text-align:center; display:block; padding:8px; text-decoration:none; opacity:.5;">Exportar captura CSV</a>
       </div>
     </div>
-  </div>
-
-  <div class="box">
-    <h3>Calibração do DAC1 (GPIO25)</h3>
-    <p class="det">Teste isolado do DAC interno do ESP32 clássico. O cálculo considera escala máxima estimada de 3,0 V (calibrada pela varredura de bancada) e 47 kΩ entre GPIO25 e o nó, com 4,7 kΩ entre o nó e GND. A tensão no nó é estimativa linear sem carga; confirme com multímetro. O divisor ainda não foi validado conectado ao XL4015.</p>
-    <div class="aviso">Para iniciar: sistema em OFF ou nos 5 minutos de BOOT, potência bloqueada, corrente zerada e sem bomba/limpeza. O DAC sempre inicia em zero; o modo encerra automaticamente após 5 minutos. Mantenha o divisor desconectado do pad B do XL4015 neste ensaio.</div>
-    <div class="row"><span>Modo / varredura:</span><strong class="kv" id="dac-status">Carregando...</strong></div>
-    <div class="row"><span>Código DAC aplicado:</span><strong class="kv"><span id="dac-code-live">0</span> / 255</strong></div>
-    <div class="row"><span>Tensão estimada no nó do divisor:</span><strong class="kv"><span id="dac-voltage-live">0.000</span> V</strong></div>
-    <div class="row" style="align-items:center;"><span>Código manual (0–255):</span><div style="width:110px;"><input type="number" id="dac-code-input" min="0" max="255" step="1" value="0" oninput="dacMarcarEdicao(); $('dac-code-slider').value=this.value"></div></div>
-    <input type="range" id="dac-code-slider" min="0" max="255" value="0" oninput="dacMarcarEdicao(); $('dac-code-input').value=this.value">
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="dacIniciar()">Iniciar em zero</button>
-      <button class="act" onclick="dacAplicarManual()">Aplicar código</button>
-      <button class="act" onclick="dacIniciarVarredura()">Varredura 0 → 255</button>
-      <button class="act" onclick="dacPararVarredura()" style="color:var(--warning-text);">Parar e zerar</button>
-    </div>
-    <div class="grid2" style="margin-top:6px;">
-      <button class="act" onclick="dacEncerrar()" style="grid-column:span 2;">Encerrar modo e restaurar LEDC</button>
-    </div>
-    <div class="row" style="margin-top:8px;"><span>V medida no multímetro (opcional):</span><div style="width:110px;"><input type="number" id="dac-v-measured" min="0" max="3.6" step="0.001" placeholder="V"></div></div>
-    <div class="grid2">
-      <button class="act" onclick="dacRegistrarPonto()">Registrar ponto atual</button>
-      <button class="act" onclick="dacExportarCsv()">Exportar calibração CSV</button>
-    </div>
-    <div class="row"><span>Pontos registrados neste navegador:</span><strong class="kv" id="dac-log-count">0</strong></div>
-    <div id="dac-log-latest" class="det">Nenhum ponto registrado.</div>
   </div>
 
   <div class="box">
@@ -225,7 +198,7 @@ static const char PAGE_TESTE[] PROGMEM =
       <button class="act" id="btn-strobe" onclick="cmdStrobe()" style="color:var(--purple-muted); grid-column:span 2;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-bulb"></use></svg> STROBE LEDs (status + falha)</button>
     </div>
     <div class="row" style="margin-top:8px;"><span>Bomba agora:</span><strong id="st-bomba">—</strong></div>
-    <div class="row"><span>Relé XL4015 (GPIO 16):</span><strong id="st-xl4015">—</strong></div>
+    <div class="row"><span>Relé XL4015 (GPIO 14):</span><strong id="st-xl4015">—</strong></div>
     <div class="row"><span>Strobe:</span><strong id="st-strobe">—</strong></div>
     <p class="det">Bomba: acionamento DIRETO do relé (bypass da sequência automática) — só funciona em repouso. Strobe: alterna os LEDs a 4 Hz até você parar.</p>
   </div>
@@ -403,37 +376,13 @@ static const char PAGE_TESTE[] PROGMEM =
   </div>
 
   <div class="box">
-    <h3>Dosagem de Cobre (modelo + medições)</h3>
-    <div class="row"><span>PPM estimado hoje:</span><strong class="kv"><span id="cu-est">—</span> ppm</strong></div>
-    <div class="row"><span>Última medição (kit de teste):</span><strong class="kv" id="cu-med">—</strong></div>
-    <div class="row"><span>Dias desde a medição:</span><strong class="kv" id="cu-dias">—</strong></div>
-    <div class="row"><span>Cu dissolvido (acumul.):</span><strong class="kv"><span id="cu-massa">—</span> g</strong></div>
-    <div class="row"><span>Carga desde a medição:</span><strong class="kv"><span id="cu-carga">—</span> Ah</strong></div>
-    <div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
-      <div class="row"><span>Nova medição (ppm):</span><div style="width:110px;"><input type="number" id="cu-novo" min="0" max="5" step="0.01"></div></div>
-      <details style="margin:6px 0; color:var(--muted); font-size:0.68rem;"><summary>Contexto opcional da água</summary>
-        <div class="grid2" style="margin-top:6px;">
-          <input type="number" id="eng-cu-ph" min="0" max="14" step="0.1" placeholder="pH">
-          <input type="number" id="eng-cu-alk" min="0" max="2000" step="1" placeholder="Alcalinidade mg/L">
-          <input type="number" id="eng-cu-cl" min="0" max="20" step="0.1" placeholder="Cloro livre mg/L">
-          <input type="number" id="eng-cu-temp" min="0" max="60" step="0.1" placeholder="Água °C">
-          <input type="number" id="eng-cu-hard" min="0" max="2000" step="10" placeholder="Dureza cálcica mg/L">
-        </div>
-      </details>
-      <button class="act" onclick="registrarMedicao()" style="width:100%; margin-top:4px; color:var(--success-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Registrar medição</button>
-      <div class="row" style="margin-top:8px;"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
-      <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
-      <div class="grid2" style="margin-top:6px;">
-        <button class="act" onclick="salvarCobre(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar</button>
-        <button class="act" onclick="salvarCobre(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
-      </div>
-      <div class="grid2" style="margin-top:6px;">
-        <button class="act" onclick="carregarHistoricoCobre()"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-list"></use></svg> Ver histórico</button>
-        <a href="/api/eng/cobre/exportar.csv" download class="act" style="text-align:center; display:block; padding:8px; text-decoration:none;"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-download"></use></svg> Exportar CSV</a>
-      </div>
-      <div id="cu-hist" style="margin-top:8px; font-size:0.75rem; color:var(--muted); display:none;"></div>
+    <h3>Parâmetros de Dosagem de Cobre</h3>
+    <div class="row"><span>Eficiência faradaica:</span><div style="width:110px;"><input type="number" id="cu-ef" min="0.8" max="1" step="0.01"></div></div>
+    <div class="row"><span>Decaimento (%/dia):</span><div style="width:110px;"><input type="number" id="cu-dec" min="0" max="50" step="0.5"></div></div>
+    <div class="grid2" style="margin-top:6px;">
+      <button class="act" onclick="salvarCobre(false)"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-device-floppy"></use></svg> Salvar parâmetros</button>
+      <button class="act" onclick="salvarCobre(true)" style="color:var(--warning-text);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-rotate"></use></svg> Restaurar padrões</button>
     </div>
-    <div class="aviso"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-alert-triangle"></use></svg> Estimativa de modelo: valide SEMPRE com o kit de teste e registre a medição — o modelo se autocalibra com ela. A eficiência real depende da água (dureza, cloretos) e do desgaste dos eletrodos.</div>
   </div>
 
   <div class="box">
@@ -479,18 +428,6 @@ static const char PAGE_TESTE[] PROGMEM =
   </div>
 
   <div class="box">
-    <h3>Checklist de Comissionamento</h3>
-    <p class="det" style="margin-bottom:8px;">Execute os passos EM ORDEM. <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg> executa o teste automático (quando aplicável); <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg>/<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg> registram confirmação manual (ex.: clique do relé). O resultado entra no relatório final.</p>
-    <div id="chk-list"></div>
-  </div>
-
-  <div class="box">
-    <h3>Relatório de Comissionamento</h3>
-    <button class="act" onclick="gerarRelatorio()" style="width:100%; color:var(--success-text); border-color:var(--success-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-file-text"></use></svg> Gerar Relatório de Comissionamento (JSON)</button>
-    <p class="det" style="margin-top:6px;">Baixa um JSON com o status de cada passo do checklist + valores medidos (sensores, tempos, histórico de falhas).</p>
-  </div>
-
-  <div class="box">
     <h3>Reset de Fábrica</h3>
     <p style="font-size:0.78rem; color:var(--muted); margin-bottom:8px;">Apaga TODA a NVS (Wi-Fi, senhas, agenda, volume, tempos de bancada) e reinicia — mesmo efeito do botão físico.</p>
     <button class="act" onclick="resetFabrica()" style="width:100%; color:var(--danger-text); border-color:var(--danger-border);"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-trash"></use></svg> RESET DE FÁBRICA (dupla confirmação)</button>
@@ -506,10 +443,43 @@ static const char PAGE_TESTE[] PROGMEM =
     </div>
   </div>
 
+  <div class="box">
+    <h3>Atualização de Firmware via Wi-Fi</h3>
+    <p class="det">Selecione o arquivo .bin compilado para este equipamento. A atualização interrompe as saídas e reinicia o controlador ao terminar.</p>
+    <input type="file" id="ota-firmware-file" accept=".bin,application/octet-stream" style="width:100%; margin:8px 0;">
+    <button class="act" id="ota-firmware-send" onclick="enviarFirmwareOTA()" style="width:100%; color:var(--warning-text); border-color:var(--warning-border);">Enviar e atualizar firmware</button>
+    <div class="det" id="ota-firmware-status" role="status" style="margin-top:8px;"></div>
+  </div>
+
   <script>
     const $ = id => document.getElementById(id);
     let est = null, diag = null;
     let ultimoStatusLogsMs = 0;
+    async function enviarFirmwareOTA(){
+      const campo = $('ota-firmware-file');
+      const arquivo = campo && campo.files && campo.files[0];
+      if (!arquivo || !arquivo.name.toLowerCase().endsWith('.bin')) {
+        await showAlert('Selecione um arquivo .bin de firmware.');
+        return;
+      }
+      const confirmado = await showConfirm('A atualização vai cortar a potência e reiniciar o equipamento. Enviar ' + arquivo.name + '?');
+      if (!confirmado) return;
+      const botao = $('ota-firmware-send'), status = $('ota-firmware-status');
+      botao.disabled = true;
+      status.textContent = 'Enviando firmware. Não feche esta página nem desligue o equipamento.';
+      try {
+        const dados = new FormData();
+        dados.append('firmware', arquivo, arquivo.name);
+        const resposta = await fetch('/api/eng/firmware', {method:'POST', body:dados, credentials:'same-origin'});
+        const resultado = await resposta.json();
+        if (!resposta.ok || resultado.status !== 'ok') throw new Error(resultado.mensagem || 'Falha na atualização.');
+        status.textContent = 'Firmware gravado. Reconectando ao equipamento...';
+        setTimeout(() => window.location.reload(), 8000);
+      } catch(e) {
+        botao.disabled = false;
+        status.textContent = 'Atualização interrompida ou recusada: ' + (e.message || e);
+      }
+    }
     async function lerCapturaPid(){
       try {
         const c = await jget('/api/eng/pid/captura');
@@ -530,7 +500,7 @@ static const char PAGE_TESTE[] PROGMEM =
         const r = await fetch('/api/eng/pid/captura', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
         const d = await r.json();
         if (!r.ok) { await showAlert(d.mensagem || 'Não foi possível iniciar a captura.'); return; }
-        await showAlert('Captura PID iniciada. A coleta termina em 120 segundos.');
+        await showAlert('Captura PID iniciada. A coleta termina em 68 segundos.');
         lerCapturaPid();
       } catch(e) { await showAlert('Falha ao iniciar a captura PID.'); }
     }
@@ -591,75 +561,6 @@ static const char PAGE_TESTE[] PROGMEM =
     });
     async function jget(u){ const r = await fetch(u, {cache:'no-store'}); return r.json(); }
     async function jpost(u,b){ const r = await fetch(u, {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(b||{})}); return r.json(); }
-
-    // Calibração DAC: os pontos ficam no navegador (localStorage), evitando
-    // escritas repetidas na flash do ESP durante a varredura.
-    const DAC_LOG_KEY = 'ionizador_dac_cal_v1';
-    let dacSyncSuspensoAte = 0;
-    let dacPontos = [];
-    let dacUltimoCodigoVarredura = -1;
-    function dacMarcarEdicao(){ dacSyncSuspensoAte = Date.now() + 10000; }
-    try { dacPontos = JSON.parse(localStorage.getItem(DAC_LOG_KEY) || '[]'); if (!Array.isArray(dacPontos)) dacPontos = []; } catch(e) { dacPontos = []; }
-    function dacRenderizarPontos(){
-      const count = $('dac-log-count'), latest = $('dac-log-latest');
-      if (count) count.textContent = String(dacPontos.length);
-      if (latest) latest.textContent = dacPontos.length
-        ? dacPontos.slice(-5).reverse().map(p => '#' + p.codigo + ' → ' + p.estimada.toFixed(3) + ' V; medida ' + (p.medida == null ? '—' : p.medida.toFixed(3) + ' V')).join(' | ')
-        : 'Nenhum ponto registrado.';
-    }
-    function dacRegistrar(s, medida){
-      if (!s || !s.ativo) return;
-      dacPontos.push({data:new Date().toISOString(), codigo:Number(s.codigo), gpio:Number(s.tensao_gpio_nominal_v || 0), estimada:Number(s.tensao_estimada_v), medida:medida == null || !Number.isFinite(medida) ? null : medida});
-      if (dacPontos.length > 512) dacPontos = dacPontos.slice(-512);
-      try { localStorage.setItem(DAC_LOG_KEY, JSON.stringify(dacPontos)); } catch(e) {}
-      dacRenderizarPontos();
-    }
-    async function dacLerStatus(){
-      try {
-        const s = await jget('/api/eng/dac');
-        $('dac-status').textContent = s.varredura ? 'Varredura ativa (' + s.estado + ')' : s.ativo ? 'Ativo (' + s.estado + ')' : 'Inativo (' + s.estado + ')';
-        $('dac-code-live').textContent = s.codigo;
-        $('dac-voltage-live').textContent = Number(s.tensao_estimada_v).toFixed(3);
-        const slider = $('dac-code-slider'), manual = $('dac-code-input');
-        if (Date.now() >= dacSyncSuspensoAte && document.activeElement !== slider && document.activeElement !== manual) {
-          slider.value = s.codigo; manual.value = s.codigo;
-        }
-        if (s.varredura && Number(s.codigo) !== dacUltimoCodigoVarredura) {
-          dacRegistrar(s, null); dacUltimoCodigoVarredura = Number(s.codigo);
-        }
-      } catch(e) { $('dac-status').textContent = 'Sem comunicação'; }
-    }
-    async function dacEnviar(corpo){
-      const r = await fetch('/api/eng/dac', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(corpo)});
-      const d = await r.json();
-      if (!r.ok) { await showAlert(d.mensagem || 'Comando DAC recusado.'); return null; }
-      return d;
-    }
-    async function dacIniciar(){ const d = await dacEnviar({acao:'iniciar'}); if (d) { dacUltimoCodigoVarredura=-1; await dacLerStatus(); } }
-    async function dacAplicarManual(){
-      const codigo = Math.max(0, Math.min(255, parseInt($('dac-code-input').value,10)||0));
-      const d = await dacEnviar({acao:'definir', codigo});
-      if (d) { dacSyncSuspensoAte=0; await dacLerStatus(); dacRegistrar(d, null); }
-    }
-    async function dacIniciarVarredura(){
-      const d = await dacEnviar({acao:'varrer', inicio:0, fim:255, passo:1, intervalo_ms:500});
-      if (d) { dacUltimoCodigoVarredura=-1; await dacLerStatus(); }
-    }
-    async function dacPararVarredura(){ const d = await dacEnviar({acao:'parar'}); if (d) await dacLerStatus(); }
-    async function dacEncerrar(){ const d = await dacEnviar({acao:'encerrar'}); if (d) await dacLerStatus(); }
-    async function dacRegistrarPonto(){
-      try { const s = await jget('/api/eng/dac'); const v = $('dac-v-measured').value.trim(); dacRegistrar(s, v === '' ? null : Number(v)); }
-      catch(e) { await showAlert('Não foi possível ler o estado atual do DAC.'); }
-    }
-    function dacExportarCsv(){
-      const linhas = ['Data_ISO;Codigo_DAC;Tensao_GPIO_Nominal_V;Tensao_No_Divisor_Estimada_V;Tensao_No_Divisor_Medida_V'];
-      dacPontos.forEach(p => linhas.push(p.data + ';' + p.codigo + ';' + (p.gpio || 0).toFixed(4) + ';' + p.estimada.toFixed(4) + ';' + (p.medida == null ? '' : p.medida.toFixed(4))));
-      const url = URL.createObjectURL(new Blob(['\uFEFF' + linhas.join('\r\n')], {type:'text/csv;charset=utf-8'}));
-      const a = document.createElement('a'); a.href=url; a.download='calibracao_dac_gpio25.csv'; a.click(); URL.revokeObjectURL(url);
-    }
-    dacRenderizarPontos();
-    dacLerStatus();
-    setInterval(dacLerStatus, 200);
 
     async function toggleLock(){
       const b = $('btn-lock');
@@ -922,108 +823,6 @@ static const char PAGE_TESTE[] PROGMEM =
       sl.addEventListener('touchend', function(){ pwmArrastando = false; });
     })();
 
-    // ============ CHECKLIST GUIADO DE COMISSIONAMENTO ============
-    const passos = [
-      {id:'alim',    nome:'1. Alimentação / boot do controlador', auto:true},
-      {id:'i2c',     nome:'2. Leitura do sensor', auto:true},
-      {id:'fluxo',   nome:'3. Célula submersa (corrente > 0,05 A em operação)', auto:true},
-      {id:'temp',    nome:'4. Sensor de temperatura (leitura plausível)', auto:true},
-      {id:'rele',    nome:'5. Relé da bomba auxiliar (clique físico)', auto:false},
-      {id:'rampa',   nome:'6. Rampa de corrente 0 → 100% (liberar potência)', auto:false},
-      {id:'inv',     nome:'7. Inversão de polaridade + dead-time', auto:false},
-      {id:'cenario', nome:'8. Cenários de falha + reset', auto:false},
-      {id:'choque',  nome:'9. Limpeza de eletrodos curta (ligar e desligar)', auto:false},
-      {id:'wifi',    nome:'10. Wi-Fi STA / Ponto de Acesso (AP)', auto:true}
-    ];
-    let chk = {}; passos.forEach(p => chk[p.id] = {s:'pend', d:''});
-
-    function renderChk(){
-      $('chk-list').innerHTML = passos.map(p => {
-        const x = chk[p.id];
-        const rot = {pend:'Pendente', exec:'Executando…', ok:'OK', fail:'FALHOU'}[x.s];
-        return '<div class="row" style="align-items:flex-start; border-top:1px solid var(--border); padding-top:8px;">'
-          + '<div style="flex:1; min-width:0;"><div>' + p.nome + '</div><div class="det">' + (x.d||'') + '</div></div>'
-          + '<div style="display:flex; gap:4px; align-items:center; flex-shrink:0;">'
-          + '<span class="chip ' + x.s + '">' + rot + '</span>'
-          + '<button class="btn-mini" onclick="testar(\'' + p.id + '\')"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-player-play"></use></svg></button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'ok\')" style="color:var(--success-text);"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg></button>'
-          + '<button class="btn-mini" onclick="marcar(\'' + p.id + '\',\'fail\')" style="color:var(--danger-text);"><svg class="icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg></button>'
-          + '</div></div>';
-      }).join('');
-    }
-    function marcar(id, s){ chk[id].s = s; renderChk(); }
-
-    async function testar(id){
-      if (id === 'alim') {
-        chk.alim = diag ? {s:'ok', d:'Uptime ' + Math.round(diag.sistema.uptime_s) + 's, heap ' + diag.sistema.heap_livre} : {s:'fail', d:'Sem resposta do controlador'};
-      } else if (id === 'i2c') {
-        chk.i2c = (diag && diag.mfg_ok && diag.leitura_valida)
-          ? {s:'ok', d:'Sensor identificado, leitura válida'}
-          : {s:'fail', d:'Sensor não reconhecido / leitura ' + (diag && diag.leitura_valida ? 'válida' : 'inválida')};
-      } else if (id === 'fluxo') {
-        if (est && est.corrente_a > 0.05) chk.fluxo = {s:'ok', d:'Corrente ' + est.corrente_a.toFixed(2) + ' A — célula condutindo'};
-        else chk.fluxo = {s:'pend', d:'Inicie a ionização (bomba + água na célula) para validar'};
-      } else if (id === 'temp') {
-        const t = est ? est.temperatura_c : null;
-        chk.temp = (est && est.sensor_temp_hab && t !== null && t >= 0 && t <= 80)
-          ? {s:'ok', d:t.toFixed(1) + '°C'} : {s:'fail', d:'Leitura implausível ou sensor desativado'};
-      } else if (id === 'rele') {
-        chk.rele = {s:'exec', d:'Ciclo LIGA (1,2s) → DESLIGA executado; confirme <svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-check"></use></svg>/<svg class="icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#tabler-x"></use></svg>'};
-        renderChk();
-        const r1 = await jpost('/api/eng/bomba', {ligar:true});
-        if (r1 && r1.status === 'erro') { chk.rele = {s:'fail', d:r1.mensagem || 'Recusado'}; renderChk(); return; }
-        await new Promise(r=>setTimeout(r,1200));
-        await jpost('/api/eng/bomba', {ligar:false});
-        lerEstado();
-      } else if (id === 'rampa') await testarRampa();
-      else if (id === 'inv') await testarInversao();
-      else if (id === 'cenario') await testarCenario();
-      else if (id === 'choque') await testarChoque();
-      else if (id === 'wifi') {
-        chk.wifi = (est && est.wifi_conectado)
-          ? {s:'ok', d:'STA conectado a "' + est.wifi_ssid + '"'}
-          : {s:'ok', d:'Via AP (STA offline) — página acessível'};
-      }
-      renderChk();
-    }
-
-    async function testarRampa(){
-      if (!est || !est.potencia_habilitada) { chk.rampa = {s:'fail', d:'Libere a POTÊNCIA física antes'}; renderChk(); return; }
-      chk.rampa = {s:'exec', d:'Subindo rampa a 100% (~8 s)...'}; renderChk();
-      await jpost('/api/manual/pwm', {pwm:100});
-      await new Promise(r=>setTimeout(r,9500));
-      const e2 = await jget('/api/estado');
-      if (e2.estado === 'FAULT') { chk.rampa = {s:'fail', d:'Falha durante a rampa: ' + e2.falha_codigo}; renderChk(); return; }
-      chk.rampa = {s:'exec', d:'Rampa OK. Desligando...'}; renderChk();
-      await jpost('/api/manual/pwm', {pwm:0});
-      await new Promise(r=>setTimeout(r,1500));
-      const e3 = await jget('/api/estado');
-      chk.rampa = (e3.estado === 'FAULT') ? {s:'fail', d:'Falha: ' + e3.falha_codigo} : {s:'ok', d:'0→100→0% sem falhas'};
-      renderChk();
-    }
-    async function testarInversao(){
-      const a = await jget('/api/eng/inversao');
-      chk.inv = {s:'exec', d:'Disparando inversão (dead-time)...'}; renderChk();
-      await jpost('/api/manual/polaridade', {});
-      await new Promise(r=>setTimeout(r,900));
-      const b = await jget('/api/eng/inversao');
-      chk.inv = (a.polaridade_direta !== b.polaridade_direta)
-        ? {s:'ok', d:'Polaridade alternada com sucesso'} : {s:'fail', d:'Polaridade NÃO alternou'};
-      renderChk();
-    }
-    async function testarCenario(){
-      chk.cenario = {s:'exec', d:'Injetando sobrecorrente...'}; renderChk();
-      await jpost('/api/teste/cenario', {cenario:'sobrecorrente'});
-      const e1 = await jget('/api/estado');
-      if (e1.estado !== 'FAULT') { chk.cenario = {s:'fail', d:'Falha não latcheou'}; renderChk(); return; }
-      chk.cenario = {s:'exec', d:'Falha OK. Normalizando + reset...'}; renderChk();
-      await jpost('/api/teste/cenario', {cenario:'normal'});
-      await jpost('/api/reset', {});
-      await new Promise(r=>setTimeout(r,400));
-      const e2 = await jget('/api/estado');
-      chk.cenario = (e2.estado !== 'FAULT') ? {s:'ok', d:'Cenário + reset OK'} : {s:'fail', d:'Reset não liberou a falha'};
-      renderChk();
-    }
     async function salvarLimpeza(padrao){
       let corpo;
       if (padrao) corpo = {padrao_fabrica: true};
@@ -1075,7 +874,7 @@ static const char PAGE_TESTE[] PROGMEM =
       lerEstado();
     }
 
-    // ---- Dosagem de Cobre: modelo + registro de medições ----
+    // ---- Parâmetros do modelo de Dosagem de Cobre ----
     async function salvarCobre(padrao){
       let corpo;
       if (padrao) corpo = {padrao_fabrica: true};
@@ -1087,77 +886,10 @@ static const char PAGE_TESTE[] PROGMEM =
       await showAlert(padrao ? 'Padrões de cobre restaurados.' : 'Parâmetros de cobre salvos!');
       lerEstado();
     }
-    async function registrarMedicao(){
-      const ppm = parseFloat($('cu-novo').value);
-      if (!(ppm >= 0)) { await showAlert('Informe o ppm medido no kit de teste.'); return; }
-      const corpo = {ppm_medido: ppm};
-      [['eng-cu-ph','ph'],['eng-cu-alk','alcalinidade_mg_l'],['eng-cu-cl','cloro_livre_mg_l'],
-       ['eng-cu-temp','temperatura_agua_c'],['eng-cu-hard','dureza_calcio_mg_l']].forEach(([id,key]) => {
-        const v = parseFloat($(id).value); if (Number.isFinite(v)) corpo[key] = v;
-      });
-      await jpost('/api/eng/cobre', corpo);
-      $('cu-novo').value = '';
-      ['eng-cu-ph','eng-cu-alk','eng-cu-cl','eng-cu-temp','eng-cu-hard'].forEach(id => $(id).value = '');
-      await showAlert('Medição registrada (' + ppm.toFixed(2) + ' ppm). Modelo recalibrado.');
-      lerEstado();
-    }
-    async function carregarHistoricoCobre(){
-      try {
-        const h = await jget('/api/eng/cobre/historico');
-        const div = $('cu-hist');
-        div.style.display = 'block';
-        if (!h.length) { div.textContent = 'Sem medições registradas.'; return; }
-        div.innerHTML = h.slice(-10).reverse().map(function(m){
-          const d = (m.epoch > 0) ? new Date(m.epoch*1000).toLocaleString('pt-BR') : ('boot+' + m.uptime_s + 's');
-          return '<div style="margin-bottom:4px;">' + d + ' — medido <b>' + m.ppm_medido.toFixed(2) + '</b> ppm (modelo ' + m.ppm_estimado.toFixed(2) + ', ' + m.massa_acum_g.toFixed(2) + ' g)</div>';
-        }).join('');
-      } catch(e){ await showAlert('Falha ao carregar histórico: ' + e); }
-    }
-
-    async function testarChoque(){
-      chk.choque = {s:'exec', d:'Iniciando Limpeza de eletrodos (1 min)...'}; renderChk();
-      await jpost('/api/choque', {ativo:true, duracao_min:1});
-      const e1 = await jget('/api/estado');
-      if (!e1.modo_choque) { chk.choque = {s:'fail', d:'Limpeza não ativou (falha ativa ou manual ligado?)'}; renderChk(); return; }
-      await jpost('/api/choque', {ativo:false});
-      await new Promise(r=>setTimeout(r,400));
-      const e2 = await jget('/api/estado');
-      chk.choque = (!e2.modo_choque) ? {s:'ok', d:'Ativação e cancelamento OK'} : {s:'fail', d:'Limpeza não cancelou'};
-      renderChk();
-    }
-
-    // Passos automáticos: atualizados a cada ciclo de leitura (não sobrescreve manual/exec)
-    function autoCheck(){
-      ['alim','i2c','fluxo','temp','wifi'].forEach(id => {
-        if (chk[id].s === 'exec') return;
-        const antes = chk[id].s;
-        testar(id);
-        chk[id].s = (chk[id].s === 'fail' && antes === 'ok') ? 'ok' : chk[id].s;
-      });
-      renderChk();
-    }
-
     function fmtUptime(s){
       s = Math.round(s||0);
       const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
       return h + 'h ' + m + 'min ' + (s%60) + 's';
-    }
-
-    async function gerarRelatorio(){
-      try {
-        const rep = await jget('/api/eng/relatorio');
-        rep.checklist = passos.map(p => ({
-          passo: p.nome,
-          status: chk[p.id].s === 'ok' ? 'OK' : (chk[p.id].s === 'fail' ? 'FALHOU' : 'PENDENTE'),
-          detalhe: chk[p.id].d || ''
-        }));
-        const blob = new Blob([JSON.stringify(rep, null, 2)], {type:'application/json'});
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'relatorio_comissionamento.json';
-        a.click();
-        URL.revokeObjectURL(a.href);
-      } catch(e) { await showAlert('Falha ao gerar relatório: ' + e); }
     }
 
     async function resetFabrica(){
@@ -1318,11 +1050,6 @@ static const char PAGE_TESTE[] PROGMEM =
       } catch(e){}
       try {
         const c = await jget('/api/eng/cobre');
-        $('cu-est').textContent = (c.ppm_estimado != null) ? c.ppm_estimado.toFixed(3) : '—';
-        $('cu-med').textContent = c.tem_medicao ? (c.ppm_ultima_medida.toFixed(2) + ' ppm') : 'nenhuma';
-        $('cu-dias').textContent = c.tem_medicao ? c.dias_desde_medida.toFixed(1) : '—';
-        $('cu-massa').textContent = (c.massa_acum_g != null) ? c.massa_acum_g.toFixed(2) : '—';
-        $('cu-carga').textContent = (c.carga_desde_medida_ah != null) ? c.carga_desde_medida_ah.toFixed(3) : '—';
         [['cu-ef','eficiencia'],['cu-dec','decaimento_pct']]
           .forEach(([id,k]) => { const el=$(id); if (el && !el.matches(':focus') && c[k]!=null) el.value = c[k]; });
       } catch(e){}
@@ -1337,10 +1064,8 @@ static const char PAGE_TESTE[] PROGMEM =
         $('res-calibrado').textContent = (est && est.resistencia_calibrado !== undefined) ? (est.resistencia_calibrado ? 'SIM' : 'NÃO') : '—';
         $('res-ms-calib').textContent = (est && est.ms_ionizacao_calibracao != null) ? est.ms_ionizacao_calibracao.toLocaleString('pt-BR') + ' ms' : '—';
       } catch(e){}
-      autoCheck();
     }
 
-    renderChk();
     lerEstado();
     setInterval(lerEstado, 2000);
   </script>

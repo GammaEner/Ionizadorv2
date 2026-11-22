@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include "web_pages.h"
+#include "web_assets.h"
 
 #include <WiFi.h>
 #include "comandos.h"
@@ -49,6 +50,14 @@ static char g_falhaMsg[64]      = "";
 static char g_wifiSsid[32]      = "";
 
 void registrarRotasEstado() {
+    // Recursos estaticos publicos e nao sensiveis, usados como logo e icones.
+    server.on("/assets/zion-logo.jpg", HTTP_GET, []() {
+        server.send_P(200, "image/jpeg", (const char*)WEB_LOGO_JPG, sizeof(WEB_LOGO_JPG));
+    });
+    server.on("/assets/zion-icon.png", HTTP_GET, []() {
+        server.send_P(200, "image/png", (const char*)WEB_ICON_PNG, sizeof(WEB_ICON_PNG));
+    });
+
     // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
     //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
     server.on("/", HTTP_GET, []() {

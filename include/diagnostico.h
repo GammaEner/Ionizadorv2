@@ -2,6 +2,10 @@
 
 #include <Arduino.h>
 
+constexpr uint16_t DIAGNOSTICO_PID_AMOSTRAS_MAX = 680;
+constexpr uint16_t DIAGNOSTICO_PID_DURACAO_S = 68;
+constexpr size_t DIAGNOSTICO_PID_MAX_BYTES = 8U * 1024U;
+
 // Records persistidos em formato compacto. A rota de Engenharia os converte
 // para CSV em streaming; estes tipos fazem parte do formato local v1.
 struct __attribute__((packed)) DiagnosticoResumo {
