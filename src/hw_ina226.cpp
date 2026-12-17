@@ -1,5 +1,6 @@
 #include "hw_ina226.h"
 #include "estado.h"
+#include "diagnostico.h"
 
 #include <Wire.h>
 
@@ -139,6 +140,7 @@ LeituraINA lerINA226(float &tensao, float &corrente) {
         if (tentarLeituraBrutaINA226(tensao, corrente)) {
             falhasConsecutivasI2C = 0;
             confirmarLeituraSensorValida(tensao, corrente);
+            diagnosticoRegistrarEvento("I2C_OK", "Comunicacao INA226 recuperada");
             Serial.println("[I2C HEARTBEAT] Comunicacao restabelecida com sucesso apos recuperacao de clock!");
             return LeituraINA::RECUPERADA;
         }

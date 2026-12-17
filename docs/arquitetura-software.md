@@ -41,9 +41,9 @@ Três contratos sustentam a divisão:
 |---|---|
 | `fsm.cpp` | Sequenciamento da bomba (pré-fluxo/purga), sondagem de célula seca, estabilização, rampa, dead-time de inversão anti-desgaste e acionamento do PID: `solicitarInicioIonizacao`, `atualizarTempoIonizacao`, `atualizarRampaCorrente` |
 | `pid.cpp` | Malha fechada de corrente (`pidPasso`, `pidPodeAtuar`, `pidResetar`), anti-windup em ±100/Ki |
-| `protecoes.cpp` | Verificação a 100 ms de sobrecorrente/sobre-subtensão/térmica, latch de FAULT com corte imediato, reset seguro, histórico circular de auditoria |
+| `protecoes.cpp` | Verificação a 100 ms de sobrecorrente e temperatura, latch de FAULT com corte imediato, reset seguro e histórico de auditoria |
 | `limpeza.cpp` | Sessão 1:2:1 (25 % → 50 % invertido → 25 %), polaridade final garantida, aborto por intertravamento, purga periódica, **balanceamento de eletrodo devido** (`proximoEletrodoLimpezaDireta`, alternância só após sucesso, persistido em NVS via `lim_pol_dir`) |
-| `modos.cpp` | Acompanha a Bomba / Agendado / Manual (`nomeModoUsuario`, `aplicarModoUsuario`) |
+| `modos.cpp` | Acompanha a Bomba / Agendado + Função Manual separada (ativável em qualquer modo) (`nomeModoUsuario`, `aplicarModoUsuario`) |
 
 ### Serviços
 
@@ -63,7 +63,7 @@ Três contratos sustentam a divisão:
 |---|---|
 | `web_base.cpp` | Instância do `WebServer`, HTTP Basic (`autenticado`), anti-CSRF (`origemConfiavel`), `jsonBufferEstatico[1536]` e a **composição** `setupServidorWeb()` |
 | `rotas_estado.cpp` | `/`, `/engenharia`, `/api/estado`, `/api/diagnostico/config`, `/api/reset` |
-| `rotas_manual.cpp` | `/api/volume`, `/api/choque`, `/api/perifericos`, `/api/manual/pwm`, `/api/modo`, `/api/manual/polaridade`¹, `/api/manual/bomba` |
+| `rotas_manual.cpp` | `/api/volume`, `/api/choque` (compat, internamente `LIMPEZA`), `/api/perifericos`, `/api/manual/pwm` (Função Manual), `/api/modo` (ACOMPANHA_BOMBA / AGENDADO), `/api/manual/polaridade`¹, `/api/manual/bomba` (LIGA/DESLIGA BOMBA separado) |
 | `rotas_semanal.cpp` | `/api/semanal` (GET/POST) |
 | `rotas_config.cpp` | `/api/ppm/calcular`, `/api/auth/senha`, `/api/wifi/scan`, `/api/wifi/config`, `/api/wifi/ap` |
 | `rotas_cobre.cpp` | `/api/cobre/{status,registrar,historico,exportar.csv}` |
@@ -90,7 +90,7 @@ atual (mantida igual à do monolito original):
 | `atualizarLeiturasSensores()` | sensores | 100 ms | INA226 com média de 16 (~23 ms de conversão) |
 | `atualizarTempoIonizacao()` | fsm | a cada iteração | integra Ah, cobre e horas de limpeza |
 | `atualizarRampaCorrente()` (+ PID) | fsm / pid | `rampaPassoMs` = 50 ms | mesma cadência da rampa e do dead-time |
-| `verificarProtecoes()` | protecoes | 100 ms | sobrecorrente/sobretensão/térmica |
+| `verificarProtecoes()` | protecoes | 100 ms | sobrecorrente e temperatura |
 | `atualizarLimpeza()` / `verificarLimpezaPeriodica()` | limpeza | a cada iteração | |
 | `acumularHorimetro()` | horimetro | 1 s (+ NVS a cada 600 s) | |
 | `gerenciarConectividadeRede()` / `gerenciarAP()` | rede | a cada iteração | LED de status pisca por `millis()` |
@@ -189,7 +189,7 @@ o que o Nível 1 (2 tasks: controle no core 1, rede no core 0) exige.
 | Task | Core | Prioridade | Conteúdo |
 |---|---|---|---|
 | **Controle** (`loopTask`) | 1 | 1 | fila de comandos, sensores, FSM/PID, proteções, dead-time, limpeza, horímetro, WDT |
-| **Rede** (`taskRede`) | 0 | 2 | `handleClient()`, Wi-Fi/watchdog de rede, AP, NTP, agenda, flush da NVS, WDT |
+| **Rede** (`taskRede`) | 0 | 2 | `handleClient()`, Wi-Fi/watchdog de rede, AP, NTP, agenda, flush da NVS; fora do TWDT porque o HTTP síncrono pode esperar clientes lentos |
 
 O motivo: antes, um POST lento (página grande, celular com sinal ruim) ou uma
 escrita de flash rodavam no mesmo laço das proteções. Agora o controle tem o core 1
@@ -243,3 +243,54 @@ só para si; a rede vive no core 0, junto do Wi-Fi/lwIP.
 5. Rotas novas entram no `rotas_*.cpp` do domínio + `registrarRotas*()` correspondente;
    rota de bancada fica sob `#if FIRMWARE_ENGENHARIA`.
 6. `web_pages.h` só em quem serve HTML.
+
+---
+
+## 8. Reavaliação dos Modos de Operação — planejado para v05.1
+
+> Este documento descreve o estado atual. As mudanças abaixo estão **planejadas** em
+> `docs/plano_reavaliacao_modos_operacao.md` e ainda não foram implementadas no código.
+
+### 8.1 Modos de operação principais
+
+`ModoUsuario` passa a ter apenas dois valores:
+
+| Valor | Comportamento |
+|---|---|
+| `ACOMPANHA_BOMBA` | Segue a bomba externa (opto GPIO 33). GPIO 33 ativo aciona ionização; inativo encerra via `RAMP_DOWN`. |
+| `AGENDADO` | Opera apenas nas janelas semanais habilitadas. GPIO 33 é ignorado. |
+
+O valor `MANUAL` deixa de existir como modo principal. A **Função Manual** (ionização e/ou bomba) é uma função separada que pode ser ativada em qualquer um dos dois modos acima.
+
+### 8.2 Função Manual
+
+- Pode ser ligada em `ACOMPANHA_BOMBA` ou `AGENDADO`.
+- Botão Iniciar Manual: mantém a lógica atual — se `configPerifericos.bomba_aux_ativa` estiver selecionado na aba Config, liga **Ionizador + Bomba** juntos.
+- Novo botão separado **LIGA BOMBA / DESLIGA BOMBA**: aciona só o relé GPIO 26, independente do ionizador.
+- Prioridade sobre janela de agenda ativa: a janela vira "consumida" (mecanismo existente). Ao desligar a Manual, a agenda **não** retoma naquela janela; aguarda a próxima.
+
+### 8.3 Troca para Acompanha Bomba
+
+- Desliga a Função Manual de Ionização e o botão separado de Bomba.
+- Se uma **Limpeza** estiver ativa: termina a limpeza primeiro, depois:
+  - GPIO 33 inativo → desliga tudo, aguarda GPIO ativar.
+  - GPIO 33 ativo → mantém ionização ativa enquanto GPIO estiver ativo.
+
+### 8.4 Limpeza (ex-CHOQUE)
+
+- `ModoOperacao::CHOQUE` renomeado para `LIMPEZA`.
+- Continua na ABA Manual como função separada, com prioridade sobre "Acompanha" e "Agendado".
+- Mutuamente exclusiva com a Função Manual (lógica já existente).
+
+### 8.5 Agenda — janela "Somente Bomba"
+
+- Novo campo `bomba_sem_ionizacao` em `JanelaOperacao` (`include/config.h`).
+- Checkbox por janela na UI (`web_pages.h`). Só ativo se "acionar BOMBA" selecionado na aba Config.
+- Janela aberta com este campo: relé liga, corrente 0, sem sequência de ionização. Fechamento desliga o relé.
+- Conflito com ionização em curso: **coexistem** (bomba e ionização funcionam simultâneo).
+
+### 8.6 Arquivos impactados (planejados)
+
+`include/estado.h`, `src/estado.cpp`, `include/config.h`, `include/modos.h`, `src/modos.cpp`,
+`src/agenda.cpp`, `src/comandos.cpp`, `src/fsm.cpp`, `src/rotas_manual.cpp`,
+`src/rotas_semanal.cpp`, `include/web_pages.h`. Sem criar arquivos novos. Sem alterar previews HTML.

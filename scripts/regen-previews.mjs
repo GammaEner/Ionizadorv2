@@ -3,7 +3,7 @@
 // Uso: node scripts/regen-previews.mjs
 // Fontes:
 //   include/web/pages/components/css/{vars,components,modal}.h
-//   include/web/pages/components/js/{modal,utils,connection}.h
+//   include/web/pages/components/js/{modal,utils,connection,theme}.h
 //   include/web/pages/page_home.h            (PAGE_INDEX — HTML principal)
 //   include/web/pages/page_engineering.h     (PAGE_TESTE — HTML engenharia)
 //   include/web/pages/page_links.h           (PAGE_INDEX_ENG_LINK, PAGE_INDEX_FIM)
@@ -80,14 +80,15 @@ const TABLER_ICON_SPRITE = readRawLiteral(path.join(ROOT, 'components', 'icons.h
 const JS_MODAL      = readRawLiteral(path.join(ROOT, 'components', 'js', 'modal.h'));
 const JS_UTILS      = readRawLiteral(path.join(ROOT, 'components', 'js', 'utils.h'));
 const JS_CONNECTION = readRawLiteral(path.join(ROOT, 'components', 'js', 'connection.h'));
+const JS_THEME      = readRawLiteral(path.join(ROOT, 'components', 'js', 'theme.h'));
 
 // --- 3. Páginas principais (os JS compartilhados são inseridos antes do HTML do body) ---
 const homeLiterals   = extractAllRawLiterals(path.join(ROOT, 'page_home.h'));
-const HTML_HOME      = homeLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION +
+const HTML_HOME      = homeLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION + JS_THEME +
   homeLiterals.slice(1).join('');
 
 const engLiterals    = extractAllRawLiterals(path.join(ROOT, 'page_engineering.h'));
-const HTML_TESTE     = engLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION +
+const HTML_TESTE     = engLiterals[0] + JS_MODAL + JS_UTILS + JS_CONNECTION + JS_THEME +
   engLiterals.slice(1).join('');
 
 // --- 4. Links e fim de página (page_links.h) ---

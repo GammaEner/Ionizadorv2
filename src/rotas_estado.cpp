@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include "web_pages.h"
+#include "web_assets.h"
 
 #include <WiFi.h>
 #include "comandos.h"
@@ -27,7 +28,36 @@
 // Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
 // ============================================================================
 
+// Copia 'src' para 'dst' (máx dstSize-1 chars) escapando caracteres que
+// quebrariam JSON: aspas duplas e barra invertida são substituídas por espaço.
+// Garante terminação nula. Retorna dst.
+static char* copiarTextoJsonSeguro(char* dst, size_t dstSize, const char* src) {
+    if (!src) src = "";
+    size_t i = 0, j = 0;
+    while (src[i] != '\0' && j + 1 < dstSize) {
+        char c = src[i++];
+        if (c == '"' || c == '\\') c = ' ';
+        dst[j++] = c;
+    }
+    dst[j] = '\0';
+    return dst;
+}
+
+// Buffers reutilizáveis para strings que vêm de fontes externas (falhas, Wi-Fi)
+// e podem conter aspas/barra que quebrariam o JSON do /api/estado.
+static char g_falhaCodigo[32]   = "";
+static char g_falhaMsg[64]      = "";
+static char g_wifiSsid[32]      = "";
+
 void registrarRotasEstado() {
+    // Recursos estaticos publicos e nao sensiveis, usados como logo e icones.
+    server.on("/assets/zion-logo.jpg", HTTP_GET, []() {
+        server.send_P(200, "image/jpeg", (const char*)WEB_LOGO_JPG, sizeof(WEB_LOGO_JPG));
+    });
+    server.on("/assets/zion-icon.png", HTTP_GET, []() {
+        server.send_P(200, "image/png", (const char*)WEB_ICON_PNG, sizeof(WEB_ICON_PNG));
+    });
+
     // 1. Página Principal em PROGMEM — servida em blocos (sendContent_P):    //    PAGE_INDEX + [PAGE_INDEX_ENG_LINK, somente em firmware de teste] + PAGE_INDEX_FIM.
     //    O link do rodapé para /engenharia NÃO existe no firmware de produção.
     server.on("/", HTTP_GET, []() {
@@ -76,18 +106,28 @@ void registrarRotasEstado() {
             restanteChoqueS = (totalS > decorridoS) ? (totalS - decorridoS) : 0;
         }
 
+        // Sanitiza strings de origem externa antes de montar o JSON, evitando
+        // que aspas/barra em falhas ou SSID quebrem o parse do cliente.
+        copiarTextoJsonSeguro(g_falhaCodigo, sizeof(g_falhaCodigo),
+                              codigoFalhaAtiva ? codigoFalhaAtiva : "");
+        copiarTextoJsonSeguro(g_falhaMsg, sizeof(g_falhaMsg),
+                              mensagemFalhaAtiva ? mensagemFalhaAtiva : "");
+        copiarTextoJsonSeguro(g_wifiSsid, sizeof(g_wifiSsid), WiFi.SSID().c_str());
+
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"estado\":\"%s\",\"tensao_v\":%.2f,\"corrente_a\":%.3f,\"temperatura_c\":%.1f,"
             "\"corrente_target_pct\":%d,\"corrente_atual_pct\":%d,"
             "\"resistividade_ohm\":%.1f,\"resistividade_media_ohm\":%.1f,\"resistencia_media_direta_ohm\":%.1f,\"resistencia_media_reversa_ohm\":%.1f,\"delta_polaridade_pct\":%.1f,\"alarme_polaridade_divergente\":%s,\"divergencia_pct\":%.1f,\"alarme_divergencia\":%s,\"resistencia_calibrado\":%s,\"ms_ionizacao_calibracao\":%lu,"
             "\"falha_codigo\":\"%s\",\"falha_msg\":\"%s\",\"potencia_habilitada\":%s,"
+            "\"potencia_aplicada\":%s,"
             "\"horas_ativas\":%.2f,\"volume_litros\":%u,"
             "\"sensor_temp_hab\":%s,"
-            "\"bomba_ligada\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
+            "\"bomba_ligada\":%s,\"xl4015_rele_ligado\":%s,\"polaridade_direta\":%s,\"rede_historico_sta\":%s,\"watchdog_suspenso\":%s,"
             "\"i2c_falhas\":%d,\"modo_choque\":%s,\"choque_restante_s\":%u,"
             "\"bomba_hab\":%s,\"manual_ativo\":%s,"
             "\"wifi_conectado\":%s,\"wifi_ssid\":\"%s\",\"wifi_ip\":\"%s\","
-            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_acompanha_pct\":%u,"
+            "\"rssi_dbm\":%d,\"ap_ativo\":%s,\"modo\":\"%s\",\"modo_pendente\":\"%s\",\"transicao_modo\":%s,\"modo_acompanha_pct\":%u,"
+            "\"agenda_rodando\":%s,\"agenda_dia\":%d,\"agenda_janela\":%d,"
             "\"volume_definido\":%s,"
             "\"bomba_sense\":%s,\"bomba_externa_ligada\":%s,"
             "\"temp_terminal_c\":%.1f,\"taxa_terminal_c_min\":%.2f,"
@@ -109,13 +149,15 @@ void registrarRotasEstado() {
             alarmeResistividadeDivergente ? "true" : "false",
             resistividadeCalibrado ? "true" : "false",
             (unsigned long)msIonizacaoParaCalibracao,
-            codigoFalhaAtiva ? codigoFalhaAtiva : "",
-            mensagemFalhaAtiva ? mensagemFalhaAtiva : "",
+            g_falhaCodigo,
+            g_falhaMsg,
             saidaPotenciaHabilitada ? "true" : "false",
+            (correnteAtualPct > 0 && !saidaPotenciaBloqueada()) ? "true" : "false",
             horasAtivasIonizacao,
             (unsigned)volumePiscinaLitros,
             sensorTempHabilitado ? "true" : "false",
             bombaLigada ? "true" : "false",
+            digitalRead(IonizadorConfig::PIN_RELE_XL4015) == IonizadorConfig::RELE_XL4015_NIVEL_LIGADO ? "true" : "false",
             polaridadeDireta ? "true" : "false",
             jaConectouRoteadorAlgumaVez ? "true" : "false",
             watchdogSuspensoPorTempo ? "true" : "false",
@@ -123,14 +165,19 @@ void registrarRotasEstado() {
             modoLimpezaAtivo ? "true" : "false",
             (unsigned)restanteChoqueS,
             configPerifericos.bomba_aux_ativa ? "true" : "false",
-            modoManualAtivo ? "true" : "false",
+            modoManualFuncaoAtiva ? "true" : "false",
             (WiFi.status() == WL_CONNECTED) ? "true" : "false",
-            WiFi.SSID().c_str(),
+            g_wifiSsid,
             WiFi.localIP().toString().c_str(),
             (WiFi.status() == WL_CONNECTED) ? (int)WiFi.RSSI() : 0,
             apLigado ? "true" : "false",
             nomeModoUsuario(modoUsuario),
+            modoTransicaoPendente ? nomeModoUsuario(modoTransicaoDestino) : "",
+            modoTransicaoPendente ? "true" : "false",
             (unsigned)modoAcompanhaCorrentePct,
+            agendaRodando ? "true" : "false",
+            (int)agendaDiaAtivo,
+            (int)agendaJanelaAtiva,
             volumeDefinido ? "true" : "false",
             bombaSenseBruta ? "true" : "false",
             bombaExternaLigada ? "true" : "false",
@@ -188,7 +235,12 @@ void registrarRotasEstado() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         comandosExecutar(Cmd::RESET_FALHA);
-        server.send(200, "application/json", "{\"status\":\"reset_processado\"}");
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                "{\"status\":\"erro\",\"mensagem\":\"Falha mantida: verifique as condições elétricas e de temperatura, ou desative o monitoramento de temperatura antes de tentar novamente.\"}");
+            return;
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Falha resetada\"}");
     });
 
     // 19. Balanceamento de limpeza de eletrodos

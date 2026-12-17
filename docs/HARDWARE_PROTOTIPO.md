@@ -1,6 +1,6 @@
 # Guia de Hardware e Montagem de Bancada: Protótipo Ionizador Smart V1
 
-> **Versão alinhada ao firmware `src/main.cpp` v1.1.1 (branch V03.1)** — Pinagem, topologia, módulos e procedimentos de teste reflentem o código de produção.
+> **Versão alinhada ao firmware v1.1.2 (caracterização de célula)** — Pinagem, topologia, módulos e procedimentos de teste refletem esta variante.
 
 ---
 
@@ -18,6 +18,7 @@
 | **Sensor Bomba (Opto PC817)** | **GPIO 33** | Entrada Digital (LOW = AC presente) | Coletor do PC817; lado AC: 2×33 kΩ/1W em série + 1N4007 em antiparalelo nas linhas 110/220 VAC da bomba | Pull-up 10 kΩ ao +3.3V + filtro 10 µF; INPUT_PULLUP interno como redundância (ver seção 9) |
 | **NTC Terminal (fluxo indireto)** | **GPIO 34** | Entrada Analógica ADC1_CH6 (input-only) | Divisor NTC 10k ao +3.3V / 10k ao GND + 100 nF, sensor fixado ao terminal do eletrodo (lado seco) | Mesmo flag opcional do NTC principal; isolar eletricamente do cobre energizado (ver seção 10) |
 | **Relé Bomba Auxiliar** | **GPIO 26** | Saída Digital (Active-Low) | Módulo Relé 5V/12V com optoacoplador | Pull-up 10 kΩ ao +3.3V no pino do opto |
+| **Relé habilitação XL4015** | **GPIO 14** | Saída Digital (Active-Low) | Segundo canal do módulo de relés | Pull-up externo de 10 kΩ ao +3.3V; HIGH mantém o relé desligado no boot/reset |
 | **LED Status Onboard** | **GPIO 2** | Saída Digital | LED Azul na placa ESP32 | — |
 | **LED Status Operacional** | **GPIO 23** | Saída Digital | LED Verde no painel via resistor 330Ω | Pino **livre de strapping** |
 | **LED Falha Externo** | **GPIO 4** | Saída Digital (Ativo Alto) | LED Vermelho no painel via resistor 330Ω | — |
@@ -25,7 +26,45 @@
 
 > **⚠️ Strapping Pins Proibidos em Acionamento**: GPIO 0, 2, 12, 15 **não são usados** para nenhum periférico de potência/sinalização, garantindo boot seguro sempre.
 
+Na variante v1.1.2, o GPIO 26 mantém o pré-fluxo/pós-purga da bomba. O GPIO 14 habilita o XL4015 separadamente: liga após o pré-fluxo e desliga ao fim da rampa de descida, antes da pós-purga. Use pull-ups externos de 10 kΩ para 3,3 V nos dois sinais; não aplique 5 V aos GPIOs do ESP32. O XL4015 é ajustado manualmente, o PWM de controle do buck fica em zero e o PID não atua. A leitura do INA226 e as proteções de sobrecorrente e temperatura permanecem ativas; a detecção automática de célula sem água fica suspensa porque depende de uma corrente regulada conhecida.
+
 ---
+
+### 1.1 Diagrama de ligação do módulo de relé duplo
+
+O módulo usa CH1 para a bomba auxiliar e CH2 para habilitar o XL4015. Os comandos são ativos em nível baixo: GPIO 26/14 em LOW energiza o respectivo relé; HIGH ou reset mantém o contato normalmente aberto (NO) desligado. Instale um pull-up de 10 kΩ entre cada entrada de comando e 3,3 V, como indicado abaixo.
+
+```mermaid
+flowchart LR
+    subgraph ESP32[ESP32 DevKit — lado de comando 3,3 V]
+        V3[3V3] -->|10 kΩ| IN1[IN1]
+        V3 -->|10 kΩ| IN2[IN2]
+        G26[GPIO 26 — ativo LOW] --> IN1
+        G14[GPIO 14 — ativo LOW] --> IN2
+        GND[GND de comando] --- MCOM[GND / referência de entrada*]
+    end
+
+    subgraph MOD[ Módulo de relé duplo optoisolado ]
+        IN1 --> OP1[Opto CH1]
+        IN2 --> OP2[Opto CH2]
+        VCC[Alimentação do módulo conforme etiqueta] --> K1[Bobina CH1]
+        VCC --> K2[Bobina CH2]
+        OP1 -. aciona .-> K1
+        OP2 -. aciona .-> K2
+        K1 --> C1[Contatos CH1: COM / NO / NC]
+        K2 --> C2[Contatos CH2: COM / NO / NC]
+    end
+
+    C1 --> LOAD1[Circuito da bomba auxiliar]
+    C2 --> LOAD2[Entrada de habilitação do XL4015]
+```
+
+`*` Ligue o GND de comando à referência de entrada do módulo somente se o esquema/borne do módulo exigir. Em módulos com alimentação lógica e alimentação das bobinas separadas (por exemplo, VCC/JD-VCC), mantenha o jumper e a ligação de GND conforme o fabricante; não suponha isolamento galvânico com o jumper instalado. Confirme que as entradas aceitam lógica de 3,3 V e que o módulo é ativo em LOW antes de conectar ao ESP32. Use COM–NO para que as cargas fiquem desligadas quando o relé estiver desenergizado; deixe NC sem conexão neste uso. A tensão da carga deve ser ligada somente aos bornes de contato correspondentes, nunca aos pinos GPIO.
+
+| Canal | Comando ESP32 | Estado que energiza o relé | Uso dos contatos |
+| :--- | :--- | :--- | :--- |
+| CH1 | IN1 ← GPIO 26 | LOW | COM–NO interrompe/alimenta a bomba auxiliar conforme o circuito existente |
+| CH2 | IN2 ← GPIO 14 | LOW | COM–NO habilita o XL4015 |
 
 ## 2. Diagrama de Interligação de Potência e Sinais
 
@@ -57,6 +96,7 @@
 │  GPIO 19 (IN2) ───────┼─┐    │    └────┬─────┘
 │  GPIO 32 (NTC) ◄──────┼─┼────┼─────────┼────────── [NTC 10k opcional]
 │  GPIO 26 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé Bomba]
+│  GPIO 14 (Relé) ──────┼─┼────┼─────────┼────────── [Módulo Relé XL4015]
 └───────────────────────┘ │    │         │
                           │    │         ▼
                           │    │    ┌─────────────────────┐
@@ -98,7 +138,8 @@
 * Conectado em **high-side**: a linha positiva da saída do LD24AJTA passa pelo shunt $R_s = 10\text{ m}\Omega$ (0.010 Ω).
 * Registradores: Bus Voltage (0x02, LSB=1.25 mV), Shunt Voltage (0x01, LSB=2.5 µV).
 * Configuração firmware: média 16 amostras, tempo conversão 1.1 ms (bus + shunt).
-* Pino $VBUS$ conectado a montante para monitorar tensão real na célula (cálculo $R = V/I$ contínuo).
+* Pino VBUS mede o barramento pós-buck que alimenta VM da ponte H; não mede a tensão diferencial nos eletrodos nem a fonte de 12 V. VBUS/I é usado somente como resistência aparente para acompanhar tendências.
+
 * **I2C Heartbeat & Recuperação** (firmware):
   * 5 falhas consecutivas **OU** taxa ≥ 25% em janela 10 s **OU** 2 s sem leitura válida → dispara 9 pulsos clock em SCL (GPIO 22) + condição STOP → retry → se persistir: latch `E_I2C_FAILURE` + corte potência imediato.
   * Detecção de leitura **congelada**: par V/I bit-exato sem variação por 30 s com potência aplicada → `E_SENSOR_FREEZE`.
@@ -126,8 +167,8 @@
 | **PID Malha Fechada** | Loop 50 ms (ajustável). Setpoint = `targetPct% × I_nominal` (padrão 1.2 A). Kp=40, Ki=10, Kd=0. Anti-windup. Durante **Limpeza**: setpoint = `LIMPEZA_INOM_A` (1.5 A). Saída: duty 0–100% → LD24AJTA via GPIO 25. |
 | **Inversão Anti-Desgaste** | Gatilho: carga acumulada ≥ 1.0 Ah **OU** tempo ionizando ≥ 3600 s. Dead-time 500 ms (corrente 0 + Hi-Z ponte H). Zera contadores de carga/tempo ao inverter. |
 | **Limpeza Eletrodos (1:2:1)** | Corrente regulada PID (1.5 A) por 1–30 min (padrão 10 min). Fases: 25% polo original → dead-time → 50% invertido → dead-time → 25% polo original. **Sempre termina no polo original**. Mutuamente exclusiva com Modo Manual. |
-| **Proteção Elétrica** | Sobrecorrente >1.5 A (sondagem e RUNNING), tensão <10.5 V / >13.8 V, temperatura >60°C (auto-reset <50°C), célula sem água (corrente <20 mA na sondagem), I2C heartbeat/freeze. |
-| **Dosagem Cobre** | Modelo Faraday (1.185 g/Ah) × eficiência (0.90 padrão) − decaimento diário (10% padrão). Histórico 60 medições NVS. Calculadora web 2 fases (Inicial 0.40 ppm / Manutenção 0.30 ppm). |
+| **Proteção elétrica** | Sobrecorrente, temperatura, célula sem água e falhas do INA226. A tensão medida pelo INA226 é o barramento variável pós-buck e não protege a fonte de 12 V. |
+| **Dosagem Cobre** | Modelo Faraday (1.185 g/Ah) × eficiência (0.90 padrão) − decaimento diário (5% padrão, ajustável por medições). Histórico 60 medições NVS. Calculadora web de fase inicial e manutenção (alvo padrão 0.30 ppm). |
 
 ---
 
@@ -136,7 +177,7 @@
 ### 5.1 Preparação Física
 1. **Verifique pull-downs 10 kΩ** em GPIO 18, 19, 25, 27 (para GND).
 2. **Verifique pull-ups 4.7 kΩ** em GPIO 21 (SDA), 22 (SCL) para +3.3V.
-3. **Verifique pull-up 10 kΩ** no pino do optoacoplador do relé (GPIO 26 → +3.3V).
+3. **Verifique pull-ups de 10 kΩ** nas entradas dos relés (GPIO 26 e GPIO 14 → +3.3V).
 4. **Conferir shunt 10 mΩ** no INA226 (marcação R010 ou 0.010).
 5. **NTC 10k + 100 nF** em GPIO 32 (se usar sensor temp; caso contrário, desative na web).
 6. **Carga resistiva dummy**: resistor 10–15 Ω / 25–50 W entre OUT1 e OUT2 do DRV8874PWPR.
@@ -145,7 +186,7 @@
 1. Alimente com 12V. ESP32 sobe AP `IONIZADOR-SMART-AP` (senha `12345678`).
 2. Conecte no `192.168.4.1` ou `http://ionizador.local` (mDNS).
 3. **Página Engenharia** (se firmware engenharia): verifique leituras INA226 zeradas, Manufacturer ID `0x5449`, NTC respondendo (ou fallback 25°C).
-4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26 — click audível).
+4. Teste LED status (GPIO 23), LED falha (GPIO 4), relé bomba (GPIO 26) e relé XL4015 (GPIO 14 — click audível).
 5. Teste botão reset fábrica (GPIO 13, segurar 3 s no boot → apaga NVS).
 
 ### 5.3 Teste com Carga Resistiva Dummy (Sem Água)
@@ -157,12 +198,19 @@
 6. Teste **proteção célula sem água**: desconecte carga → prossiga para sondagem (5% duty) → após 1 s corrente abaixo de 50% da esperada (mínimo entre 5%×I_nominal e 5%×V/R_média) → deve travar `E_CELULA_SEMA_AGUA`.
 
 ### 5.4 Teste de Proteções
+
+Durante o teste temporário de interface sem INA226, nenhuma comunicação I2C com
+o sensor é iniciada quando `IonizadorConfig::DESATIVAR_INA_TEMPORARIAMENTE`
+está `true` em `include/config.h`; assim, não há tentativas de leitura ou
+recuperação repetidas. A leitura permanece inválida e a saída de potência
+continua bloqueada pela intertrava existente. Após conectar e validar o INA226,
+altere a opção para `false` e grave novamente o firmware para restaurar as
+leituras e proteções.
+
 | Proteção | Como Provocar | Esperado |
 |----------|---------------|----------|
 | `E_SHORT_CIRCUIT` | Curto-circuitar OUT1-OUT2 na sondagem | Latch FAULT imediato, potência cortada |
 | `E_OVERCURRENT` | Reduzir resistor dummy p/ < 8 Ω em RUNNING | Latch FAULT |
-| `E_OVERVOLTAGE` | Aumentar fonte p/ > 13.8 V | Latch FAULT |
-| `E_UNDERVOLTAGE` | Baixar fonte p/ < 10.5 V | Latch FAULT |
 | `E_OVERTEMP` | Aquecer NTC (se ativo) > 60°C | `OVERTEMP_HOLD` → auto-reset < 50°C |
 | `E_I2C_FAILURE` | Desconectar SDA/SCL INA226 | 5 falhas → 9 pulsos SCL → retry → latch FAULT |
 | `E_SENSOR_FREEZE` | Curto SDA no GND (simula travamento) | 30 s → latch FAULT |
@@ -187,6 +235,38 @@
 
 ---
 
+## Calibração de bancada do DAC1 (GPIO 25)
+
+> **Status da interface:** esta função está **fora das páginas de engenharia atualmente**. A lógica C++ e as rotas da API permanecem no firmware de Engenharia para possível uso futuro.
+
+O recurso permite testar isoladamente o DAC1 do ESP32 clássico no GPIO 25, aplicar códigos de 0 a 255 e executar uma varredura. A API de Engenharia usa `GET /api/eng/dac` para consultar o estado e `POST /api/eng/dac` para os comandos `iniciar`, `definir`, `varrer`, `parar` e `encerrar`. As rotas exigem autenticação; o POST também valida a origem da requisição.
+
+Para iniciar, o firmware exige o sistema em `OFF` ou `BOOT_WAIT`, potência bloqueada, corrente zerada e bomba/limpeza inativas. O modo inicia com saída DAC em zero, encerra após cinco minutos sem atividade e restaura o controle LEDC do buck ao terminar. Os valores de tensão do divisor são estimativas; a ligação ao XL4015 não é presumida nem deve ser feita sem validação elétrica em bancada.
+
+---
+
+## Retenção de logs de diagnóstico (SPIFFS)
+
+O firmware de Engenharia usa uma partição SPIFFS de **60 KiB** definida em `partitions_60k.csv`. Para caber nesse limite, mantém até **dois segmentos de resumos** de 24 horas (resolução de 5 minutos), até **128 eventos** e uma captura PID de no máximo **8 KiB** (68 segundos a 10 Hz). Ao iniciar uma captura PID, o firmware reserva 10 KiB e pode apagar resumos antigos se faltar espaço. Os dois slots OTA permanecem em **1,875 MiB**: com o coredump de 64 KiB preservado, a redução do SPIFFS não permite aumentar os dois slots em incrementos alinhados de 64 KiB. O novo mapa de partições precisa ser gravado por USB/serial; uma atualização OTA do aplicativo não altera a tabela de partições. Como o tamanho do SPIFFS muda, os logs antigos podem ser perdidos ou o sistema de arquivos pode ser formatado no primeiro boot.
+
+---
+
+## Checklist Guiado de Comissionamento (Engenharia)
+
+Execute os passos em ordem durante a validação do equipamento. Os passos automáticos verificam o estado reportado pelo controlador; os passos manuais exigem confirmação física ou acompanhamento do operador.
+
+1. Alimentação e boot do controlador (automático).
+2. Leitura e identificação do sensor (automático).
+3. Célula submersa e conduzindo, com corrente acima de 0,05 A em operação (automático).
+4. Leitura plausível do sensor de temperatura (automático).
+5. Relé da bomba auxiliar: confirmar o clique físico após o ciclo de acionamento (manual).
+6. Rampa de corrente de 0 a 100% após liberar potência física (manual/supervisionado).
+7. Inversão de polaridade e dead-time (manual/supervisionado).
+8. Cenário de falha e reset (manual/supervisionado).
+9. Limpeza curta dos eletrodos: confirmar ativação e cancelamento (manual/supervisionado).
+10. Conectividade Wi-Fi STA ou acesso pelo Ponto de Acesso (AP) (automático).
+
+---
 ## 6. Checklist de Comissionamento (Produção)
 
 - [ ] Pull-downs 10k: GPIO 18, 19, 25, 27 medidos < 1 Ω para GND
@@ -249,8 +329,6 @@ CU_RELEASE_RATE_G_PER_AH = 1.185f;
 
 // Proteções
 CORRENTE_MAX_A_PADRAO = 1.50f;
-TENSAO_MIN_V_PADRAO = 10.5f;
-TENSAO_MAX_V_PADRAO = 13.8f;
 TEMP_MAX_OPERA_C_PADRAO = 60.0f;
 TEMP_AUTO_RESET_C_PADRAO = 50.0f;
 RESISTIVIDADE_DIVERGENCIA_LIMIAR_PCT = 50.0f;
@@ -314,6 +392,13 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 |---|---|---|
 | **ACOMPANHA_BOMBA** | **Fonte de verdade**: borda de subida → inicia ionização; borda de descida → RAMP_DOWN + timer pós-ionização | Inativo |
 | **MANUAL/AGENDADO** com `bomba_aux_ativa` | **Feedback da saída**: relé ligado sem AC confirmada por `BOMBA_FEEDBACK_TIMEOUT_S` (10 s) → `E_BOMBA_SEM_TENSAO` (latch FAULT) | Comanda a bomba |
+
+Com o GPIO 33 aberto, o pull-up mantém a entrada inativa. Após cada boot, o firmware
+também exige que esse nível inativo permaneça estável por 400 ms antes de aceitar
+uma ativação; se o sinal já estiver ativo durante o boot, ele só será aceito depois
+de observar primeiro o estado inativo e, em seguida, uma nova ativação. Em protótipos
+sem o circuito do PC817, mantenha um pull-up externo de 10 kΩ entre GPIO 33 e 3,3 V;
+nunca aplique 5 V ao GPIO.
 
 ### 9.4 Diagnóstico na API
 
@@ -420,51 +505,40 @@ SENSOR_FREEZE_TIMEOUT_MS = 30000;
 | 3/4" | 19,1 | 90 | 383 |
 | 1" | 25,4 | 120 | 679 |
 
-### 12.2 Densidade de corrente — a restrição dominante
+### 12.2 Densidade de corrente — hipótese de projeto
 
-| J (mA/cm²) | Comportamento anódico |
-|---|---|
-| ≤ 5 | Dissolução uniforme, Cu²⁺ solúvel, eficiência alta |
-| **5–10** | **Faixa ideal (alvo do firmware: 8)** |
-| 10–15 | Início de Cu(OH)₂/CuO (lodo, manchas) |
-| > 15 | Pitting, precipitação coloidal, manchas, eficiência cai |
+O firmware calcula `J = I / área anódica geométrica efetiva`. O alvo de 8 mA/cm² e o alerta de 10 mA/cm² são **hipóteses configuráveis para iniciar as simulações**, não limites químicos universais nem resultados validados nesta célula. A distribuição local depende de geometria, espaçamento, fluxo, química e estado superficial. A calculadora usa a superfície lateral e as duas pontas da parte imersa de cada barra, multiplicada por um fator de área efetiva ajustável. Validar a faixa de J, eficiência e aparência/estado dos eletrodos em ensaio controlado.
 
-### 12.3 Piscina de 200.000 L — balanço de massa (η ≈ 0,85 → ~1,0 g Cu/Ah)
+### 12.3 Piscina de 200.000 L — balanço de massa idealizado
 
-| Demanda | Massa de Cu |
-|---|---|
-| Fase inicial 0 → 0,5 ppm | 100 g |
-| Manutenção a 5%/dia (padrão v1.2) | 7,5 g/dia ≈ 7,5 Ah/dia |
+Como 1 ppm ≈ 1 mg/L em água diluída, elevar 200.000 L de 0 para 0,30 ppm representa 60 g de cobre no balanço de massa. Com alvo de 0,30 ppm e decaimento configurado em 5%/dia, a reposição idealizada é 3 g/dia. Pela lei de Faraday, Cu → Cu²⁺ corresponde a aproximadamente 1,185 g/Ah antes da eficiência real. O firmware aplica eficiência ajustável; o cobre que permanece dissolvido após inversão de polaridade ainda precisa ser medido.
 
-| Configuração | Corrente | J | Fase inicial | Manutenção |
-|---|---|---|---|---|
-| 1 par ½" | 0,5 A | 8,3 | ~200 h | ~20 h/dia ❌ |
-| **4 pares 5/8"** | **2,5 A** | **8,3** | **~40 h** | **~4 h/dia ✅** |
-
-**Recomendação**: 4 pares de 5/8" (8 barras, ânodos/cátodos em paralelo) a 2,0–2,5 A totais. A inversão de polaridade (FSM, carga alvo em Ah) equilibra o desgaste das 8 barras. Bitolas eletrônica v2.0 (TPS5450 + DRV8874) já dimensionadas para 3 A.
+Esses balanços não determinam sozinhos o tamanho da piscina atendida: a calculadora também limita corrente pelo controlador, pela fonte, pela resistência estimada/medida, pela densidade configurada e pelas horas de bomba. Consulte a simulação para cada geometria e trate a previsão de concentração como estimativa até validar por medição.
 
 ### 12.4 Vida útil do eletrodo
 
 ```
 Vida (dias) = M_usável ÷ (Cu demandado/dia)
-M_usável ≈ 85% da massa total das barras (desgaste radial a ~70% do raio + linha d'água)
-Cu demandado/dia = decay% × ppm_alvo × volume(m³) / 1000   [g/dia]
+M_usável ≈ 50% da massa geométrica imersa (aproximação até restar 70% do raio: 1 − 0,7² ≈ 51%)
+Cu demandado/dia = decay% × ppm_alvo × volume(m³)   [g/dia]
 ```
 
-| Cenário de decay | Cu/ano (200 m³) | Vida: 2 barras ½" (~290 g úteis) | Vida: 4 pares 5/8" (~1,8 kg úteis) |
-|---|---|---|---|
-| 1,5%/dia (realista) | ~0,55 kg | ~7 meses | **~3 anos** |
-| 5%/dia (padrão v1.2) | ~1,8 kg | ~2,3 meses | **~12 meses** |
-| 10%/dia (pessimista) | ~3,6 kg | ~1 mês | ~6 meses |
+O fator de 50% é apenas uma base geométrica para a simulação; não modela linha d'água, desgaste irregular, redeposição no cátodo ou passivação. A vida calculada deve ser considerada indicativa.
 
-> O firmware v1.2 parte de **5%/dia** e **auto-ajusta** a taxa com as medições de PPM do usuário (EMA α=0.3, clamp 0,5–15%/dia) — `decay_auto_medicacoes` em `/api/estado` mostra quantos ajustes já convergiram.
+| Cenário de decay | Cu/ano (200 m³, alvo 0,30 ppm) | Vida: 2 barras ½" × 150 mm (~170 g úteis) | Vida: 4 pares 5/8" × 200 mm (~1,42 kg úteis) |
+|---|---:|---:|---:|
+| 1,5%/dia (cenário) | ~0,33 kg | ~6,2 meses | ~51,8 meses |
+| 5%/dia (padrão atual) | ~1,10 kg | ~1,9 meses | ~15,5 meses |
+| 10%/dia (cenário) | ~2,19 kg | ~0,9 mês | ~7,8 meses |
+
+> Valores são contas geométricas com 50% de massa utilizável, não previsão validada de troca. O firmware parte de **5%/dia** e auto-ajusta a taxa pelas medições de PPM (EMA α=0,3, clamp 0,5–15%/dia); `decay_auto_medicoes` em `/api/estado` conta os ajustes registrados.
 
 ### 12.5 Calculadora no firmware (Engenharia)
 
 - `GET /api/eng/eletrodo` — config salva + decay atual; `POST` salva bitola/comprimento/pares (NVS: `el_diam`/`el_comp`/`el_pares`).
-- `GET /api/eng/eletrodo/calc?diam_mm=&comp_mm=&pares=&volume_l=&h_bomba=&ppm_alvo=&decay_pct=` → corrente recomendada (A), PWM recomendado (%), J resultante, capacidade vs demanda e vida útil (meses). Função pura: `calcularDimensionamentoEletrodo()` em `src/cobre.cpp`.
+- `GET /api/eng/eletrodo/calc?diam_mm=&comp_mm=&pares=&volume_l=&h_bomba=&ppm_alvo=&decay_pct=&gap_mm=&fonte_v=&kappa_ms=&area_efetiva_pct=&corrente_projeto_a=` → corrente recomendada (A), PWM relativo ao PID instalado, J, capacidade vs demanda e vida indicativa. `volume_l`, `fonte_v` (12/24 V), condutividade e área efetiva podem ser alterados para simulação; `corrente_projeto_a` (até 3 A) é exclusivamente cenário de projeto e não aumenta o limite do equipamento atual. A resistência medida nas duas polaridades tem prioridade sobre o modelo geométrico. Função pura: `calcularDimensionamentoEletrodo()` em `src/cobre.cpp`.
 - UI: card "Calculadora de Eletrodos" na página de Engenharia, com botão "Aplicar corrente recomendada ao modo Acompanha".
-- A calculadora é **consultiva** (sugere e adverte J > 10 mA/cm² e demanda insuficiente); o comissionamento permanece livre.
+- A calculadora é **consultiva**; modelo geométrico de resistência, fator de envelhecimento, potencial equivalente e densidade de corrente são simplificações a calibrar na célula real.
 - **Dois pontos de operação** no resultado: **MANUTENÇÃO** (corrente exata p/ repor a demanda nas horas de bomba indicadas — J resultante ≤ 8) e **FASE INICIAL** (J=8, subir ppm rápido), cada um com botão "Aplicar" que grava o alvo do modo Acompanha. A calculadora estima também as horas acumuladas de ionização para atingir o PPM alvo a partir do PPM atual estimado; as horas de bomba/dia são usadas somente na manutenção. Validar o PPM com kit de teste.
 - Erros nunca são 400 cego: `/calc` sempre responde 200 com `motivo` específico + eco dos valores recebidos (o card exibe ambos) — diferenciável de rota inexistente (build desatualizado).
 - O preview offline (`engenharia.html`) replica essas rotas em `mock/fetch-mock.js` (`eletrodoCalc()`), incluindo o ponto de manutenção.

@@ -18,15 +18,206 @@
 #include "horimetro.h"
 #include "comandos.h"
 #include "protecoes.h"
+#include "diagnostico.h"
 #include <WiFi.h>
+#include <Update.h>
+#include <time.h>
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
 // Mudança mecânica: os corpos dos handlers são byte-idênticos ao original.
 // ============================================================================
 
+#if FIRMWARE_ENGENHARIA
+namespace {
+bool otaUploadAutorizado = false;
+bool otaUploadFalhou = false;
+bool otaGravacaoIniciada = false;
+bool otaGravacaoConcluida = false;
+
+void reiniciarAposFalhaOta() {
+    if (manutencaoOtaAtiva) {
+        delay(500);
+        ESP.restart();
+    }
+}
+}
+
+static float dacTensaoPinoNominal(uint8_t codigo) {
+    return IonizadorConfig::DAC_TENSAO_MAX_ESTIMADA_V * (float)codigo / 255.0f;
+}
+
+static float dacTensaoDivisorEstimada(uint8_t codigo) {
+    const float soma = IonizadorConfig::DAC_DIVISOR_R_SUPERIOR_OHM +
+                       IonizadorConfig::DAC_DIVISOR_R_INFERIOR_OHM;
+    if (soma <= 0.0f) return 0.0f;
+    return dacTensaoPinoNominal(codigo) *
+           IonizadorConfig::DAC_DIVISOR_R_INFERIOR_OHM / soma;
+}
+
+static const char* diagModo(uint8_t modo) {
+    return (modo == 0) ? "MANUAL" : ((modo == 1) ? "SEMANAL" : "LIMPEZA");
+}
+
+static const char* diagEstado(uint8_t estado) {
+    switch ((SystemState)estado) {
+        case SystemState::BOOT_WAIT: return "BOOT_WAIT";
+        case SystemState::OFF: return "OFF";
+        case SystemState::WAIT_PUMP_PRE: return "WAIT_PUMP_PRE";
+        case SystemState::RUNNING: return "RUNNING";
+        case SystemState::RAMP_UP: return "RAMP_UP";
+        case SystemState::RAMP_DOWN: return "RAMP_DOWN";
+        case SystemState::WAIT_PUMP_POST: return "WAIT_PUMP_POST";
+        case SystemState::OVERTEMP_HOLD: return "OVERTEMP_HOLD";
+        case SystemState::PROBING_OVERCURRENT: return "PROBING";
+        case SystemState::WAIT_VOLTAGE_STABILIZATION: return "STABILIZING";
+        case SystemState::FAULT: return "FAULT";
+        default: return "UNKNOWN";
+    }
+}
+
+static void diagDataHora(uint32_t epoch, uint32_t uptime, char* destino, size_t tamanho) {
+    if (epoch) {
+        time_t t = (time_t)epoch;
+        struct tm* tmLocal = localtime(&t);
+        if (tmLocal && strftime(destino, tamanho, "%Y-%m-%d %H:%M:%S", tmLocal)) return;
+    }
+    snprintf(destino, tamanho, "boot+%us", (unsigned)uptime);
+}
+
+static void diagEnviarResumo(const DiagnosticoResumo& r, void*) {
+    char data[24], linha[320];
+    diagDataHora(r.epoch, r.uptime_s, data, sizeof(data));
+    bool ina = (r.flags & 1U) != 0;
+    bool temp = (r.flags & (1U << 1)) != 0;
+    bool term = (r.flags & (1U << 2)) != 0;
+    float rApp = (ina && r.corrente_media_ma) ? (float)r.vbus_media_mv / r.corrente_media_ma : 0.0f;
+    snprintf(linha, sizeof(linha),
+        "%u;%u;%s;%u;%u;%s;%s;%s;%u;%u;%.3f;%.3f;%.3f;%.3f;%.3f;%.3f;%.3f;%u;%.3f;%.1f;%.1f;%.1f;%.1f;%.2f;%u;%u;%u;%u;%u;%u\r\n",
+        (unsigned)r.sequencia, (unsigned)r.epoch, data, (unsigned)r.uptime_s, (unsigned)r.amostras_total,
+        diagModo(r.modo), diagEstado(r.estado), (r.flags & (1U << 4)) ? "MISTA" : ((r.flags & (1U << 3)) ? "REVERSA" : "DIRETA"),
+        (r.flags & (1U << 5)) ? 1U : 0U, ina ? (unsigned)r.amostras_ina : 0U,
+        ina ? r.corrente_media_ma / 1000.0f : 0.0f,
+        ina ? r.corrente_min_ma / 1000.0f : 0.0f,
+        ina ? r.corrente_max_ma / 1000.0f : 0.0f,
+        ina ? r.vbus_media_mv / 1000.0f : 0.0f,
+        ina ? r.vbus_min_mv / 1000.0f : 0.0f,
+        ina ? r.vbus_max_mv / 1000.0f : 0.0f,
+        ina ? r.setpoint_medio_ma / 1000.0f : 0.0f,
+        (unsigned)r.pwm_medio_pct, r.carga_intervalo_mah / 1000.0f,
+        temp ? r.temp_ctrl_media_dc / 10.0f : 0.0f, temp ? r.temp_ctrl_max_dc / 10.0f : 0.0f,
+        term ? r.temp_term_media_dc / 10.0f : 0.0f, term ? r.temp_term_max_dc / 10.0f : 0.0f,
+        rApp, ina ? 1U : 0U, temp ? 1U : 0U, term ? 1U : 0U,
+        (r.flags & (1U << 4)) ? 1U : 0U, (r.flags & (1U << 6)) ? 1U : 0U, (unsigned)r.flags);
+    server.sendContent(linha);
+}
+
+static void diagEnviarEvento(const DiagnosticoEvento& e, void*) {
+    char data[24], linha[256];
+    diagDataHora(e.epoch, e.uptime_s, data, sizeof(data));
+    bool ina = (e.flags & 1U) != 0;
+    bool temp = (e.flags & (1U << 1)) != 0;
+    snprintf(linha, sizeof(linha),
+        "%u;%u;%s;%u;%s;%s;%s;%s;%u;%u;%u;%u;%.3f;%.3f;%.1f;%.1f;%u;%.3f;%u\r\n",
+        (unsigned)e.sequencia, (unsigned)e.epoch, data, (unsigned)e.uptime_s,
+        e.tipo, e.detalhe, diagEstado(e.estado), diagModo(e.modo),
+        (e.flags & (1U << 3)) ? 0U : 1U, (e.flags & (1U << 5)) ? 1U : 0U,
+        (e.flags & (1U << 6)) ? 1U : 0U, ina ? 1U : 0U,
+        ina ? e.corrente_ma / 1000.0f : 0.0f, ina ? e.vbus_mv / 1000.0f : 0.0f,
+        temp ? e.temperatura_dc / 10.0f : 0.0f,
+        ina ? e.resistencia_aparente_x10 / 10.0f : 0.0f,
+        (unsigned)e.pwm_pct, e.setpoint_ma / 1000.0f, (unsigned)e.flags);
+    server.sendContent(linha);
+}
+
+static void diagEnviarAmostraPid(const DiagnosticoPidAmostra& a, void* contexto) {
+    const DiagnosticoPidCapturaInfo* i = (const DiagnosticoPidCapturaInfo*)contexto;
+    char linha[192];
+    float corrente = a.corrente_ma / 1000.0f;
+    float setpoint = a.setpoint_ma / 1000.0f;
+    snprintf(linha, sizeof(linha), "%u;%u;%u;%.3f;%.3f;%.3f;%.1f;%u;%s;%s;%u;%u;%u;%u;%.2f;%.2f;%.2f;%.2f\r\n",
+        (unsigned)a.tempo_100ms * 100U, (unsigned)i->inicio_epoch,
+        (unsigned)i->inicio_uptime_s, corrente, setpoint, setpoint - corrente,
+        a.integral_deci_as / 10.0f,
+        (unsigned)a.pwm_pct, diagEstado(a.estado), diagModo(a.modo), (a.flags & 1U) ? 1U : 0U,
+        (a.flags & 2U) ? 1U : 0U, (a.flags & 4U) ? 1U : 0U, (a.flags & 8U) ? 0U : 1U,
+        i->kp, i->ki, i->kd, i->inom_a);
+    server.sendContent(linha);
+}
+#endif
+
 void registrarRotasEng() {
 #if FIRMWARE_ENGENHARIA
+    // Teste isolado do DAC interno do ESP32 clássico (GPIO25/DAC1).
+    // Não há conexão física presumida com o conversor XL4015.
+    server.on("/api/eng/dac", HTTP_GET, []() {
+        if (!autenticado()) return;
+        DacTesteStatus s = dacTesteObterStatus();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ativo\":%s,\"varredura\":%s,\"codigo\":%u,\"tensao_gpio_nominal_v\":%.4f,\"tensao_estimada_v\":%.4f,\"divisor_r_superior_ohm\":%.0f,\"divisor_r_inferior_ohm\":%.0f,\"estado\":\"%s\",\"sistema_pronto\":%s,\"potencia_bloqueada\":%s}",
+            s.ativo ? "true" : "false", s.varredura ? "true" : "false",
+            (unsigned)s.codigo, dacTensaoPinoNominal(s.codigo), dacTensaoDivisorEstimada(s.codigo),
+            IonizadorConfig::DAC_DIVISOR_R_SUPERIOR_OHM,
+            IonizadorConfig::DAC_DIVISOR_R_INFERIOR_OHM,
+            diagEstado((uint8_t)estadoSistema),
+            (estadoSistema == SystemState::OFF || estadoSistema == SystemState::BOOT_WAIT) ? "true" : "false",
+            !saidaPotenciaHabilitada ? "true" : "false");
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/dac", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (!server.hasArg("plain")) { server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Corpo JSON ausente\"}"); return; }
+        String corpoStr = server.arg("plain");
+        const char* corpo = corpoStr.c_str();
+        char acao[16] = {0};
+        jsonTexto(corpo, "acao", acao, sizeof(acao));
+        bool ok = false;
+        const char* mensagem = "Acao DAC invalida";
+
+        if (strcmp(acao, "iniciar") == 0) {
+            ok = dacTesteIniciar();
+            mensagem = ok ? "DAC iniciado em zero" : "Requer estado OFF/BOOT, potencia bloqueada, corrente zerada e sem bomba/limpeza";
+        } else if (strcmp(acao, "definir") == 0) {
+            long codigo = jsonInteiro(corpo, "codigo", -1);
+            if (codigo >= 0 && codigo <= 255) ok = dacTesteDefinir((uint8_t)codigo);
+            mensagem = ok ? "Codigo DAC aplicado" : "DAC inativo ou codigo ausente/invalido";
+        } else if (strcmp(acao, "varrer") == 0) {
+            if (!dacTesteAtivo()) ok = dacTesteIniciar();
+            if (ok || dacTesteAtivo()) {
+                long inicio = constrain(jsonInteiro(corpo, "inicio", 0), 0L, 255L);
+                long fim = constrain(jsonInteiro(corpo, "fim", 255), 0L, 255L);
+                long passo = constrain(jsonInteiro(corpo, "passo", 1), 1L, 64L);
+                long intervalo = constrain(jsonInteiro(corpo, "intervalo_ms", 500), 100L, 10000L);
+                ok = dacTesteIniciarVarredura((uint8_t)inicio, (uint8_t)fim,
+                                              (uint8_t)passo, (uint16_t)intervalo);
+            }
+            mensagem = ok ? "Varredura iniciada" : "Nao foi possivel iniciar a varredura";
+        } else if (strcmp(acao, "parar") == 0) {
+            dacTestePararVarredura();
+            ok = dacTesteAtivo();
+            mensagem = ok ? "Varredura parada; DAC zerado" : "DAC inativo";
+        } else if (strcmp(acao, "encerrar") == 0) {
+            dacTesteEncerrar();
+            ok = !dacTesteAtivo();
+            mensagem = "DAC zerado e controle LEDC restaurado";
+        }
+
+        if (!ok) {
+            snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                "{\"status\":\"erro\",\"mensagem\":\"%s\"}", mensagem);
+            server.send(409, "application/json", jsonBufferEstatico);
+            return;
+        }
+        DacTesteStatus s = dacTesteObterStatus();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"status\":\"ok\",\"mensagem\":\"%s\",\"ativo\":%s,\"varredura\":%s,\"codigo\":%u,\"tensao_gpio_nominal_v\":%.4f,\"tensao_estimada_v\":%.4f}",
+            mensagem, s.ativo ? "true" : "false", s.varredura ? "true" : "false",
+            (unsigned)s.codigo, dacTensaoPinoNominal(s.codigo), dacTensaoDivisorEstimada(s.codigo));
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
     // Leitura/ajuste do intervalo de inversão automática (anti-desgaste dos eletrodos)
     server.on("/api/eng/inversao", HTTP_GET, []() {
         if (!autenticado()) return;
@@ -104,12 +295,6 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             divergenciaResistividadePct = 0.0f;
             alarmeResistividadeDivergente = false;
             Serial.println("[SIM] Sensores normalizados: 12.0V, 25C, Fluxo OK.");
-        } else if (strcmp(cenario, "subtensao") == 0) {
-            sensorTensaoV = 9.2f;
-            registrarFalha("E_UNDERVOLTAGE", "Subtensao de barramento (<10.5V)");
-        } else if (strcmp(cenario, "sobretensao") == 0) {
-            sensorTensaoV = 14.5f;
-            registrarFalha("E_OVERVOLTAGE", "Sobretensao de barramento (>13.8V)");
         } else if (strcmp(cenario, "sobrecorrente") == 0) {
             sensorCorrenteA = 2.85f;
             registrarFalha("E_OVERCURRENT", "Sobrecorrente no circuito (>1.5A)");
@@ -205,7 +390,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoTexto = server.arg("plain");
+            const char* corpo = corpoTexto.c_str();
             if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
                 // Restaurar padrões de fábrica (apaga as chaves da NVS)
                 tempoPreFluxoS = IonizadorConfig::BOMBA_ATRASO_PRE_FLUXO_PADRAO_S;
@@ -471,11 +657,11 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         int nJson = snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"ativo\":%s,\"malha_aberta_teste\":%s,\"setpoint_a\":%.2f,\"inom_a\":%.2f,"
             "\"kp\":%.1f,\"ki\":%.1f,\"kd\":%.1f,"
-            "\"pwm_alvo_pct\":%u,\"pwm_atual_pct\":%u,"
+            "\"pwm_alvo_pct\":%u,\"pwm_rampa_pct\":%u,\"pwm_atual_pct\":%u,"
             "\"corrente_real_a\":%.3f,\"corrente_estimada_a\":%.3f}",
             (!pidMalhaAbertaTeste) ? "true" : "false", pidMalhaAbertaTeste ? "true" : "false",
             pidSetpointEfetivoA(), pidINominalA, pidKp, pidKi, pidKd,
-            (unsigned)correnteTargetPct, (unsigned)correnteAtualPct,
+            (unsigned)correnteTargetPct, (unsigned)correnteRampaPct, (unsigned)correnteAtualPct,
             sensorCorrenteA, correnteEstimadaA);
         if (nJson < 0 || (size_t)nJson >= sizeof(jsonBufferEstatico)) {
             Serial.println("[HTTP] AVISO: resposta /api/eng/pid TRUNCADA (buffer JSON insuficiente).");
@@ -535,13 +721,13 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             }
             if (aberta == 1) {
                 pidMalhaAbertaTeste = true;
-                pidResetar();
                 prefs.putBool("pid_aberta", true);
             } else if (aberta == 0) {
                 pidMalhaAbertaTeste = false;
-                pidResetar();
                 prefs.putBool("pid_aberta", false);
             }
+            comandosExecutar(Cmd::PID_RESET);
+            diagnosticoRegistrarEvento("CONFIG_PID", "PID ou setpoint atualizado");
             Serial.printf("[ENG] PID: malha_fechada=%s sp=%.2fA inom=%.2fA Kp=%.1f Ki=%.1f Kd=%.1f\n",
                           (!pidMalhaAbertaTeste) ? "true" : "false", pidSetpointEfetivoA(),
                           pidINominalA, pidKp, pidKi, pidKd);
@@ -760,7 +946,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
     server.on("/api/eng/cobre", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }        if (server.hasArg("plain")) {
-            const char* corpo = server.arg("plain").c_str();
+            String corpoTexto = server.arg("plain");
+            const char* corpo = corpoTexto.c_str();
             if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
                 cuEficiencia = IonizadorConfig::CU_EFICIENCIA_PADRAO;
                 cuDecaimentoPctDia = IonizadorConfig::CU_DECAY_PADRAO_PCT_DIA;
@@ -779,7 +966,14 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
                 }
             }
             float ppm = jsonDecimal(corpo, "ppm_medido", -1.0f);
-            if (ppm >= 0.0f && ppm <= 5.0f) registrarMedicaoCobre(ppm);
+            if (ppm >= 0.0f && ppm <= 5.0f) {
+                registrarMedicaoCobre(ppm,
+                    jsonDecimal(corpo, "ph", -1.0f),
+                    jsonDecimal(corpo, "alcalinidade_mg_l", -1.0f),
+                    jsonDecimal(corpo, "cloro_livre_mg_l", -1.0f),
+                    jsonDecimal(corpo, "temperatura_agua_c", -1.0f),
+                    jsonDecimal(corpo, "dureza_calcio_mg_l", -1.0f));
+            }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"eficiencia\":%.2f,\"decaimento_pct\":%.1f,\"ppm_estimado\":%.3f}",
@@ -794,11 +988,11 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
     server.on("/api/eng/protecoes", HTTP_GET, []() {
         if (!autenticado()) return;
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"corrente_max_a\":%.2f,\"tensao_min_v\":%.1f,\"tensao_max_v\":%.1f,"
+            "{\"corrente_max_a\":%.2f,"
             "\"temp_max_c\":%.1f,\"temp_autoreset_c\":%.1f,\"sensor_freeze_s\":%u,"
             "\"bomba_feedback_s\":%u,\"term_rate_c_min\":%.2f,\"term_abs_c\":%.1f,"
             "\"term_margem_c\":%.1f,\"term_imin_a\":%.2f,\"eletrodo_j_alvo\":%.1f,\"eletrodo_j_max\":%.1f}",
-            protCorrenteMaxA, protTensaoMinV, protTensaoMaxV,
+            protCorrenteMaxA,
             protTempMaxC, protTempAutoResetC, (unsigned)(protSensorFreezeMs / 1000UL),
             (unsigned)protBombaFeedbackS, termRateLimiteCMin, termAbsAlarmeC,
             termBaselineMargemC, termCorrenteMinA, eletrodoJAlvoMaCm2, eletrodoJMaxMaCm2);
@@ -812,8 +1006,6 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             const char* corpo = server.arg("plain").c_str();
             if (jsonBooleano(corpo, "padrao_fabrica") == 1) {
                 protCorrenteMaxA = IonizadorConfig::CORRENTE_MAX_A_PADRAO;
-                protTensaoMinV = IonizadorConfig::TENSAO_MIN_V_PADRAO;
-                protTensaoMaxV = IonizadorConfig::TENSAO_MAX_V_PADRAO;
                 protTempMaxC = IonizadorConfig::TEMP_MAX_OPERA_C_PADRAO;
                 protTempAutoResetC = IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO;
                 protSensorFreezeMs = IonizadorConfig::SENSOR_FREEZE_TIMEOUT_MS;
@@ -833,10 +1025,6 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
                 long l;
                 f = jsonDecimal(corpo, "corrente_max_a", -1.0f);
                 if (f >= 0.3f) { protCorrenteMaxA = constrain(f, 0.3f, IonizadorConfig::PROT_I_MAX_LIMIT_A); prefs.putFloat("prot_imax", protCorrenteMaxA); }
-                f = jsonDecimal(corpo, "tensao_min_v", -1.0f);
-                if (f >= 0.0f) { protTensaoMinV = constrain(f, IonizadorConfig::PROT_TENSAO_MIN_LIMIT, 24.0f); prefs.putFloat("prot_vmin", protTensaoMinV); }
-                f = jsonDecimal(corpo, "tensao_max_v", -1.0f);
-                if (f >= 0.0f) { protTensaoMaxV = constrain(f, protTensaoMinV + 1.0f, 36.0f); prefs.putFloat("prot_vmax", protTensaoMaxV); }
                 f = jsonDecimal(corpo, "temp_max_c", -1.0f);
                 if (f >= 0.0f) { protTempMaxC = constrain(f, 30.0f, IonizadorConfig::PROT_TEMP_MAX_LIMIT_C); prefs.putFloat("prot_tmax", protTempMaxC); }
                 f = jsonDecimal(corpo, "temp_autoreset_c", -1.0f);
@@ -857,10 +1045,11 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
                 if (f >= 0.0f) { eletrodoJAlvoMaCm2 = constrain(f, 1.0f, 15.0f); prefs.putFloat("el_jalvo", eletrodoJAlvoMaCm2); }
                 f = jsonDecimal(corpo, "eletrodo_j_max", -1.0f);
                 if (f >= 0.0f) { eletrodoJMaxMaCm2 = constrain(f, 2.0f, IonizadorConfig::ELETRODO_J_MAX_LIMIT); prefs.putFloat("el_jmax", eletrodoJMaxMaCm2); }
-                Serial.printf("[ENG] Protecoes: Imax=%.2fA V=%.1f-%.1fV Tmax=%.0fC reset=%.0fC freeze=%us bfb=%us\n",
-                              protCorrenteMaxA, protTensaoMinV, protTensaoMaxV, protTempMaxC,
+                Serial.printf("[ENG] Protecoes: Imax=%.2fA Tmax=%.0fC reset=%.0fC freeze=%us bfb=%us\n",
+                              protCorrenteMaxA, protTempMaxC,
                               protTempAutoResetC, (unsigned)(protSensorFreezeMs/1000UL), (unsigned)protBombaFeedbackS);
             }
+            diagnosticoRegistrarEvento("CONFIG_LIM", "Limites e parametros de protecao atualizados");
         }
         server.send(200, "application/json", "{\"status\":\"ok\"}");
     });
@@ -895,95 +1084,11 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.send(200, "application/json", "{\"status\":\"ok\"}");
     });
 
-    // ==========================================================================
-    // GET /api/eng/eletrodo       -> configuração salva + telemetria de decay
-    // POST /api/eng/eletrodo      -> salva bitola/comprimento/pares (NVS)
-    // GET /api/eng/eletrodo/calc  -> dimensionamento (query args com fallback p/ salvo)
-    server.on("/api/eng/eletrodo", HTTP_GET, []() {
-        if (!autenticado()) return;
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
-            "\"decay_pct\":%.2f,\"decay_auto_medicacoes\":%u}",
-            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares,
-            cuDecaimentoPctDia, (unsigned)decayAutoMedicoes);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // GET/POST /api/eng/eletrodo e GET /api/eng/eletrodo/calc foram movidos
+    // para rotas_config.cpp (disponíveis também em produção, FIRMWARE_ENGENHARIA=0).
 
-    server.on("/api/eng/eletrodo", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (server.hasArg("plain")) {
-            String corpoStr = server.arg("plain");
-            const char* corpo = corpoStr.c_str();
-            float f = jsonDecimal(corpo, "diam_mm", -1.0f);
-            if (f > 2.0f && f <= 60.0f) { eletrodoDiamMm = f; prefs.putFloat("el_diam", eletrodoDiamMm); }
-            f = jsonDecimal(corpo, "comp_mm", -1.0f);
-            if (f >= 50.0f && f <= 600.0f) { eletrodoCompMm = f; prefs.putFloat("el_comp", eletrodoCompMm); }
-            long p = jsonInteiro(corpo, "pares", -1);
-            if (p >= 1 && p <= 8) { eletrodoPares = (uint8_t)p; prefs.putUChar("el_pares", eletrodoPares); }
-            Serial.printf("[ENG] Eletrodo: diam=%.2f mm, comp=%.0f mm, pares=%u.\n",
-                          eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u}",
-            eletrodoDiamMm, eletrodoCompMm, (unsigned)eletrodoPares);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // (POST /api/eng/eletrodo movido para rotas_config.cpp)
 
-    server.on("/api/eng/eletrodo/calc", HTTP_GET, []() {
-        if (!autenticado()) return;
-        // Argumentos opcionais; sem argumento usa a configuração salva/globals
-        float diam  = server.hasArg("diam_mm")   ? server.arg("diam_mm").toFloat()   : eletrodoDiamMm;
-        float comp  = server.hasArg("comp_mm")   ? server.arg("comp_mm").toFloat()   : eletrodoCompMm;
-        int   pares = server.hasArg("pares")     ? server.arg("pares").toInt()       : eletrodoPares;
-        float volL  = server.hasArg("volume_l")  ? server.arg("volume_l").toFloat()  : (float)volumePiscinaLitros;
-        float hDia  = server.hasArg("h_bomba")   ? server.arg("h_bomba").toFloat()   : 4.5f;
-        float ppmAl = server.hasArg("ppm_alvo")  ? server.arg("ppm_alvo").toFloat()  : IonizadorConfig::PPM_DEFAULT_TARGET;
-        float decay = server.hasArg("decay_pct") ? server.arg("decay_pct").toFloat() : cuDecaimentoPctDia;
-        if (pares < 1) pares = 1;
-        if (pares > 8) pares = 8;
-
-        float ppmAtual = ppmCobreEstimado();
-        EletrodoDimensionamento e = calcularDimensionamentoEletrodo(
-            diam, comp, (uint8_t)pares, (uint32_t)volL, decay, ppmAl, hDia, ppmAtual);
-        if (!e.entrada_ok) {
-            // SEM 400 cego: sempre 200 com motivo específico + eco do recebido
-            // (o card mostra o que o servidor recebeu; diferenciável de rota
-            // inexistente/404 e de NaN no parse).
-            const char* motivo = "parametros invalidos";
-            if (diam <= 2.0f || diam > 60.0f)          motivo = "bitola fora de 2-60 mm";
-            else if (comp < 50.0f || comp > 600.0f)    motivo = "comprimento fora de 50-600 mm";
-            else if (pares < 1 || pares > 8)           motivo = "pares fora de 1-8";
-            snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-                "{\"ok\":false,\"motivo\":\"%s\","
-                "\"eco\":{\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%d,"
-                "\"volume_l\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}}",
-                motivo, diam, comp, pares, volL, hDia, ppmAl, decay);
-            server.send(200, "application/json", jsonBufferEstatico);
-            return;
-        }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"ok\":true,\"diam_mm\":%.2f,\"comp_mm\":%.0f,\"pares\":%u,"
-            "\"area_barra_cm2\":%.1f,\"massa_barra_g\":%.0f,\"area_anodo_cm2\":%.1f,\"massa_util_g\":%.0f,"
-            "\"corrente_recomendada_a\":%.2f,\"pwm_recomendado_pct\":%.0f,"
-            "\"corrente_demanda_a\":%.2f,\"pwm_demanda_pct\":%.0f,\"j_demanda_ma_cm2\":%.1f,"
-            "\"j_recomendado_ma_cm2\":%.1f,\"j_atual_ma_cm2\":%.1f,\"j_ok\":%s,"
-            "\"ppm_atual\":%.3f,\"horas_fase_inicial\":%.2f,"
-            "\"capacidade_g_dia\":%.2f,\"demanda_g_dia\":%.2f,\"demanda_ok\":%s,\"horas_necessarias\":%.1f,"
-            "\"vida_dias\":%.0f,\"vida_meses\":%.1f,"
-            "\"volume_litros\":%.0f,\"h_bomba\":%.1f,\"ppm_alvo\":%.2f,\"decay_pct\":%.2f}",
-            diam, comp, (unsigned)pares,
-            e.area_barra_cm2, e.massa_barra_g, e.area_anodo_cm2, e.massa_util_g,
-            e.corrente_recomendada_a, e.pwm_recomendado_pct,
-            e.corrente_demanda_a, e.pwm_demanda_pct, e.j_demanda_ma_cm2,
-            e.j_recomendado_ma_cm2, e.j_atual_ma_cm2,
-            (e.j_recomendado_ma_cm2 <= IonizadorConfig::ELETRODO_J_MAX_MA_CM2) ? "true" : "false",
-            e.ppm_atual, e.horas_fase_inicial,
-            e.capacidade_g_dia, e.demanda_g_dia, e.demanda_ok ? "true" : "false", e.horas_necessarias,
-            e.vida_dias, e.vida_meses,
-            volL, hDia, ppmAl, decay);
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
 
     // 29. Histórico de medições de cobre (streaming chunked)
     server.on("/api/eng/cobre/historico", HTTP_GET, []() {
@@ -991,30 +1096,24 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.send(200, "application/json", "");
         server.sendContent("[");
-        char bufCu[176];
+        char bufCu[360];
         for (uint8_t i = 0; i < cuHistTotal; i++) {
             uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
             RegistroCobre &m = historicoCobre[idx];
             snprintf(bufCu, sizeof(bufCu),
-                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"corrente_a\":%.2f}",
+                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"corrente_a\":%.2f,\"contexto_flags\":%u,\"ph\":%.2f,\"alcalinidade_mg_l\":%.1f,\"cloro_livre_mg_l\":%.2f,\"temperatura_agua_c\":%.1f,\"dureza_calcio_mg_l\":%.1f,\"volume_litros\":%u}",
                 (i > 0) ? "," : "", i + 1, (unsigned)m.epoch, (unsigned)m.uptime_s,
-                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, m.corrente_a);
+                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, m.corrente_a,
+                (unsigned)m.contexto_flags, m.ph, m.alcalinidade_mg_l,
+                m.cloro_livre_mg_l, m.temperatura_agua_c, m.dureza_calcio_mg_l,
+                (unsigned)m.volume_litros);
             server.sendContent(bufCu);
         }
         server.sendContent("]");
         server.sendContent("");
     });
 
-    // 29b. Reset da referência de resistência — botão "Reiniciar referência dos eletrodos"
-    //     Disponível em Engenharia e (via UI) para o usuário final.
-    server.on("/api/eng/reset_resistencia", HTTP_POST, []() {
-        if (!autenticado()) return;
-        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        comandosExecutar(Cmd::RESET_RESISTENCIA);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
-            "{\"status\":\"ok\",\"resistencia_calibrado\":%s}", resistividadeCalibrado ? "true" : "false");
-        server.send(200, "application/json", jsonBufferEstatico);
-    });
+    // (POST /api/eng/reset_resistencia movido para rotas_config.cpp)
 
     // 30. Exportação CSV do histórico de cobre (mesmo padrão da auditoria)
     server.on("/api/eng/cobre/exportar.csv", HTTP_GET, []() {
@@ -1022,8 +1121,8 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.sendHeader("Content-Disposition", "attachment; filename=\"cobre_historico.csv\"");
         server.send(200, "text/csv; charset=utf-8", "");
-        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
-        char linhaCu[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
+        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A;pH;Alcalinidade_mg_L;Cloro_Livre_mg_L;Temperatura_Agua_C;Dureza_Calcio_mg_L;Volume_L;Contexto_Flags\r\n");
+        char linhaCu[320];
         char dbuf[24] = "epoch_invalido";
         for (uint8_t i = 0; i < cuHistTotal; i++) {
             uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
@@ -1035,12 +1134,164 @@ server.on("/api/teste/cenario", HTTP_POST, []() {
             } else {
                 snprintf(dbuf, sizeof(dbuf), "boot+%us", (unsigned)m.uptime_s);
             }
-            snprintf(linhaCu, sizeof(linhaCu), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
+            char ph[16] = "", alk[16] = "", cl[16] = "", temp[16] = "", dureza[16] = "";
+            if (m.contexto_flags & (1U << 0)) snprintf(ph, sizeof(ph), "%.2f", m.ph);
+            if (m.contexto_flags & (1U << 1)) snprintf(alk, sizeof(alk), "%.1f", m.alcalinidade_mg_l);
+            if (m.contexto_flags & (1U << 2)) snprintf(cl, sizeof(cl), "%.2f", m.cloro_livre_mg_l);
+            if (m.contexto_flags & (1U << 3)) snprintf(temp, sizeof(temp), "%.1f", m.temperatura_agua_c);
+            if (m.contexto_flags & (1U << 4)) snprintf(dureza, sizeof(dureza), "%.1f", m.dureza_calcio_mg_l);
+            snprintf(linhaCu, sizeof(linhaCu), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f;%s;%s;%s;%s;%s;%u;%u\r\n",
                      i + 1, dbuf, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
-                     m.massa_acum_g, m.corrente_a);
+                     m.massa_acum_g, m.corrente_a, ph, alk, cl, temp, dureza,
+                     (unsigned)m.volume_litros, (unsigned)m.contexto_flags);
             server.sendContent(linhaCu);
         }
         server.sendContent("");
+    });
+
+    // 31. Logs persistentes de bancada (resumos de 5 min e eventos)
+    server.on("/api/eng/logs/status", HTTP_GET, []() {
+        if (!autenticado()) return;
+        DiagnosticoStatus s = diagnosticoObterStatus();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"montado\":%s,\"resumos\":%u,\"eventos\":%u,\"bytes_livres\":%u,\"bytes_total\":%u,\"descartes_fila\":%u,\"erros_escrita\":%u}",
+            s.montado ? "true" : "false", (unsigned)s.resumos, (unsigned)s.eventos,
+            (unsigned)s.bytes_livres, (unsigned)s.bytes_total,
+            (unsigned)s.descartes_fila, (unsigned)s.erros_escrita);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/logs/resumos.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
+        if (!diagnosticoObterStatus().montado) {
+            server.send(503, "application/json", "{\"status\":\"erro\",\"mensagem\":\"SPIFFS indisponivel\"}");
+            return;
+        }
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"resumos_operacionais_5min.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("Sequencia;Epoch;Data_Hora;Uptime_s;Amostras_Total;Modo;Estado;Polaridade;Bomba_Ativa;Amostras_INA;Corrente_Media_A;Corrente_Min_A;Corrente_Max_A;VBUS_Media_V;VBUS_Min_V;VBUS_Max_V;Setpoint_Medio_A;PWM_Medio_pct;Carga_Intervalo_Ah;Temp_Controlador_Media_C;Temp_Controlador_Max_C;Temp_Terminal_Media_C;Temp_Terminal_Max_C;Resistencia_Aparente_VBUS_I_Ohm;INA_Valida;Temp_Controlador_Valida;Temp_Terminal_Valida;Polaridade_Mista;Potencia_Ativa;Flags\r\n");
+        diagnosticoPercorrerResumos(diagEnviarResumo, nullptr);
+        server.sendContent("");
+    });
+
+    server.on("/api/eng/logs/eventos.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
+        if (!diagnosticoObterStatus().montado) {
+            server.send(503, "application/json", "{\"status\":\"erro\",\"mensagem\":\"SPIFFS indisponivel\"}");
+            return;
+        }
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"eventos_ionizador.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("Sequencia;Epoch;Data_Hora;Uptime_s;Tipo;Detalhe;Estado;Modo;Polaridade_Direta;Bomba_Ativa;Potencia_Habilitada;INA_Valida;Corrente_A;VBUS_V;Temperatura_Controlador_C;Resistencia_Aparente_VBUS_I_Ohm;PWM_Saida_pct;Setpoint_A;Flags\r\n");
+        diagnosticoPercorrerEventos(diagEnviarEvento, nullptr);
+        server.sendContent("");
+    });
+
+    server.on("/api/eng/pid/captura", HTTP_GET, []() {
+        if (!autenticado()) return;
+        DiagnosticoPidCapturaInfo i = diagnosticoPidObterInfo();
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+            "{\"ativa\":%s,\"disponivel\":%s,\"amostras\":%u,\"duracao_s\":%u,\"inicio_epoch\":%u,\"kp\":%.2f,\"ki\":%.2f,\"kd\":%.2f,\"inom_a\":%.2f}",
+            i.ativa ? "true" : "false", i.disponivel ? "true" : "false",
+            (unsigned)i.amostras, (unsigned)DIAGNOSTICO_PID_DURACAO_S,
+            (unsigned)i.inicio_epoch, i.kp, i.ki, i.kd, i.inom_a);
+        server.send(200, "application/json", jsonBufferEstatico);
+    });
+
+    server.on("/api/eng/pid/captura", HTTP_POST, []() {
+        if (!autenticado()) return;
+        if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
+        if (diagnosticoPidIniciarCaptura()) {
+            char resposta[64];
+            snprintf(resposta, sizeof(resposta), "{\"status\":\"capturando\",\"duracao_s\":%u}",
+                     (unsigned)DIAGNOSTICO_PID_DURACAO_S);
+            char detalhe[44];
+            snprintf(detalhe, sizeof(detalhe), "Captura PID iniciada; duracao %u s",
+                     (unsigned)DIAGNOSTICO_PID_DURACAO_S);
+            diagnosticoRegistrarEvento("PID_CAPTURE", detalhe);
+            server.send(202, "application/json", resposta);
+        } else {
+            server.send(409, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Captura ativa ou espaco SPIFFS insuficiente\"}");
+        }
+    });
+
+    server.on("/api/eng/pid/captura.csv", HTTP_GET, []() {
+        if (!autenticado()) return;
+        DiagnosticoPidCapturaInfo i = diagnosticoPidObterInfo();
+        if (!i.disponivel || i.ativa) { server.send(404, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Captura ainda indisponivel\"}"); return; }
+        server.setContentLength(CONTENT_LENGTH_UNKNOWN);
+        server.sendHeader("Content-Disposition", "attachment; filename=\"captura_pid_68s.csv\"");
+        server.send(200, "text/csv; charset=utf-8", "");
+        server.sendContent("Tempo_ms;Inicio_Epoch;Inicio_Uptime_s;Corrente_A;Setpoint_A;Erro_A;Integral_PID_As;PWM_pct;Estado;Modo;INA_Valida;PID_Ativo;Potencia_Ativa;Polaridade_Direta;Kp;Ki;Kd;INom_A\r\n");
+        diagnosticoPidPercorrer(diagEnviarAmostraPid, &i);
+        server.sendContent("");
+    });
+
+    // Atualização OTA protegida pela autenticação HTTP já usada pelo painel.
+    server.on("/api/eng/firmware", HTTP_POST, []() {
+        if (!otaUploadAutorizado) return; // o desafio 401/403 já foi enviado no callback
+        if (!otaGravacaoConcluida) {
+            server.send(400, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Arquivo .bin invalido, incompleto ou maior que a particao OTA; firmware atual preservado\"}");
+            reiniciarAposFalhaOta();
+            return;
+        }
+        server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Firmware gravado; reiniciando\"}");
+        delay(500);
+        ESP.restart();
+    }, []() {
+        HTTPUpload& upload = server.upload();
+        switch (upload.status) {
+            case UPLOAD_FILE_START: {
+                otaUploadAutorizado = false;
+                otaUploadFalhou = false;
+                otaGravacaoIniciada = false;
+                otaGravacaoConcluida = false;
+                if (!autenticado()) return;
+                if (!origemConfiavel()) {
+                    server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}");
+                    return;
+                }
+                otaUploadAutorizado = true;
+                String nomeArquivo = upload.filename;
+                nomeArquivo.toLowerCase();
+                if (!nomeArquivo.endsWith(".bin")) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                if (!comandosExecutarEAguardar(Cmd::OTA_MODO_SEGURO, 0, 0, 1000)) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
+                    otaUploadFalhou = true;
+                    return;
+                }
+                otaGravacaoIniciada = true;
+                break;
+            }
+            case UPLOAD_FILE_WRITE:
+                if (otaGravacaoIniciada && !otaUploadFalhou &&
+                    Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
+                    otaUploadFalhou = true;
+                    Update.abort();
+                }
+                break;
+            case UPLOAD_FILE_END:
+                if (otaGravacaoIniciada && !otaUploadFalhou) {
+                    otaGravacaoConcluida = Update.end(true) && !Update.hasError();
+                    otaUploadFalhou = !otaGravacaoConcluida;
+                }
+                break;
+            case UPLOAD_FILE_ABORTED:
+                otaUploadFalhou = true;
+                if (otaGravacaoIniciada) Update.abort();
+                break;
+            default:
+                break;
+        }
     });
 
 #endif

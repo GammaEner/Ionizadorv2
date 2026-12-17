@@ -78,13 +78,27 @@ void registrarJanelaConsumidaAgora() {
 
 // Inicia a ionização de uma janela da agenda (usado pela agenda e pela troca de modo).
 void iniciarJanelaAgenda(int dia, int slot) {
+    // O GPIO25 esta reservado ao teste DAC; nao permita que uma janela mude o
+    // estado operacional enquanto a calibracao de Engenharia estiver ativa.
+    if (dacTesteAtivo()) return;
     JanelaOperacao &j = agendaSemanal[dia][slot];
     agendaDiaAtivo = (int8_t)dia;
     agendaJanelaAtiva = (int8_t)slot;
-    correnteTargetPct = j.potencia_pwm;
     agendaRodando = true;
-    modoManualAtivo = false;
+    modoManualFuncaoAtiva = false;
     modoAtivo = ModoOperacao::SEMANAL;
+
+    // Janela "somente bomba": aciona apenas o relé, sem sequência de ionização.
+    if (j.bomba_sem_ionizacao) {
+        if (configPerifericos.bomba_aux_ativa) {
+            ligarBombaAux();
+            bombaLigadaPorAgenda = true;
+        }
+        Serial.printf("[AGENDA] Janela somente-bomba iniciada (dia %d, slot %d).\n", dia, slot);
+        return;
+    }
+
+    correnteTargetPct = j.potencia_pwm;
     solicitarInicioIonizacao(configPerifericos.bomba_aux_ativa);
     if (purgaJanelaMin > 0 &&
         (purgaModo == 2 || (purgaModo == 1 && limpezaUltimoDia != (int8_t)dia))) {
@@ -109,6 +123,9 @@ void iniciarJanelaAgenda(int dia, int slot) {
 void atualizarAgendaSemanal() {
     if (millis() - msUltimaChecagemAgenda < IonizadorConfig::AGENDA_CHECK_MS) return;
     msUltimaChecagemAgenda = millis();
+
+    // A troca de autoridade precisa terminar antes que a agenda solicite outra janela.
+    if (modoTransicaoPendente) return;
 
     // A agenda só comanda no modo AGENDADO (escolha do usuário, persistida na NVS).
     if (modoUsuario != ModoUsuario::AGENDADO) {
@@ -157,6 +174,16 @@ void atualizarAgendaSemanal() {
             agendaRodando = false; // sistema ocupado por comando manual: agenda aguarda
         }
     } else {
+        // Janela fechou: se era "somente bomba", desligar o relé (se foi a agenda quem ligou).
+        if (agendaRodando && agendaDiaAtivo >= 0 && agendaJanelaAtiva >= 0) {
+            JanelaOperacao &j = agendaSemanal[agendaDiaAtivo][agendaJanelaAtiva];
+            if (j.bomba_sem_ionizacao && bombaLigadaPorAgenda) {
+                desligarBombaAux();
+                bombaLigadaPorAgenda = false;
+                Serial.printf("[AGENDA] Janela somente-bomba encerrada (dia %d, slot %d). Bomba desligada.\n",
+                              (int)agendaDiaAtivo, (int)agendaJanelaAtiva);
+            }
+        }
         if (agendaRodando) {
             comandosEnfileirar(Cmd::AGENDA_ENCERROU);
         }
@@ -205,6 +232,7 @@ bool parsearAgendaJSON(const char* corpo) {
                 j.minuto_fim = (uint8_t)constrain(c ? atoi(c + 1) : 0, 0, 59);
             }
             j.potencia_pwm = (uint8_t)constrain(jsonInteiro(obj, "pwm", 100), 0, 100);
+            j.bomba_sem_ionizacao = (jsonBooleano(obj, "bomba_sem_ion") == 1);
         }
         p = fe + 1;
         if (++jan >= IonizadorConfig::MAX_JANELAS_POR_DIA) { jan = 0; dia++; }

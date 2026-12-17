@@ -6,6 +6,10 @@
 // License notice: https://github.com/tabler/tabler-icons/blob/main/LICENSE
 #define TABLER_ICON_SPRITE R"rawliteral(
 <svg id="tabler-icons" xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true" focusable="false">
+  <symbol id="tabler-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 5h16a2 2 0 0 1 2 2v13H2V7a2 2 0 0 1 2-2" />
+    <path d="M16 3v4M8 3v4M2 11h20" />
+  </symbol>
   <symbol id="tabler-hand-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
 <path d="M8 13v-7.5a1.5 1.5 0 0 1 3 0v6.5" />
   <path d="M11 5.5v-2a1.5 1.5 0 1 1 3 0v8.5" />

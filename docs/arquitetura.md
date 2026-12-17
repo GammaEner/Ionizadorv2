@@ -139,13 +139,11 @@ Para garantir **balanceamento determinístico e independente de ciclos/dia ou ja
 | `E_SENSOR_FREEZE` | Par V/I bit-exato 30 s com potência aplicada | Latch FAULT |
 | `E_SHORT_CIRCUIT` | Corrente > 1.5 A na sondagem (5% duty) | Latch FAULT |
 | `E_CELULA_SEMA_AGUA` | Corrente < 0.02 A após 1 s na sondagem | Latch FAULT |
-| `E_OVERVOLTAGE` | Tensão > 13.8 V | Latch FAULT |
-| `E_UNDERVOLTAGE` | Tensão < 10.5 V | Latch FAULT |
 | `E_OVERCURRENT` | Corrente > 1.5 A em RUNNING | Latch FAULT |
 | `E_OVERTEMP` | Temp > 60°C (se sensor ativo) | `OVERTEMP_HOLD` → auto-reset < 50°C |
 | `E_TEMP_SENSOR` | ADC nos extremos (0 ou 4095) | Flag invalido, fallback 25°C |
 
-**Resistividade**: `R = V/I` (EMA α=0.05). Alerta se desvio > 50% da média.
+**Resistência aparente**: `VBUS/I` (EMA α=0.05), usando a tensão de barramento pós-buck; indicador de tendência, não tensão diferencial ou resistência intrínseca dos eletrodos. Alerta se desvio > 50% da média.
 
 ---
 

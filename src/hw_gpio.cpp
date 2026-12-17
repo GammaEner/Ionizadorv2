@@ -7,22 +7,29 @@
 // ============================================================================
 
 void inicializarHardware() {
-    // 1. Relé da Bomba (Active-Low): define estado DESLIGADO antes de habilitar como saída
-    // para eliminar qualquer repique ou acionamento transitório no boot
+    // Os pull-ups externos mantêm os relés desligados enquanto os GPIOs estão
+    // em alta impedância durante reset/boot. Pré-carrega HIGH antes de OUTPUT.
     digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
     pinMode(IonizadorConfig::PIN_RELE_BOMBA, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_RELE_BOMBA, IonizadorConfig::RELE_BOMBA_NIVEL_DESLIGADO);
+
+    // Relé do XL4015: pull-up externo a 3,3 V mantém o módulo desligado em reset/boot.
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_DESLIGADO);
+    pinMode(IonizadorConfig::PIN_RELE_XL4015, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_RELE_XL4015, IonizadorConfig::RELE_XL4015_NIVEL_DESLIGADO);
 
     // 2. Sinalização Visual (LEDs)
     // GPIO 23: LED Status Verde (Livre de strapping pins)
-    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
     pinMode(IonizadorConfig::PIN_LED_STATUS, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_LED_STATUS, LOW);
 
     // GPIO 4: LED Alarme Vermelho
-    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
     pinMode(IonizadorConfig::PIN_LED_FALHA, OUTPUT);
+    digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
 
     // 3. Entrada de Sensor (temperatura — OPCIONAL via aba Configuração)
     pinMode(IonizadorConfig::PIN_SENSOR_TEMP, INPUT);
+    pinMode(IonizadorConfig::PIN_SENSOR_TERM_NTC, INPUT);
     // 4. Conversor analogico explicito: resolucao 12 bits + atencao de 11 dB
     // (faixa util ~0-3,1 V) - configuracao deterministica para a conversao
     // ratiometrica do NTC (nao depender do default do core)

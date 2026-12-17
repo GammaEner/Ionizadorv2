@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <linearGradient id="page" x2="0" y2="1">
+      <stop stop-color="#08111f"/>
+      <stop offset="1" stop-color="#101b2c"/>
+    </linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#1d4ed8"/>
+      <stop offset="1" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#047857"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; }
+      .heading { fill: #f8fafc; font-size: 30px; font-weight: 700; }
+      .subtitle { fill: #a7b7cb; font-size: 16px; }
+      .paneltitle { fill: #f8fafc; font-size: 21px; font-weight: 700; }
+      .product { fill: #f8fafc; font-size: 23px; font-weight: 700; }
+      .clock { fill: #bdc9d8; font-size: 15px; }
+      .mode { fill: #f8fafc; font-size: 15px; font-weight: 650; }
+      .label { fill: #e2e8f0; font-size: 16px; font-weight: 650; }
+      .small { fill: #a7b7cb; font-size: 13px; }
+      .tiny { fill: #9aabc1; font-size: 11px; }
+      .time { font-family: Consolas, monospace; font-weight: 700; font-size: 15px; }
+      .tab { fill: #cbd5e1; font-size: 13px; font-weight: 600; }
+      .badge { font-size: 11px; font-weight: 700; letter-spacing: .3px; }
+    </style>
+  </defs>
+  <rect width="1600" height="900" fill="url(#page)"/>
+  <text x="54" y="52" class="heading">Escolha a paleta de destaque da interface</text>
+  <text x="54" y="82" class="subtitle">Mesma composição, cores aplicadas de forma consistente nas abas, seleções, botões e indicadores ativos.</text>
+
+  <g transform="translate(40 112)">
+    <rect width="740" height="710" rx="22" fill="#111c2c" stroke="#334155" stroke-width="2"/>
+    <text x="28" y="42" class="paneltitle">A · Azul em degradê</text>
+    <text x="28" y="66" class="small">Azul profundo → azul-ciano · visual tecnológico e mais sóbrio</text>
+    <path d="M28 84H712" stroke="#29384c"/>
+
+    <text x="30" y="126" class="product">Ionizador <tspan fill="#38bdf8">Smart V1</tspan></text>
+    <text x="30" y="152" class="clock">TER 11:58</text>
+    <rect x="565" y="101" width="145" height="32" rx="16" fill="#172554" stroke="#2563eb"/>
+    <text x="637" y="121" text-anchor="middle" fill="#bfdbfe" class="badge">AGENDADO</text>
+    <text x="686" y="155" text-anchor="end" class="small">Wi-Fi ▂▄▆█</text>
+
+    <rect x="28" y="176" width="332" height="76" rx="15" fill="#1e293b" stroke="#334155"/>
+    <text x="194" y="207" text-anchor="middle" class="mode">⌁</text>
+    <text x="194" y="233" text-anchor="middle" class="mode">Acompanha a Bomba</text>
+    <rect x="376" y="176" width="336" height="76" rx="15" fill="url(#blue)" stroke="#60a5fa"/>
+    <text x="544" y="207" text-anchor="middle" class="mode">◷</text>
+    <text x="544" y="233" text-anchor="middle" class="mode">Agendado · selecionado</text>
+
+    <rect x="28" y="270" width="684" height="74" rx="15" fill="#1e293b" stroke="#3b82f6"/>
+    <circle cx="53" cy="307" r="7" fill="#60a5fa"/>
+    <text x="72" y="303" class="label">Aguardando próxima janela</text>
+    <text x="72" y="326" class="small">Próxima janela habilitada · Bomba desligada</text>
+
+    <g transform="translate(28 361)">
+      <rect width="684" height="43" rx="10" fill="#172337" stroke="#334155"/>
+      <rect width="170" height="43" rx="10" fill="url(#blue)"/>
+      <text x="85" y="27" text-anchor="middle" class="tab">▦  Semanal</text>
+      <text x="257" y="27" text-anchor="middle" class="tab">ϟ  Manual</text>
+      <text x="427" y="27" text-anchor="middle" class="tab">⚙  Configuração</text>
+      <text x="599" y="27" text-anchor="middle" class="tab">☷  Auditoria</text>
+    </g>
+
+    <rect x="28" y="420" width="684" height="356" rx="15" fill="#1e293b" stroke="#334155"/>
+    <text x="48" y="455" fill="#60a5fa" font-size="16" font-weight="700">JANELAS DIÁRIAS DE PROGRAMAÇÃO</text>
+    <rect x="48" y="472" width="310" height="46" rx="10" fill="url(#blue)"/>
+    <text x="203" y="501" text-anchor="middle" class="mode">✓  Salvar semana</text>
+    <rect x="372" y="472" width="320" height="46" rx="10" fill="#111c2f" stroke="#334155"/>
+    <text x="532" y="501" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="650">Copiar semana</text>
+    <g transform="translate(48 532)">
+      <rect width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="24" y="22" text-anchor="middle" class="tiny">DOM</text>
+      <rect x="53" width="48" height="33" rx="8" fill="url(#blue)"/><text x="77" y="22" text-anchor="middle" class="tiny" fill="#fff">SEG</text>
+      <rect x="106" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="130" y="22" text-anchor="middle" class="tiny">TER</text>
+      <rect x="159" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="183" y="22" text-anchor="middle" class="tiny">QUA</text>
+      <rect x="212" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="236" y="22" text-anchor="middle" class="tiny">QUI</text>
+      <rect x="265" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="289" y="22" text-anchor="middle" class="tiny">SEX</text>
+      <rect x="318" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="342" y="22" text-anchor="middle" class="tiny">SAB</text>
+    </g>
+    <rect x="48" y="579" width="644" height="174" rx="13" fill="#0b1525" stroke="#2563eb"/>
+    <text x="68" y="613" class="label">Janela 1</text>
+    <text x="68" y="638" fill="#7dd3fc" class="time">08:00–10:00</text>
+    <text x="205" y="638" class="small">Ativa</text>
+    <rect x="580" y="602" width="40" height="31" rx="9" fill="#172337" stroke="#334155"/>
+    <text x="600" y="623" text-anchor="middle" fill="#7dd3fc" font-size="18">⌃</text>
+    <rect x="642" y="607" width="34" height="20" rx="10" fill="url(#blue)"/>
+    <circle cx="665" cy="617" r="8" fill="#fff"/>
+    <text x="68" y="686" class="small">Início</text><text x="370" y="686" class="small">Fim</text>
+    <rect x="68" y="696" width="276" height="42" rx="9" fill="#111c2f" stroke="#334155"/>
+    <rect x="370" y="696" width="276" height="42" rx="9" fill="#111c2f" stroke="#334155"/>
+    <text x="206" y="722" text-anchor="middle" fill="#7dd3fc" class="time">◷ 08:00</text>
+    <text x="508" y="722" text-anchor="middle" fill="#7dd3fc" class="time">◷ 10:00</text>
+    <text x="48" y="801" class="tiny">Azul também nos indicadores ativos; vermelho/âmbar permanecem reservados a alertas e falhas.</text>
+  </g>
+
+  <g transform="translate(820 112)">
+    <rect width="740" height="710" rx="22" fill="#111c2c" stroke="#334155" stroke-width="2"/>
+    <text x="28" y="42" class="paneltitle">B · Verde em degradê</text>
+    <text x="28" y="66" class="small">Verde-esmeralda → verde-menta · visual natural e acolhedor</text>
+    <path d="M28 84H712" stroke="#29384c"/>
+
+    <text x="30" y="126" class="product">Ionizador <tspan fill="#34d399">Smart V1</tspan></text>
+    <text x="30" y="152" class="clock">TER 11:58</text>
+    <rect x="565" y="101" width="145" height="32" rx="16" fill="#064e3b" stroke="#059669"/>
+    <text x="637" y="121" text-anchor="middle" fill="#a7f3d0" class="badge">AGENDADO</text>
+    <text x="686" y="155" text-anchor="end" class="small">Wi-Fi ▂▄▆█</text>
+
+    <rect x="28" y="176" width="332" height="76" rx="15" fill="#1e293b" stroke="#334155"/>
+    <text x="194" y="207" text-anchor="middle" class="mode">⌁</text>
+    <text x="194" y="233" text-anchor="middle" class="mode">Acompanha a Bomba</text>
+    <rect x="376" y="176" width="336" height="76" rx="15" fill="url(#green)" stroke="#6ee7b7"/>
+    <text x="544" y="207" text-anchor="middle" class="mode">◷</text>
+    <text x="544" y="233" text-anchor="middle" class="mode">Agendado · selecionado</text>
+
+    <rect x="28" y="270" width="684" height="74" rx="15" fill="#1e293b" stroke="#10b981"/>
+    <circle cx="53" cy="307" r="7" fill="#34d399"/>
+    <text x="72" y="303" class="label">Aguardando próxima janela</text>
+    <text x="72" y="326" class="small">Próxima janela habilitada · Bomba desligada</text>
+
+    <g transform="translate(28 361)">
+      <rect width="684" height="43" rx="10" fill="#172337" stroke="#334155"/>
+      <rect width="170" height="43" rx="10" fill="url(#green)"/>
+      <text x="85" y="27" text-anchor="middle" class="tab">▦  Semanal</text>
+      <text x="257" y="27" text-anchor="middle" class="tab">ϟ  Manual</text>
+      <text x="427" y="27" text-anchor="middle" class="tab">⚙  Configuração</text>
+      <text x="599" y="27" text-anchor="middle" class="tab">☷  Auditoria</text>
+    </g>
+
+    <rect x="28" y="420" width="684" height="356" rx="15" fill="#1e293b" stroke="#334155"/>
+    <text x="48" y="455" fill="#34d399" font-size="16" font-weight="700">JANELAS DIÁRIAS DE PROGRAMAÇÃO</text>
+    <rect x="48" y="472" width="310" height="46" rx="10" fill="url(#green)"/>
+    <text x="203" y="501" text-anchor="middle" class="mode">✓  Salvar semana</text>
+    <rect x="372" y="472" width="320" height="46" rx="10" fill="#111c2f" stroke="#334155"/>
+    <text x="532" y="501" text-anchor="middle" fill="#6ee7b7" font-size="14" font-weight="650">Copiar semana</text>
+    <g transform="translate(48 532)">
+      <rect width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="24" y="22" text-anchor="middle" class="tiny">DOM</text>
+      <rect x="53" width="48" height="33" rx="8" fill="url(#green)"/><text x="77" y="22" text-anchor="middle" class="tiny" fill="#fff">SEG</text>
+      <rect x="106" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="130" y="22" text-anchor="middle" class="tiny">TER</text>
+      <rect x="159" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="183" y="22" text-anchor="middle" class="tiny">QUA</text>
+      <rect x="212" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="236" y="22" text-anchor="middle" class="tiny">QUI</text>
+      <rect x="265" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="289" y="22" text-anchor="middle" class="tiny">SEX</text>
+      <rect x="318" width="48" height="33" rx="8" fill="#111c2f" stroke="#334155"/><text x="342" y="22" text-anchor="middle" class="tiny">SAB</text>
+    </g>
+    <rect x="48" y="579" width="644" height="174" rx="13" fill="#0b1525" stroke="#059669"/>
+    <text x="68" y="613" class="label">Janela 1</text>
+    <text x="68" y="638" fill="#6ee7b7" class="time">08:00–10:00</text>
+    <text x="205" y="638" class="small">Ativa</text>
+    <rect x="580" y="602" width="40" height="31" rx="9" fill="#172337" stroke="#334155"/>
+    <text x="600" y="623" text-anchor="middle" fill="#6ee7b7" font-size="18">⌃</text>
+    <rect x="642" y="607" width="34" height="20" rx="10" fill="url(#green)"/>
+    <circle cx="665" cy="617" r="8" fill="#fff"/>
+    <text x="68" y="686" class="small">Início</text><text x="370" y="686" class="small">Fim</text>
+    <rect x="68" y="696" width="276" height="42" rx="9" fill="#111c2f" stroke="#334155"/>
+    <rect x="370" y="696" width="276" height="42" rx="9" fill="#111c2f" stroke="#334155"/>
+    <text x="206" y="722" text-anchor="middle" fill="#6ee7b7" class="time">◷ 08:00</text>
+    <text x="508" y="722" text-anchor="middle" fill="#6ee7b7" class="time">◷ 10:00</text>
+    <text x="48" y="801" class="tiny">Verde em todos os destaques; vermelho/âmbar permanecem reservados a alertas e falhas.</text>
+  </g>
+
+  <text x="800" y="866" text-anchor="middle" fill="#94a3b8" font-size="14">Paleta aplicada: B · Verde em degradê · vermelho/âmbar reservados a estados de alerta</text>
+</svg>

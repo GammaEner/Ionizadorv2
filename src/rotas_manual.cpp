@@ -17,6 +17,7 @@
 #include "eng.h"
 #include "horimetro.h"
 #include "comandos.h"
+#include "diagnostico.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -37,6 +38,9 @@ void registrarRotasManual() {
                 volumeDefinido = true;
                 prefs.putUInt("vol_piscina", volumePiscinaLitros);
                 prefs.putBool("vol_set", true);
+                char detalhe[28];
+                snprintf(detalhe, sizeof(detalhe), "volume_litros=%u", (unsigned)volumePiscinaLitros);
+                diagnosticoRegistrarEvento("VOLUME", detalhe);
                 Serial.printf("[NVS] Volume da piscina salvo com sucesso: %u litros.\n", (unsigned)volumePiscinaLitros);
             }
         }
@@ -101,6 +105,7 @@ void registrarRotasManual() {
 
             prefs.putBool("per_temp", configPerifericos.sensor_temp_ativo);
             prefs.putBool("per_bomba", configPerifericos.bomba_aux_ativa);
+            diagnosticoRegistrarEvento("PERIFERICOS", "Sensores ou bomba auxiliar alterados");
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"temp\":%s,\"bomba\":%s}",
@@ -134,12 +139,19 @@ void registrarRotasManual() {
                 if (novoPwm >= 0 && novoPwm <= 100) {
                     // Toda a transição (alvo, modo, override da agenda, partida ou
                     // desligamento) vive em comandos.cpp — o handler só pede.
+                    uint8_t alvoAnterior = correnteTargetPct;
                     comandosExecutar(Cmd::AJUSTE_MANUAL, (uint8_t)novoPwm);
+                    if (correnteTargetPct != alvoAnterior) {
+                        char detalhe[28];
+                        snprintf(detalhe, sizeof(detalhe), "alvo_pwm_pct=%u", (unsigned)correnteTargetPct);
+                        diagnosticoRegistrarEvento("SETPOINT", detalhe);
+                    }
                 }
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s}",
-                 correnteTargetPct, potenciaManualPct, modoManualAtivo ? "true" : "false");
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"pwm_alvo\":%d,\"pwm_manual\":%d,\"manual_ativo\":%s,\"funcao_manual_ativa\":%s}",
+                 correnteTargetPct, potenciaManualPct, modoManualFuncaoAtiva ? "true" : "false",
+                 modoManualFuncaoAtiva ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -147,11 +159,6 @@ void registrarRotasManual() {
     server.on("/api/modo", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        if (estadoSistema == SystemState::FAULT) {
-            server.send(409, "application/json",
-                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
-            return;
-        }
         if (server.hasArg("plain")) {
             String corpoStr = server.arg("plain");
             char m[24];
@@ -159,14 +166,25 @@ void registrarRotasManual() {
                 ModoUsuario novo = modoUsuario; // string desconhecida mantém o modo atual
                 if (strcmp(m, "ACOMPANHA_BOMBA") == 0) novo = ModoUsuario::ACOMPANHA_BOMBA;
                 else if (strcmp(m, "AGENDADO") == 0) novo = ModoUsuario::AGENDADO;
-                else if (strcmp(m, "MANUAL") == 0) novo = ModoUsuario::MANUAL;
+                // A preferência pode mudar em FAULT; aplicarModoUsuario mantém
+                // as saídas bloqueadas enquanto a falha não for resetada.
                 comandosExecutar(Cmd::MODO_USUARIO, (uint8_t)novo);
-                prefs.putUChar("modo_user", (uint8_t)modoUsuario);
-                Serial.printf("[MODO] Usuario selecionou: %s.\n", nomeModoUsuario(modoUsuario));
+                bool aceito = modoUsuario == novo || (modoTransicaoPendente && modoTransicaoDestino == novo);
+                if (!aceito) {
+                    server.send(409, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Finalize ou cancele a limpeza antes de mudar para Agendado\"}");
+                    return;
+                }
+                ModoUsuario preferido = modoTransicaoPendente ? modoTransicaoDestino : modoUsuario;
+                prefs.putUChar("modo_user", (uint8_t)preferido);
+                diagnosticoRegistrarEvento("MODO", nomeModoUsuario(preferido));
+                Serial.printf("[MODO] Usuario selecionou: %s%s.\n", nomeModoUsuario(preferido), modoTransicaoPendente ? " (transicao pendente)" : "");
             }
         }
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"modo\":\"%s\"}",
-                 nomeModoUsuario(modoUsuario));
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
+                 "{\"modo\":\"%s\",\"modo_pendente\":\"%s\",\"transicao_modo\":%s}",
+                 nomeModoUsuario(modoUsuario),
+                 modoTransicaoPendente ? nomeModoUsuario(modoTransicaoDestino) : "",
+                 modoTransicaoPendente ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 
@@ -181,12 +199,31 @@ void registrarRotasManual() {
     });
 #endif
 
-    // 13. Toggle Bomba Auxiliar (Controle Seguro com Lógica Active-Low)
+    // 13. Controle separado de Bomba (LIGA/DESLIGA independente do Ionizador)
     server.on("/api/manual/bomba", HTTP_POST, []() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
-        comandosExecutar(Cmd::BOMBA_TOGGLE);
-        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s}", bombaLigada ? "true" : "false");
+        if (estadoSistema == SystemState::FAULT) {
+            server.send(409, "application/json",
+                        "{\"status\":\"erro\",\"mensagem\":\"Falha ativa: use /api/reset\"}");
+            return;
+        }
+        if (server.hasArg("plain")) {
+            String corpoStr = server.arg("plain");
+            const char* corpo = corpoStr.c_str();
+            int ligar = jsonBooleano(corpo, "ligar");
+            int acao = jsonBooleano(corpo, "acao");
+            if (ligar >= 0) {
+                comandosExecutar(ligar ? Cmd::BOMBA : Cmd::BOMBA, (uint8_t)(ligar == 1));
+            } else if (acao >= 0) {
+                comandosExecutar(Cmd::BOMBA, (uint8_t)(acao == 1));
+            } else {
+                comandosExecutar(Cmd::BOMBA_TOGGLE);
+            }
+        }
+        snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico), "{\"bomba_ligada\":%s,\"bomba_por_agenda\":%s}",
+                 bombaLigada ? "true" : "false",
+                 bombaLigadaPorAgenda ? "true" : "false");
         server.send(200, "application/json", jsonBufferEstatico);
     });
 

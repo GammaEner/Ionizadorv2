@@ -35,7 +35,11 @@ namespace IonizadorConfig {
     // VERSÃO DO FIRMWARE (exibida na página de Engenharia e no relatório
     // de comissionamento; incremente a cada build liberada)
     // ========================================================================
-    constexpr const char* FIRMWARE_VERSION = "1.1.1"; // branch V03.1
+    constexpr const char* FIRMWARE_VERSION = "1.1.2"; // Caracterizacao de celula
+
+    // Variante de caracterizacao: corrente ajustada manualmente no XL4015;
+    // a agenda/FSM continuam controlando a janela e a ponte H.
+    constexpr bool MODO_CARACTERIZACAO_CELULA = true;
 
     // ========================================================================
     // LIMITES DE AJUSTE EM BANCADA DOS PARÂMETROS DE TEMPO (NVS)
@@ -72,6 +76,15 @@ namespace IonizadorConfig {
     // Circuito Final: Pino reservado para PWM filtrado (RC) injetando offset no FB do Buck futuro
     constexpr uint8_t PIN_BUCK_FUTURO_CTRL     = 27; // GPIO 27 (LEDC Ch 3 / 50 kHz) - Reservado
 
+    // Divisor externo proposto para limitar DAC1/GPIO25 ao nó de controle:
+    // 47 kOhm entre GPIO25 e nó; 4,7 kOhm entre nó e GND.
+    // Mantidos como parâmetros de Engenharia; estimativa ideal, sem carga.
+    constexpr float DAC_DIVISOR_R_SUPERIOR_OHM = 47000.0f;
+    constexpr float DAC_DIVISOR_R_INFERIOR_OHM = 4700.0f;
+    // Escala ajustada pela varredura de bancada: código 255 medido em ~0,273 V
+    // após o divisor equivale a ~3,0 V no pino DAC (estimativa linear).
+    constexpr float DAC_TENSAO_MAX_ESTIMADA_V = 3.0f;
+
     // ========================================================================
     // 3. BARRAMENTO I2C — SENSOR DIGITAL DE ALTA PRECISÃO (INA226)
     // Proteção de Hardware Obrigatória: Resistores de Pull-up externos de 4.7kΩ ao +3.3V
@@ -80,7 +93,7 @@ namespace IonizadorConfig {
     constexpr uint8_t PIN_I2C_SDA              = 21; // Barramento I2C Dados
     constexpr uint8_t PIN_I2C_SCL              = 22; // Barramento I2C Clock
     constexpr uint8_t INA226_I2C_ADDR          = 0x40;   // Endereço I2C padrão do INA226
-    constexpr float   INA226_SHUNT_OHM         = 0.010f; // Resistor Shunt padrão 10 mΩ (0.010 Ω)
+    constexpr float   INA226_SHUNT_OHM         = 0.100f; // Módulo INA226 com shunt R100 = 100 mΩ
 
     // ========================================================================
     // 4. ENTRADAS E SENSORES (ADC1 / RTC GPIO — 100% SEGURO COM WI-FI)
@@ -117,23 +130,29 @@ namespace IonizadorConfig {
     // - GPIO 23: LED Status Operacional (Pino 100% livre de strapping pins)
     // - GPIO 4:  LED Falha / Alarme (Saída digital segura)
     // - GPIO 26: Relé Bomba (Active-Low) com Pull-up de 10kΩ ao +3.3V
+    // - GPIO 14: Relé XL4015 (Active-Low) com Pull-up de 10kΩ ao +3.3V
     // NOTA DE SEGURANÇA: GPIO 2, GPIO 0, GPIO 12 e GPIO 15 estão INTENCIONALMENTE
     // DESCONECTADOS para evitar que o ESP32 trave em modo bootloader/UART download!
     // ========================================================================
     constexpr uint8_t PIN_LED_STATUS           = 23; // LED Status Operacional (Verde) - Pino limpo sem strapping
     constexpr uint8_t PIN_LED_FALHA            = 4;  // LED Alarme / Falha (Vermelho)
     constexpr uint8_t PIN_RELE_BOMBA           = 26; // Relé da Motobomba (Módulo Optoisolado Active-Low)
+    constexpr uint8_t PIN_RELE_XL4015          = 14; // Relé independente de habilitação do XL4015 (Active-Low)
 
     // Lógica do Relé Optoisolado (Active-Low)
     constexpr uint8_t RELE_BOMBA_NIVEL_LIGADO    = LOW;  // Conduz fotoacoplador (0V aciona relé)
     constexpr uint8_t RELE_BOMBA_NIVEL_DESLIGADO = HIGH; // Corta fotoacoplador (+3.3V desliga relé)
+    constexpr uint8_t RELE_XL4015_NIVEL_LIGADO   = LOW;
+    constexpr uint8_t RELE_XL4015_NIVEL_DESLIGADO = HIGH;
 
     // ========================================================================
     // 2b. DETECÇÃO DA BOMBA EXTERNA (110/220 VAC) — PC817 sentido único, GPIO 33
     // Lado AC: 2x33k/1W em série + 1N4007 em antiparalelo com o LED do opto.
     // Lado lógico: pull-up 10k + filtro 10 µF (tau ~100 ms contra o ripple de
     // 50 Hz da condução em meio ciclo) + debounce digital com exigência de
-    // estabilidade. Papel: ACOMPANHA_BOMBA = fonte de verdade (bomba energizada
+    // estabilidade. Firmware só aceita nível ativo depois de confirmar nível
+    // inativo estável após boot (entrada aberta permanece inativa pelo pull-up).
+    // Papel: ACOMPANHA_BOMBA = fonte de verdade (bomba energizada
     // externamente); MANUAL/AGENDADO com bomba_aux_ativa = feedback da saída do
     // relé (sem confirmação de AC no prazo -> E_BOMBA_SEM_TENSAO).
     // ========================================================================
@@ -161,9 +180,9 @@ namespace IonizadorConfig {
     constexpr uint32_t PWM_BUCK_FUTURO_FREQ_HZ = 50000; // 50 kHz para filtro RC rápido no FB do Buck futuro
     constexpr uint8_t  PWM_RESOLUTION          = 8;     // Resolução de 8 bits (0 a 255)
 
-    // Flag de Bloqueio Físico de Potência (Dry-Run Seguro Inicial)
-    // Permite testar bancada sem emitir corrente nos eletrodos
-    constexpr bool POWER_STAGE_ENABLED_DEFAULT = false;
+    // Variante de caracterização: potência física liberada por padrão.
+    // A aplicação de corrente ainda depende da agenda/FSM e dos intertravamentos.
+    constexpr bool POWER_STAGE_ENABLED_DEFAULT = true;
 
     // Rampa Suave de Corrente (1% a cada 50ms = 5,0 segundos de 0 a 100%)
     // (valores de FÁBRICA; em firmware de Engenharia são ajustáveis via NVS:
@@ -189,6 +208,7 @@ namespace IonizadorConfig {
     constexpr float    PID_KP_PADRAO          = 40.0f;  // %/A (proporcional)
     constexpr float    PID_KI_PADRAO          = 10.0f;  // %/(A·s) (integral)
     constexpr float    PID_KD_PADRAO          = 0.0f;   // %/(A/s) (derivativo)
+    constexpr uint16_t PID_UPDATE_MS           = 100;   // acompanha a taxa nominal de atualização do INA226 (10 Hz)
     constexpr float    PID_INOMINAL_PADRAO_A  = 1.20f;  // corrente real a 100% duty (calibração)
     constexpr float    PID_INOMINAL_MIN_A     = 0.10f;
     constexpr float    PID_INOMINAL_MAX_A     = 1.50f;  // teto = proteção de sobrecorrente
@@ -217,16 +237,12 @@ namespace IonizadorConfig {
     // Fallback de Temperatura quando Desativada
     constexpr float TEMP_FALLBACK_PADRAO_C     = 25.0f; // Temperatura de referência neutra
 
-    // Limites de Segurança Elétrica e Térmica (Padrões de Fábrica — ajustáveis
-    // na Engenharia via /api/eng/protecoes; NVS)
-    constexpr float TENSAO_MIN_V_PADRAO        = 10.5f;
-    constexpr float TENSAO_MAX_V_PADRAO        = 13.8f;
-    constexpr float CORRENTE_MAX_A_PADRAO      = 1.50f; // Teto operacional seguro para módulo até ~1.2A
+    // Current and temperature safety limits (factory defaults; adjustable in Engineering/NVS).
+    constexpr float CORRENTE_MAX_A_PADRAO      = 1.80f; // Teto com margem sobre limpeza 1,2 A (PCB 2.0, fonte 24 V)
     constexpr float TEMP_MAX_OPERA_C_PADRAO    = 60.0f; // Corte térmico por sobretemperatura
     constexpr float TEMP_AUTO_RESET_C_PADRAO   = 50.0f; // Histerese para rearme térmico automático
     // Limites de ajuste (Engenharia) — não permitir valores inseguros
     constexpr float PROT_I_MAX_LIMIT_A    = 5.0f;
-    constexpr float PROT_TENSAO_MIN_LIMIT = 5.0f;   // piso: abaixo disso proteção deixa de ser útil
     constexpr float PROT_TEMP_MAX_LIMIT_C = 95.0f;
     constexpr float PROT_TEMP_RESET_MAX_C = 90.0f;
 
@@ -266,7 +282,9 @@ namespace IonizadorConfig {
 
     // ========================================================================
     // 6. I2C HEARTBEAT & RECUPERAÇÃO DE BARRAMENTO (INA226)
-    // Se o INA226 falhar por mais de 5 ciclos, aciona 9 pulsos em SCL e bloqueia em E_I2C_FAILURE
+    // INA226 habilitado para o protótipo; defina true apenas ao testar sem o módulo.
+    constexpr bool DESATIVAR_INA_TEMPORARIAMENTE = false;
+    // Se habilitado, o INA não é inicializado, consultado nem recuperado via I2C.
     // ========================================================================
     constexpr uint8_t I2C_HEARTBEAT_MAX_FAILURES = 5;
     // Janela deslizante para detectar falha I2C INTERMITENTE (sucessos esporádicos
@@ -301,12 +319,12 @@ namespace IonizadorConfig {
     // eletrodos (frente ácida dissolve o CaCO3 do cátodo; frente alcalina + H2
     // reduz/exfolia o filme de óxido do ânodo) sem desgaste excessivo.
     // ========================================================================
-    constexpr uint16_t LIMPEZA_DURACAO_PADRAO_MIN = 10;   // duração padrão (min)
+    constexpr uint16_t LIMPEZA_DURACAO_PADRAO_MIN = 15;   // duração padrão (min) — mais carga p/ menos corrente
     constexpr uint16_t LIMPEZA_DURACAO_MIN_MIN    = 1;
     constexpr uint16_t LIMPEZA_DURACAO_MAX_MIN    = 30;
-    constexpr float    LIMPEZA_INOM_PADRAO_A      = 1.50f; // corrente nominal da limpeza (≠ I nominal normal)
+    constexpr float    LIMPEZA_INOM_PADRAO_A      = 1.20f; // corrente nominal da limpeza (PCB 2.0: menos corrente, mais tempo)
     constexpr float    LIMPEZA_INOM_MIN_A         = 0.80f;
-    constexpr float    LIMPEZA_INOM_MAX_A         = 1.50f; // teto = proteção de sobrecorrente
+    constexpr float    LIMPEZA_INOM_MAX_A         = 1.80f; // teto = proteção de sobrecorrente
     constexpr uint8_t  PURGA_JANELA_PADRAO_MIN    = 5;     // purga no início da janela semanal
     constexpr uint8_t  PURGA_JANELA_MIN_MIN       = 0;     // 0 = purga semanal desativada
     constexpr uint8_t  PURGA_JANELA_MAX_MIN       = 15;
@@ -344,6 +362,10 @@ namespace IonizadorConfig {
     constexpr float    CU_DECAY_AUTO_MIN_PCT    = 0.5f;   // clamp do auto-ajuste pelas medições
     constexpr float    CU_DECAY_AUTO_MAX_PCT    = 15.0f;
     constexpr uint8_t  CU_HISTORICO_MAX         = 60;     // registros de medição do usuário (NVS)
+    constexpr float    CU_MARGEM_FASE_INICIAL_PADRAO_PCT = 12.0f; // margem de segurança adicional (10–15%)
+    constexpr float    CU_MARGEM_FASE_INICIAL_MIN_PCT    = 10.0f;
+    constexpr float    CU_MARGEM_FASE_INICIAL_MAX_PCT    = 15.0f;
+    constexpr float    CU_CORRENTE_MIN_CONTROLAVEL_A     = 0.05f; // menor corrente que o controlador regula com estabilidade
 
     // Dimensionamento de eletrodos (calculadora da Engenharia) — ver docs/
     // HARDWARE_PROTOTIPO.md seção 12. Cob 99,9%, barras cilíndricas.
@@ -351,9 +373,28 @@ namespace IonizadorConfig {
     constexpr float    ELETRODO_J_MAX_MA_CM2    = 10.0f;  // teto saudável (pitting >15) — ajustável na Engenharia
     constexpr float    ELETRODO_J_MAX_LIMIT     = 25.0f;  // limite de ajuste
     constexpr float    ELETRODO_RHO_CU_G_CM3    = 8.96f;  // densidade do cobre
-    constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.85f;  // fração utilizável (desgaste a ~70% do raio + linha d'água)
+    constexpr float    ELETRODO_MASSA_UTIL_FRAC = 0.50f;  // Base: até restar ~70% do raio (1 - 0,7²); linha d'água ainda será calibrada
     constexpr float    ELETRODO_I_MIN_A         = 0.3f;
     constexpr float    ELETRODO_I_MAX_A         = 3.0f;   // compatível com TPS5450/DRV8874 (v2.0)
+
+    // --- Premissas elétricas da PCB 2.0 (estudo fonte × eletrodo × água) ---
+    constexpr float    ELETRODO_GAP_MM           = 20.0f;  // espaçamento mecânico fixo entre eletrodos
+    constexpr float    FONTE_NOMINAL_V           = 12.0f;  // padrão da estimativa na calculadora de engenharia; editável na interface
+    constexpr float    E0_CELULA_V               = 1.0f;   // hipótese ajustável da calculadora para a tensão fixa da célula
+    constexpr float    FATOR_ENVELHECIMENTO_R    = 1.5f;   // margem de R p/ incrustação/desgaste (pior caso)
+    constexpr float    CONDUTIVIDADE_REF_S_CM    = 0.0015f; // 1.500 µS/cm — referência inicial editável na calculadora
+    constexpr float    DUTY_FONTE_MAX_PCT        = 90.0f;  // folga mínima de duty do buck p/ o PID regular
+    constexpr float    CALC_HORAS_INICIAIS_ALERTA_H = 84.0f;  // alerta se fase inicial > 2 semanas @ 6 h/dia
+    // Tabela de venda — montagem mínima por volume (pares em paralelo elétrico)
+    struct FaixaPiscinaEletrodo { float vol_max_m3; uint8_t pares_min; float comp_min_mm; float diam_min_mm; };
+    constexpr FaixaPiscinaEletrodo TABELA_ELETRODO_VOLUME[] = {
+        {  60.0f, 1, 150.0f, 12.700f },  // <60 m3: 1 par 1/2\" x 150 mm
+        { 100.0f, 2, 150.0f, 12.700f },  // 60–100 m3: 2 pares 1/2\" (ou 5/8\") x 150 mm
+        { 180.0f, 2, 200.0f, 15.875f },  // 100–180 m3: 2 pares >=5/8\" x >=200 mm
+        { 250.0f, 3, 200.0f, 15.875f },  // 180–250 m3: 3 pares >=5/8\" x >=200 mm
+        { 350.0f, 4, 200.0f, 15.875f }   // 250–350 m3: 4 pares >=5/8\" x >=200 mm
+    };
+    constexpr uint8_t TABELA_ELETRODO_VOLUME_N = 5;
 
     // ========================================================================
     // 8. MONITORAMENTO MANUAL & DOSAGEM DE COBRE (PPM)
@@ -378,15 +419,9 @@ namespace IonizadorConfig {
     // Watchdog de Hardware (Task WDT) — reinicia em caso de travamento do loop()
     constexpr uint32_t WATCHDOG_HW_TIMEOUT_S = 30;
 
-    // Watchdog de Rede Refinado
-    // 1. Só reseta se já tiver sido conectado anteriormente em STA ao roteador
-    // 2. Em modo AP nunca reseta
-    // 3. Reseta apenas se desconectado entre 15 minutos e 48 horas
-    // 4. Se desconectado por mais de 48 horas contínuas, CESSA os resets e opera indefinidamente
-    constexpr unsigned long WATCHDOG_NET_RESET_MIN_MS  = 15UL * 60UL * 1000UL;   // 15 minutos
-    constexpr unsigned long WATCHDOG_NET_RESET_MAX_MS  = 48UL * 3600UL * 1000UL; // 48 horas
-    constexpr unsigned long RECONNECT_INTERVAL_FAST_MS = 15000;                  // 15s nas primeiras horas
-    constexpr unsigned long RECONNECT_INTERVAL_SLOW_MS = 300000;                 // 5min após 48h
+    // Reconexão STA em segundo plano. A perda de internet não reinicia o ESP;
+    // assim o AP segue disponível para acesso local direto.
+    constexpr unsigned long RECONNECT_INTERVAL_FAST_MS = 60000;                  // 60s
 
     // Configurações Wi-Fi e mDNS Local
     constexpr const char* AP_SSID_DEFAULT      = "IONIZADOR-SMART-AP";
@@ -399,7 +434,7 @@ namespace IonizadorConfig {
     constexpr const char* API_PASS_PADRAO = "ionizador";
 
     // Tamanho dos Buffers Estáticos para Zero Fragmentação de Heap
-    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 1792; // margem p/ /api/estado (bomba_sense, temp_terminal, decay, eletrodo)
+    constexpr size_t BUFFER_JSON_ESTATICO_BYTES = 2304; // margem p/ /api/estado (bomba_sense, temp_terminal, decay, eletrodo, falhas)
     constexpr size_t BUFFER_CSV_LINHA_BYTES     = 160;
 }
 
@@ -412,6 +447,7 @@ struct PerifericosConfig {
 // Estrutura de cada janela horária de operação com controle de corrente e periféricos individuais
 struct JanelaOperacao {
     bool habilitada;
+    bool bomba_sem_ionizacao;   // true: aciona somente a bomba, sem ionização
     uint8_t hora_inicio;
     uint8_t minuto_inicio;
     uint8_t hora_fim;
@@ -439,6 +475,17 @@ struct PpmCalculoResultado {
     float massa_cu_g;
     float horas_recomendadas;
     bool fase_inicial;
+    // --- novos campos (Fase 1 + validação eletroquímica) ---
+    float corrente_maxima_a;        // corrente máxima configurada (A)
+    float pwm_considerado_pct;      // PWM usado no cálculo (100% na fase inicial)
+    float horas_teoricas;           // tempo sem margem (h)
+    float margem_pct;               // margem de segurança aplicada (%)
+    float horas_estimadas;          // tempo com margem (h)
+    float eficiencia_adotada;       // eficiência faradaica usada
+    float j_max_ma_cm2;             // densidade resultante na corrente máxima (mA/cm²)
+    float j_limite_ma_cm2;          // limite configurado (mA/cm²)
+    bool   j_ok;                    // true se J ≤ J_limite
+    uint8_t status;                 // DosagemStatus
 };
 
 // Registro do histórico de dosagem de cobre (medição do usuário via kit de teste)
@@ -449,4 +496,14 @@ struct RegistroCobre {
     float ppm_estimado;  // estimativa do modelo no instante
     float massa_acum_g;  // massa total de Cu dissolvida até o registro
     float corrente_a;    // corrente no instante
+    // Contexto opcional medido pelo usuário no mesmo momento. Bit 0 pH,
+    // bit 1 alcalinidade (mg/L CaCO3), bit 2 cloro livre (mg/L),
+    // bit 3 temperatura da água (°C), bit 4 dureza cálcica (mg/L como CaCO3).
+    uint8_t contexto_flags;
+    float ph;
+    float alcalinidade_mg_l;
+    float cloro_livre_mg_l;
+    float temperatura_agua_c;
+    float dureza_calcio_mg_l;
+    uint32_t volume_litros;
 };

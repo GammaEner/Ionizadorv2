@@ -16,6 +16,7 @@
 #include "sensores.h"
 #include "eng.h"
 #include "horimetro.h"
+#include "diagnostico.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -28,6 +29,7 @@ server.on("/api/i2c/reset", HTTP_POST, []() {
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         recoverI2CBus();
         falhasConsecutivasI2C = 0;
+        diagnosticoRegistrarEvento("I2C_RESET", "Recuperacao manual do barramento solicitada");
         server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Barramento I2C reinicializado via firmware com 9 pulsos em SCL\"}");
     });
 

@@ -42,8 +42,17 @@ void registrarRotasCobre() {
         if (!autenticado()) return;
         if (!origemConfiavel()) { server.send(403, "application/json", "{\"status\":\"erro\",\"mensagem\":\"Origem nao permitida\"}"); return; }
         if (server.hasArg("plain")) {
-            float ppm = jsonDecimal(server.arg("plain").c_str(), "ppm_medido", -1.0f);
-            if (ppm >= 0.0f && ppm <= 5.0f) registrarMedicaoCobre(ppm);
+            String corpoTexto = server.arg("plain");
+            const char* corpo = corpoTexto.c_str();
+            float ppm = jsonDecimal(corpo, "ppm_medido", -1.0f);
+            if (ppm >= 0.0f && ppm <= 5.0f) {
+                registrarMedicaoCobre(ppm,
+                    jsonDecimal(corpo, "ph", -1.0f),
+                    jsonDecimal(corpo, "alcalinidade_mg_l", -1.0f),
+                    jsonDecimal(corpo, "cloro_livre_mg_l", -1.0f),
+                    jsonDecimal(corpo, "temperatura_agua_c", -1.0f),
+                    jsonDecimal(corpo, "dureza_calcio_mg_l", -1.0f));
+            }
         }
         snprintf(jsonBufferEstatico, sizeof(jsonBufferEstatico),
             "{\"status\":\"ok\",\"ppm_estimado\":%.3f}", ppmCobreEstimado());
@@ -55,14 +64,16 @@ void registrarRotasCobre() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.send(200, "application/json", "");
         server.sendContent("[");
-        char bufCuU[176];
+        char bufCuU[320];
         for (uint8_t i = 0; i < cuHistTotal; i++) {
             uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
             RegistroCobre &m = historicoCobre[idx];
             snprintf(bufCuU, sizeof(bufCuU),
-                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f}",
+                "%s{\"id\":%d,\"epoch\":%u,\"uptime_s\":%u,\"ppm_medido\":%.2f,\"ppm_estimado\":%.2f,\"massa_acum_g\":%.2f,\"contexto_flags\":%u,\"ph\":%.2f,\"alcalinidade_mg_l\":%.1f,\"cloro_livre_mg_l\":%.2f,\"temperatura_agua_c\":%.1f,\"dureza_calcio_mg_l\":%.1f,\"volume_litros\":%u}",
                 (i > 0) ? "," : "", i + 1, (unsigned)m.epoch, (unsigned)m.uptime_s,
-                m.ppm_medido, m.ppm_estimado, m.massa_acum_g);
+                m.ppm_medido, m.ppm_estimado, m.massa_acum_g, (unsigned)m.contexto_flags,
+                m.ph, m.alcalinidade_mg_l, m.cloro_livre_mg_l, m.temperatura_agua_c,
+                m.dureza_calcio_mg_l, (unsigned)m.volume_litros);
             server.sendContent(bufCuU);
         }
         server.sendContent("]");
@@ -74,8 +85,8 @@ void registrarRotasCobre() {
         server.setContentLength(CONTENT_LENGTH_UNKNOWN);
         server.sendHeader("Content-Disposition", "attachment; filename=\"historico_cobre.csv\"");
         server.send(200, "text/csv; charset=utf-8", "");
-        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A\r\n");
-        char linhaCuU[IonizadorConfig::BUFFER_CSV_LINHA_BYTES];
+        server.sendContent("ID;Data_Hora;Uptime_s;PPM_Medido;PPM_Estimado;Massa_Acumulada_g;Corrente_A;pH;Alcalinidade_mg_L;Cloro_Livre_mg_L;Temperatura_Agua_C;Dureza_Calcio_mg_L;Volume_L;Contexto_Flags\r\n");
+        char linhaCuU[320];
         char dbufU[24] = "epoch_invalido";
         for (uint8_t i = 0; i < cuHistTotal; i++) {
             uint8_t idx = (cuHistInd + IonizadorConfig::CU_HISTORICO_MAX - cuHistTotal + i) % IonizadorConfig::CU_HISTORICO_MAX;
@@ -87,9 +98,16 @@ void registrarRotasCobre() {
             } else {
                 snprintf(dbufU, sizeof(dbufU), "boot+%us", (unsigned)m.uptime_s);
             }
-            snprintf(linhaCuU, sizeof(linhaCuU), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f\r\n",
+            char ph[16] = "", alk[16] = "", cl[16] = "", temp[16] = "", dureza[16] = "";
+            if (m.contexto_flags & (1U << 0)) snprintf(ph, sizeof(ph), "%.2f", m.ph);
+            if (m.contexto_flags & (1U << 1)) snprintf(alk, sizeof(alk), "%.1f", m.alcalinidade_mg_l);
+            if (m.contexto_flags & (1U << 2)) snprintf(cl, sizeof(cl), "%.2f", m.cloro_livre_mg_l);
+            if (m.contexto_flags & (1U << 3)) snprintf(temp, sizeof(temp), "%.1f", m.temperatura_agua_c);
+            if (m.contexto_flags & (1U << 4)) snprintf(dureza, sizeof(dureza), "%.1f", m.dureza_calcio_mg_l);
+            snprintf(linhaCuU, sizeof(linhaCuU), "%d;%s;%u;%.2f;%.2f;%.2f;%.2f;%s;%s;%s;%s;%s;%u;%u\r\n",
                      i + 1, dbufU, (unsigned)m.uptime_s, m.ppm_medido, m.ppm_estimado,
-                     m.massa_acum_g, m.corrente_a);
+                     m.massa_acum_g, m.corrente_a, ph, alk, cl, temp, dureza,
+                     (unsigned)m.volume_litros, (unsigned)m.contexto_flags);
             server.sendContent(linhaCuU);
         }
         server.sendContent("");

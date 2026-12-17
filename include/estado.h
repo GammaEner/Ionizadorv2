@@ -19,7 +19,7 @@
 enum class ModoOperacao {
     MANUAL,
     SEMANAL,
-    CHOQUE
+    LIMPEZA
 };
 
 // Modo de operação escolhido pelo usuário (persistido na NVS). É separado de
@@ -27,8 +27,10 @@ enum class ModoOperacao {
 enum class ModoUsuario {
     ACOMPANHA_BOMBA, // default: segue a energização (timer externo em paralelo)
     AGENDADO,        // opera apenas nas janelas semanais habilitadas
-    MANUAL           // opera somente por comando manual explícito
 };
+extern bool modoTransicaoPendente;
+extern ModoUsuario modoTransicaoDestino;
+extern bool modoTransicaoPurgaPendente;
 
 enum class SystemState {
     BOOT_WAIT,
@@ -58,6 +60,9 @@ extern ModoUsuario modoUsuario;
 // Sanidade dos canais LEDC de potencia (IN1/IN2/Buck): false se algum falhou no
 // attach no boot - bloqueia a aplicacao de potencia (nunca operar com canal morto)
 extern bool ledcPotenciaOk;
+
+// Mantém o controle em estado inerte enquanto o firmware é gravado via OTA.
+extern volatile bool manutencaoOtaAtiva;
 
 // Flag de Saída Física de Potência (Dry-Run Seguro Inicial)
 extern bool saidaPotenciaHabilitada;
@@ -128,7 +133,6 @@ extern float pidKi;
 extern float pidKd;
 extern float pidINominalA;
 extern float pidIntegral;
-extern float pidErroAnterior;
 extern unsigned long msUltimoPid;
 
 #if FIRMWARE_ENGENHARIA
@@ -151,8 +155,6 @@ extern float resistenciaTempoCalibH;
 
 // --- Proteções e limites (Engenharia, NVS — padrões de fábrica em config.h) ---
 extern float protCorrenteMaxA;
-extern float protTensaoMinV;
-extern float protTensaoMaxV;
 extern float protTempMaxC;
 extern float protTempAutoResetC;
 extern uint32_t protSensorFreezeMs;
@@ -179,7 +181,7 @@ extern bool proximoEletrodoLimpezaDireta;
 
 // --- Limpeza de eletrodos (1:2:1) ---
 extern bool modoLimpezaAtivo;
-extern bool modoManualAtivo;
+extern bool modoManualFuncaoAtiva;   // Função Manual (ionizador) ativada em qualquer modo principal
 extern uint8_t limpezaDuracaoMin;
 extern unsigned long msInicioLimpeza;
 extern ModoOperacao modoOrigemLimpeza;
@@ -211,6 +213,7 @@ extern float horasDesdeLimpeza;
 // --- Histerese da agenda: janela "consumida" por override manual ---
 extern int8_t agendaJanelaConsumidaDia;
 extern int8_t agendaJanelaConsumidaSlot;
+extern bool bombaLigadaPorAgenda;    // bomba ligada por janela "somente bomba" da agenda
 
 // --- Ponte H / controle de corrente contínua ---
 extern bool polaridadeDireta;
@@ -225,6 +228,7 @@ extern unsigned long msIonizacaoAcumulada;
 extern unsigned long msUltimoTickIonizacao;
 
 extern uint8_t correnteTargetPct;
+extern uint8_t correnteRampaPct; // setpoint de corrente já suavizado pela FSM
 extern uint8_t correnteAtualPct;
 extern uint8_t potenciaManualPct;
 

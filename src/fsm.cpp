@@ -11,6 +11,10 @@
 // Inicia a ionização respeitando o atraso de pré-fluxo da bomba.
 // Se a bomba já estiver ligada / o sistema já em operação, apenas ajusta o alvo.
 void solicitarInicioIonizacao(bool bombaAuxAtiva) {
+    // O GPIO25 está temporariamente reservado ao teste DAC de Engenharia.
+    // Não permita que agenda/modos iniciem uma sequência enquanto esse modo
+    // estiver ativo; a saída de potência continua fisicamente bloqueada.
+    if (dacTesteAtivo()) return;
     // Já em sequência de partida ou em espera térmica: não reiniciar
     if (estadoSistema == SystemState::WAIT_PUMP_PRE ||
         estadoSistema == SystemState::PROBING_OVERCURRENT ||
@@ -25,14 +29,17 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
                         estadoSistema == SystemState::RAMP_DOWN;
     if (jaEmOperacao) {
         estadoSistema = SystemState::RAMP_UP; // apenas ajuste de nível
+        ligarXL4015();
         return;
     }
 
     // Nova sessão de ionização: reinicia o ciclo de inversão de polaridade
     msIonizacaoAcumulada = 0;
     cargaAcumuladaAh = 0.0f;
+    correnteRampaPct = 0;
 
     if (bombaAuxAtiva) {
+        desligarXL4015(); // a bomba executa o pré-fluxo antes de habilitar o XL4015
         ligarBombaAux();
         msInicioFaseBomba = millis();
         estadoSistema = SystemState::WAIT_PUMP_PRE;
@@ -43,6 +50,7 @@ void solicitarInicioIonizacao(bool bombaAuxAtiva) {
         correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
         msInicioProbe = millis();
         estadoSistema = SystemState::PROBING_OVERCURRENT;
+        ligarXL4015();
     }
 }
 
@@ -66,8 +74,9 @@ void atualizarTempoIonizacao() {
 }
 
 void atualizarRampaCorrente() {
-    if (millis() - msUltimaRampa < rampaPassoMs) return;
-    msUltimaRampa = millis();
+    unsigned long agora = millis();
+    bool avancarRampa = (agora - msUltimaRampa >= rampaPassoMs);
+    if (avancarRampa) msUltimaRampa = agora;
 
     // --- Fases de sequenciamento da bomba (ionização sempre em zero) ---
     if (estadoSistema == SystemState::WAIT_PUMP_PRE) {
@@ -77,17 +86,20 @@ void atualizarRampaCorrente() {
             correnteAtualPct = IonizadorConfig::PROBE_PWM_PERCENT;
             msInicioProbe = millis();
             estadoSistema = SystemState::PROBING_OVERCURRENT;
+            ligarXL4015();
         }
         return;
     }
     if (estadoSistema == SystemState::WAIT_PUMP_POST) {
         aplicarSaidaPotencia(0);
         if (millis() - msInicioFaseBomba >= tempoPospurgaS * 1000UL) {
-            // Só toca o relé quando ele comanda a bomba (Manual/Semanal). No modo
-            // Acompanha a Bomba a bomba é externa: WAIT_PUMP_POST é só espera.
-            if (bombaLigada) desligarBombaAux();
+            // Só desliga o relé se a FSM foi quem iniciou a bomba (msInicioFaseBomba != 0)
+            // e a bomba não foi ligada por janela "somente bomba" da agenda.
+            if (bombaLigada && !bombaLigadaPorAgenda && msInicioFaseBomba != 0) {
+                desligarBombaAux();
+            }
             estadoSistema = SystemState::OFF;
-            Serial.println("[SEQ] Purga concluida. Bomba desligada. Sistema em Standby.");
+            Serial.println("[SEQ] Purga concluida. Sistema em Standby.");
         }
         return;
     }
@@ -104,7 +116,8 @@ void atualizarRampaCorrente() {
         // fora d'agua / circuito aberto). O limiar relativo nao dispara falso
         // positivo com celulas de alta resistencia; sem modelo confiavel
         // (limiar < 2 mA) a deteccao e simplesmente suspensa (fail-safe).
-        if (saidaPotenciaHabilitada && leituraSensorValida &&
+        if (!IonizadorConfig::MODO_CARACTERIZACAO_CELULA &&
+            saidaPotenciaHabilitada && leituraSensorValida &&
             (millis() - msInicioProbe > 1000)) {
             float esperadaDutyA = ((float)IonizadorConfig::PROBE_PWM_PERCENT / 100.0f) * pidINominalA;
             float esperadaResistivaA = 0.0f;
@@ -149,14 +162,21 @@ void atualizarRampaCorrente() {
         correnteAtualPct = 0;
         aplicarSaidaPotencia(0);
         if (sensorTemperaturaC < IonizadorConfig::TEMP_AUTO_RESET_C_PADRAO) {
+            if (modoTransicaoPendente) {
+                correnteRampaPct = 0;
+                pidResetar();
+                estadoSistema = SystemState::OFF;
+                return;
+            }
             Serial.println("[TEMP] Temperatura abaixo do limiar de rearme. Retomando ionizacao.");
             digitalWrite(IonizadorConfig::PIN_LED_FALHA, LOW);
+            correnteRampaPct = 0;
+            pidResetar();
             estadoSistema = SystemState::RAMP_UP;
+            ligarXL4015();
         }
         return;
     }
-
-    uint8_t alvoReal = correnteTargetPct;
 
     // Inversão anti-desgaste: dispara ao atingir a CARGA ALVO (Ah) por sentido OU
     // o tempo máximo de ionização, o que vier primeiro — sempre com corrente efetiva
@@ -183,25 +203,34 @@ void atualizarRampaCorrente() {
         return;
     }
 
-    // Rampa suave de ajuste da corrente contínua (subida/descida e passo
-    // ajustáveis na bancada; padrão de fábrica: 1% a cada 50ms = ~5s full scale)
-    if (correnteAtualPct < alvoReal) {
-        correnteAtualPct = (correnteAtualPct + rampaIncSubidaPct > alvoReal)
-                           ? alvoReal : (correnteAtualPct + rampaIncSubidaPct);
-    } else if (correnteAtualPct > alvoReal) {
-        correnteAtualPct = (correnteAtualPct < rampaIncDescidaPct)
-                           ? 0 : (correnteAtualPct - rampaIncDescidaPct);
+    // A rampa atua no setpoint de corrente, nunca na saída PWM do PID.
+    if (avancarRampa) {
+        if (estadoSistema == SystemState::RAMP_UP || estadoSistema == SystemState::RUNNING) {
+            if (correnteRampaPct < correnteTargetPct) {
+                uint16_t proximo = (uint16_t)correnteRampaPct + rampaIncSubidaPct;
+                correnteRampaPct = (proximo > correnteTargetPct) ? correnteTargetPct : (uint8_t)proximo;
+            } else if (correnteRampaPct > correnteTargetPct) {
+                correnteRampaPct = (correnteRampaPct - correnteTargetPct <= rampaIncDescidaPct)
+                                   ? correnteTargetPct : (correnteRampaPct - rampaIncDescidaPct);
+            }
+        } else if (estadoSistema == SystemState::RAMP_DOWN) {
+            correnteRampaPct = (correnteRampaPct <= rampaIncDescidaPct)
+                               ? 0 : (correnteRampaPct - rampaIncDescidaPct);
+        }
     }
 
-    // Transições de estado avaliadas APÓS a rampa, tanto na subida quanto na descida.
-    // Evita ficar preso em RAMP_UP quando o alvo é reduzido abaixo da corrente atual.
-    if (estadoSistema == SystemState::RAMP_UP && correnteAtualPct == alvoReal) {
+    // Transições baseadas no setpoint de corrente interpolado, não no PWM de saída.
+    if (estadoSistema == SystemState::RAMP_UP && correnteRampaPct == correnteTargetPct) {
         estadoSistema = SystemState::RUNNING;
-    } else if (estadoSistema == SystemState::RAMP_DOWN && correnteAtualPct == 0) {
+    } else if (estadoSistema == SystemState::RAMP_DOWN && correnteRampaPct == 0) {
+        correnteAtualPct = 0;
+        pidResetar();
+        aplicarSaidaPotencia(0);
+        desligarXL4015();
         // Sequência de desligamento: ionização já em zero; purga a bomba antes de desligá-la.
         // No modo Acompanha a Bomba a purga vira timer de espera (a bomba é
         // externa e pode já ter sido desenergizada pelo timer/contator).
-        if (bombaLigada || modoUsuario == ModoUsuario::ACOMPANHA_BOMBA) {
+        if (bombaLigada || modoUsuario == ModoUsuario::ACOMPANHA_BOMBA || modoTransicaoPurgaPendente) {
             msInicioFaseBomba = millis();
             estadoSistema = SystemState::WAIT_PUMP_POST;
             Serial.println("[SEQ] Ionizacao desligada. Aguardando purga pos-ionizacao...");
@@ -210,13 +239,18 @@ void atualizarRampaCorrente() {
         }
     }
 
-    // Malha fechada (PID): em RUNNING o PID comanda o duty para manter a
-    // corrente no setpoint derivado do alvo (sp = alvo% × I nominal).
-    // Em Engenharia pode ser suspenso p/ teste A/B em malha aberta.
-    if (pidPodeAtuar()) {
+    // Malha fechada regula o setpoint já limitado pela rampa em ACOMPANHAMENTO,
+    // subida e descida. correnteAtualPct contém apenas a saída PWM do controlador.
+    bool cicloPidVenceu = (msUltimoPid == 0 || millis() - msUltimoPid >= IonizadorConfig::PID_UPDATE_MS);
+    bool pidAtivo = pidPodeAtuar();
+    if (pidAtivo && cicloPidVenceu) {
         correnteAtualPct = pidPasso(sensorCorrenteA);
-    } else {
+    } else if (!pidAtivo) {
         pidResetar();
+        if (estadoSistema == SystemState::RAMP_UP || estadoSistema == SystemState::RUNNING ||
+            estadoSistema == SystemState::RAMP_DOWN) {
+            correnteAtualPct = correnteRampaPct;
+        }
     }
 
     aplicarSaidaPotencia(correnteAtualPct);

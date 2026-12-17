@@ -6,13 +6,15 @@
 // ============================================================================
 static unsigned long msSenseCandidato = 0;
 static bool senseEstadoCandidato = false;
+static bool sensePronto = false;
 
 void inicializarSenseBomba() {
-    pinMode(IonizadorConfig::PIN_BOMBA_SENSE, INPUT_PULLUP); // redundancia do pull-up externo 10k
+    pinMode(IonizadorConfig::PIN_BOMBA_SENSE, INPUT_PULLUP);
     bombaSenseBruta = false;
     bombaExternaLigada = false;
-    msSenseCandidato = 0;
+    msSenseCandidato = millis();
     senseEstadoCandidato = false;
+    sensePronto = false;
 }
 
 void atualizarSenseBomba() {
@@ -26,10 +28,16 @@ void atualizarSenseBomba() {
     if (bruta != senseEstadoCandidato) {
         senseEstadoCandidato = bruta;
         msSenseCandidato = agora;
-    } else if (bruta != bombaExternaLigada &&
-               (agora - msSenseCandidato) >= IonizadorConfig::BOMBA_SENSE_DEBOUNCE_MS) {
-        bombaExternaLigada = bruta;
-        Serial.printf("[BOMBA-SENSE] Bomba externa %s (GPIO %d).\n",
-                      bruta ? "ENERGIZADA" : "DESENERGIZADA", IonizadorConfig::PIN_BOMBA_SENSE);
+    } else if ((agora - msSenseCandidato) >= IonizadorConfig::BOMBA_SENSE_DEBOUNCE_MS) {
+        if (!bruta && !sensePronto) {
+            sensePronto = true;
+            Serial.printf("[BOMBA-SENSE] Entrada inativa confirmada; detector habilitado (GPIO %d).\n",
+                          IonizadorConfig::PIN_BOMBA_SENSE);
+        }
+        if (bruta != bombaExternaLigada && (!bruta || sensePronto)) {
+            bombaExternaLigada = bruta;
+            Serial.printf("[BOMBA-SENSE] Bomba externa %s (GPIO %d).\n",
+                          bruta ? "ENERGIZADA" : "DESENERGIZADA", IonizadorConfig::PIN_BOMBA_SENSE);
+        }
     }
 }

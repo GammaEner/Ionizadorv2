@@ -21,10 +21,11 @@
   window.__IONIZADOR_MOCK__ = true;
 
   var DEF = {
-    estado: 'OFF', target: 0, atual: 0, manual: false, pwmManual: 100,
+    estado: 'OFF', target: 0, atual: 0, manual: false, pwmManual: 100, inicioPreBomba: 0,
     potencia: false, bomba: false, polDireta: true, deadTime: false,
     choque: false, choqueInicio: 0, choqueDurMin: 10, limOrigemRepouso: false,
-    temp: 25.0, tempHab: true, bombaHab: true,
+    temp: 25.0, tempHab: true, bombaHab: true, modo: 'ACOMPANHA_BOMBA',
+    apSenha: '12345678',
     resist: 24.0, resistMed: 24.0, div: 0, alarmeDiv: false,
     falha: null, volume: 40000, corrente: 0, correnteEst: 0,
     uptime: 754, heap: 182340,
@@ -45,7 +46,7 @@
     hist: [ { t: '+640s', codigo: 'E_UNDERVOLTAGE', msg: 'Subtensao de barramento (<10.5V)', v: 9.2, a: 0.84, t: 31.2, r: 11.0, modo: 'Manual' } ],
     agenda: []
   };
-  for (var d = 0; d < 7; d++) { var dia = []; for (var j = 0; j < 6; j++) dia.push({hab:false, ini:'00:00', fim:'00:00', pwm:100}); dia[0] = {hab:false, ini:'08:00', fim:'10:00', pwm:100}; dia[1] = {hab:false, ini:'11:00', fim:'13:00', pwm:100}; dia[2] = {hab:false, ini:'14:00', fim:'16:00', pwm:100}; dia[3] = {hab:false, ini:'17:00', fim:'19:00', pwm:100}; dia[4] = {hab:false, ini:'20:00', fim:'21:30', pwm:100}; dia[5] = {hab:false, ini:'22:00', fim:'23:00', pwm:100}; DEF.agenda.push(dia); }
+  for (var d = 0; d < 7; d++) { var dia = []; for (var j = 0; j < 6; j++) dia.push({hab:false, ini:'00:00', fim:'00:00', pwm:100}); DEF.agenda.push(dia); }
   var D = JSON.parse(JSON.stringify(DEF));
   var horaMockEpoch = Math.floor(Date.now() / 1000);
   var horaMockTick = Date.now();
@@ -81,6 +82,11 @@
     var hDia = parseFloat(qget(q, 'h_bomba', 4.5));
     var ppmAl = parseFloat(qget(q, 'ppm_alvo', 0.3));
     var decay = parseFloat(qget(q, 'decay_pct', D.cu.dec));
+    var gapMm = parseFloat(qget(q, 'gap_mm', 20));
+    var fonteV = parseFloat(qget(q, 'fonte_v', 24));
+    var kappaMs = parseFloat(qget(q, 'kappa_ms', 2.0));
+    var areaPct = parseFloat(qget(q, 'area_efetiva_pct', 100));
+    var correnteProjeto = parseFloat(qget(q, 'corrente_projeto_a', -1));
     var ppmAtual = D.cu.medPpm >= 0 ? D.cu.medPpm : 0;
     if (isNaN(diam) || diam <= 2) diam = D.eletrodo.diam;
     if (isNaN(comp) || comp < 50) comp = D.eletrodo.comp;
@@ -89,6 +95,10 @@
     if (isNaN(hDia) || hDia <= 0) hDia = 4.5;
     if (isNaN(ppmAl) || ppmAl <= 0) ppmAl = 0.3;
     if (isNaN(decay) || decay <= 0) decay = D.cu.dec;
+    if (isNaN(gapMm) || gapMm <= 0) gapMm = 20;
+    if (isNaN(fonteV) || fonteV <= 0) fonteV = 24;
+    if (isNaN(kappaMs) || kappaMs <= 0) kappaMs = 2.0;
+    if (isNaN(areaPct) || areaPct <= 0 || areaPct > 100) areaPct = 100;
     if (pares > 8) pares = 8;
     if (diam > 60 || comp > 600) {
       return { ok: false, motivo: 'bitola fora de 2-60 mm ou comprimento fora de 50-600 mm',
@@ -97,36 +107,76 @@
     var dCm = diam/10, lCm = comp/10;
     var areaBarra = Math.PI*dCm*lCm + 2*Math.PI*(dCm/2)*(dCm/2);
     var massaBarra = Math.PI*(dCm/2)*(dCm/2)*lCm*8.96;
-    var areaAnodo = areaBarra*pares;
-    var massaUtil = 2*pares*massaBarra*0.85;
+    var areaAnodo = areaBarra*pares*areaPct/100;
+    var massaUtil = 2*pares*massaBarra*0.50;
     var inom = (D.pid && D.pid.inom) ? D.pid.inom : 1.2;
-    var iRec = Math.min(3, Math.max(0.3, 8*areaAnodo/1000));
+    var simCorrente = correnteProjeto > 0;
+    var iMaxCtrl = simCorrente ? Math.min(3, correnteProjeto) : Math.min(3, inom, (D.prot && D.prot.imax) ? D.prot.imax : 1.8);
+    var iRec = Math.min(iMaxCtrl, Math.max(0.3, 8*areaAnodo/1000));
     var jRec = iRec*1000/areaAnodo;
     var jAtual = inom*1000/areaAnodo;
-    var pwmRec = Math.max(1, Math.min(100, iRec/inom*100));
+    var pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
+    var kappa = kappaMs/1000; // mS/cm -> S/cm
+    var areaFrontal = dCm * lCm;
+    var rCelulaNovo = (gapMm/10) / (areaFrontal * kappa) / pares;
+    var rCelula = rCelulaNovo * 1.5;
+    var iTarget = iRec;
+    var iMaxFonteNovo = Math.max(0, (0.9*fonteV - 1.5) / rCelulaNovo);
+    var iMaxFonteVelho = Math.max(0, (0.9*fonteV - 1.5) / rCelula);
+    var iInicial = Math.min(iRec, iMaxFonteNovo);
+    var fonteInicialOk = iTarget <= iMaxFonteNovo + 0.001;
+    iRec = iInicial;
+    jRec = iRec*1000/areaAnodo;
+    pwmRec = iRec > 0 ? Math.max(1, iRec/inom*100) : 0;
     var massaInicial = Math.max(0, ppmAl-ppmAtual)*(volL/1000);
     var taxaInicialGh = iRec*1.185*D.cu.ef;
     var horasFaseInicial = taxaInicialGh > 0.01 ? massaInicial/taxaInicialGh : 0;
     var demanda = decay/100*ppmAl*(volL/1000);
-    var capDia = iRec*hDia*1.185*D.cu.ef;
-    var iDem = demanda > 0 ? Math.min(3, demanda/(hDia*1.185*D.cu.ef)) : 0;
+    var iDem = demanda > 0 ? demanda/(hDia*1.185*D.cu.ef) : 0;
     var jDem = iDem*1000/areaAnodo;
-    var pwmDem = iDem > 0 ? Math.max(0, Math.min(100, iDem/inom*100)) : 0;
-    var capHora = iRec*1.185*D.cu.ef;
+    var iMaxEntregavel = Math.min(iMaxCtrl, iMaxFonteVelho);
+    var iDemReal = Math.min(iDem, iMaxEntregavel);
+    var pwmDem = iDemReal > 0 ? Math.max(0, iDemReal/inom*100) : 0;
+    var capDia = Math.min(iRec, iMaxEntregavel)*hDia*1.185*D.cu.ef;
+    var capMaxDia = iMaxEntregavel*hDia*1.185*D.cu.ef;
+    var capHora = Math.min(iRec, iMaxEntregavel)*1.185*D.cu.ef;
     var horasNec = capHora > 0 ? demanda/capHora : 0;
-    var consumo = (demanda > 0 && demanda <= capDia) ? demanda : capDia;
+    var consumo = (demanda > 0 && demanda <= capMaxDia) ? demanda : capMaxDia;
     var vidaDias = consumo > 0.01 ? massaUtil/consumo : 0;
+
+    // --- elétrico (PCB 2.0): R, tensão, duty e viabilidade na fonte 24 V ---
+    var iManut = iDem > 0.001 ? iDem : iRec;
+    var vNec = 1.5 + iManut * rCelula; // E0=1,5V + I×R
+    var dutyPrev = (vNec / fonteV) * 100;
+    var fonteOk = dutyPrev <= 90;
+    var vNecNovo = 1.5 + iManut * rCelulaNovo;
+    var dutyNovo = (vNecNovo / fonteV) * 100;
+    var fonteNovoOk = dutyNovo <= 90;
+
     return { ok: true, diam_mm: r2(diam), comp_mm: Math.round(comp), pares: pares,
+      area_efetiva_pct: areaPct, limite_corrente_simulado: simCorrente,
+      pwm_inicial_pct: Math.round(pwmRec), fonte_inicial_ok: fonteInicialOk,
+      duty_inicial_pct: r2((1.5+iInicial*rCelulaNovo)/fonteV*100),
+      corrente_maxima_a: r2(iMaxEntregavel), corrente_manutencao_max_a: r2(iMaxEntregavel),
+      capacidade_maxima_g_dia: r2(capMaxDia), diferenca_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      demanda_deficit_g_dia: r2(Math.max(0,demanda-capMaxDia)),
+      duty_manutencao_pct: Math.round(dutyPrev), manutencao_fonte_ok: fonteOk,
       area_barra_cm2: r1(areaBarra), massa_barra_g: Math.round(massaBarra),
       area_anodo_cm2: r1(areaAnodo), massa_util_g: Math.round(massaUtil),
       corrente_recomendada_a: r2(iRec), pwm_recomendado_pct: Math.round(pwmRec),
       corrente_demanda_a: r2(iDem), pwm_demanda_pct: Math.round(pwmDem), j_demanda_ma_cm2: r1(jDem),
-      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jRec <= 10,
+      j_recomendado_ma_cm2: r1(jRec), j_atual_ma_cm2: r1(jAtual), j_ok: jDem <= 10,
       ppm_atual: r3(ppmAtual), horas_fase_inicial: r2(horasFaseInicial),
-      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda), demanda_ok: capDia >= demanda,
+      capacidade_g_dia: r2(capDia), demanda_g_dia: r2(demanda),
+      demanda_ok: iDem <= iMaxEntregavel+0.001 && jDem <= 10 && (iDem >= 0.05 || iDem <= 0.001),
       horas_necessarias: r1(horasNec),
       vida_dias: Math.round(vidaDias), vida_meses: r1(vidaDias/30.44),
-      volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay };
+      volume_litros: volL, h_bomba: hDia, ppm_alvo: ppmAl, decay_pct: decay,
+      gap_mm: Math.round(gapMm), fonte_v: Math.round(fonteV), kappa_ms: r1(kappaMs),
+      resistencia_estimada_ohm: r1(rCelula), tensao_prevista_v: r2(vNec),
+      duty_previsto_pct: Math.round(dutyPrev), fonte_ok: fonteOk,
+      resistencia_nova_ohm: r1(rCelulaNovo), tensao_nova_v: r2(vNecNovo),
+      duty_novo_pct: Math.round(dutyNovo), fonte_nova_ok: fonteNovoOk };
   }
   function resp(obj, delay, status){
     delay = (delay == null) ? 140 : delay;
@@ -167,6 +217,7 @@
       modo_choque: D.choque, choque_restante_s: restChoque,
       bomba_hab: D.bombaHab, manual_ativo: D.manual,
       wifi_conectado: D.wifi.con, wifi_ssid: D.wifi.ssid, wifi_ip: D.wifi.ip,
+      rssi_dbm: D.wifi.con ? D.wifi.rssi : 0, ap_ativo: D.wifi.ap, modo: D.modo,
       volume_definido: true
     };
   }
@@ -225,6 +276,9 @@
 
   // ---- Tick 50 ms: rampa/PID (setpoint da limpeza quando sessão ativa) ----
   setInterval(function(){
+    if (D.estado === 'PRE_BOMBA' && Date.now() - D.inicioPreBomba >= D.tempos.pre * 1000) {
+      D.estado = 'RAMPA_SUBIDA';
+    }
     var pidPode = !D.pid.malhaAberta && D.potencia && D.target > 0 && !D.falha &&
                   (D.estado === 'RUNNING' || D.estado === 'RAMPA_SUBIDA');
     if (pidPode) {
@@ -238,6 +292,9 @@
       var u = D.pid.kp * e + D.pid.ki * D.pid.integ;
       D.atual = Math.max(0, Math.min(100, Math.round(u)));
       if (D.estado === 'RAMPA_SUBIDA') D.estado = 'RUNNING';
+    } else if (D.estado === 'PRE_BOMBA') {
+      D.atual = 0;
+      D.corrente = 0;
     } else {
       if (D.estado !== 'FAULT') {
         var alvo = D.target;
@@ -310,6 +367,9 @@
     if (!post) {
       if (u === '/api/estado') return resp(estadoJson());
       if (u === '/api/tempo') return resp(horarioJson());
+      if (u === '/api/wifi/ap') return new Promise(function(resolve){ setTimeout(function(){
+        resolve(new Response(D.apSenha, { status: 200, headers: { 'Content-Type': 'text/plain; charset=utf-8' } }));
+      }, 140); });
       if (u === '/api/eng/diagnostico') return resp(diagJson());
       if (u === '/api/eng/tempos') return resp(temposJson());
       if (u === '/api/eng/inversao') return resp({ intervalo_s: D.inv.intervalo, carga_alvo_mah: D.inv.cargaAlvoMah,
@@ -364,6 +424,10 @@
       if (!D.potencia) { D.atual = 0; D.corrente = 0; }
       return resp({ potencia_habilitada: D.potencia });
     }
+    if (u === '/api/modo') {
+      if (body.modo === 'ACOMPANHA_BOMBA' || body.modo === 'AGENDADO') D.modo = body.modo;
+      return resp({ modo: D.modo });
+    }
     if (u === '/api/tempo/ajustar') {
       horaMockEpoch = Number(body.epoch);
       horaMockTick = Date.now();
@@ -376,9 +440,22 @@
       if (D.choque) return resp({ status: 'erro', mensagem: 'Limpeza de eletrodos em andamento: aguarde o término para usar o manual' }, 140, 409);
       var p = Math.max(0, Math.min(100, parseInt(body.pwm) || 0));
       D.pwmManual = p; D.target = p;
-      if (p > 0) { D.manual = true; if (D.estado === 'OFF') D.estado = 'RAMPA_SUBIDA'; }
+      if (p > 0) {
+        D.manual = true;
+        if (D.bombaHab && !D.bomba) {
+          D.bomba = true;
+          D.inicioPreBomba = Date.now();
+          D.estado = 'PRE_BOMBA';
+        } else if (D.estado === 'OFF' || D.estado === 'PRE_BOMBA') {
+          D.estado = 'RAMPA_SUBIDA';
+        }
+      }
       else { D.manual = false; D.estado = 'RAMPA_DESCIDA'; }
       return resp({ pwm_alvo: D.target, pwm_manual: D.pwmManual, manual_ativo: D.manual });
+    }
+    if (u === '/api/manual/bomba') {
+      D.bomba = !!body.ligar;
+      return resp({ status: 'ok', bomba_ligada: D.bomba });
     }
     if (u === '/api/manual/polaridade') {
       setTimeout(function(){ D.polDireta = !D.polDireta; }, D.tempos.dead);
@@ -518,9 +595,15 @@
     if (u === '/api/reset') {
       var eletricoOk = (D.sim.tensao == null) && (D.corrente <= 1.5) && (D.tensao >= 10.5) && (D.tensao <= 13.8);
       var termicoOk = !D.tempHab || ((D.sim.temp == null) && D.temp < 50);
-      if (D.estado === 'FAULT' && eletricoOk && termicoOk) { D.estado = 'OFF'; D.falha = null; console.log('[MOCK] Falha limpa.'); }
-      else if (D.estado === 'FAULT') console.log('[MOCK] Reset recusado (condições inseguras).');
-      return resp({ status: 'reset_processado' });
+      if (D.estado === 'FAULT' && eletricoOk && termicoOk) {
+        D.estado = 'OFF'; D.falha = null; console.log('[MOCK] Falha limpa.');
+        return resp({ status: 'ok', mensagem: 'Falha resetada' });
+      }
+      if (D.estado === 'FAULT') {
+        console.log('[MOCK] Reset recusado (condições inseguras).');
+        return resp({ status: 'erro', mensagem: 'Falha mantida: verifique as condições elétricas e de temperatura, ou desative o monitoramento de temperatura antes de tentar novamente.' }, 140, 409);
+      }
+      return resp({ status: 'ok', mensagem: 'Nenhuma falha ativa' });
     }
     if (u === '/api/choque') {
       var ativar = (body.ativo === true);
@@ -557,7 +640,7 @@
       return resp({ status: 'ok' });
     }
     if (u === '/api/volume') {
-      if (body.volume_litros >= 1000 && body.volume_litros <= 1000000) D.volume = body.volume_litros;
+      if (body.volume_litros >= 5000 && body.volume_litros <= 400000) D.volume = body.volume_litros;
       return resp({ status: 'ok', volume_litros: D.volume });
     }
     if (u === '/api/ppm/calcular') {
@@ -572,7 +655,10 @@
       if (body.ssid) { D.wifi.ssid = body.ssid; setTimeout(function(){ D.wifi.con = true; D.wifi.ip = '192.168.0.42'; }, 2500); }
       return resp({ status: 'ok', mensagem: 'Conectando ao Wi-Fi...' });
     }
-    if (u === '/api/wifi/ap') return resp({ status: 'ok', mensagem: 'Senha do AP atualizada' });
+    if (u === '/api/wifi/ap') {
+      D.apSenha = String(body.senha == null ? '' : body.senha);
+      return resp({ status: 'ok', mensagem: 'Senha do AP atualizada' });
+    }
     if (u === '/api/semanal') {
       if (body.agenda && body.agenda.length === 7) { D.agenda = body.agenda; return resp({ status: 'ok', mensagem: 'Programacao salva na NVS' }); }
       return resp({ status: 'erro', mensagem: 'JSON da agenda invalido' }, 140, 400);

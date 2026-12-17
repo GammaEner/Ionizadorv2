@@ -36,7 +36,9 @@ enum class Cmd : uint8_t {
     AGENDA_INICIAR,       // a = dia (0-6), b = slot: inicia a janela (só a partir do repouso)
     AGENDA_ENCERROU,      // janela terminou: alvo 0 + rampa de descida
     CORTE_SEGURO,         // corte imediato (reset de fábrica/reboot)
+    OTA_MODO_SEGURO,      // corta saídas e suspende controle durante gravação OTA
     RESET_RESISTENCIA,    // zera a referência da linha de tendência de resistência (botão eletrodos)
+    PID_RESET,            // reinicia estado interno do PID após alterar seus parâmetros
     TOTAL
 };
 

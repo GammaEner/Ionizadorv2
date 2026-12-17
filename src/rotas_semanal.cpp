@@ -16,6 +16,7 @@
 #include "sensores.h"
 #include "eng.h"
 #include "horimetro.h"
+#include "diagnostico.h"
 
 // ============================================================================
 // Rotas — extraídas de setupServidorWeb (src/main.cpp) na Fase A5.
@@ -37,8 +38,10 @@ void registrarRotasSemanal() {
                 JanelaOperacao &j = agendaSemanal[d][i];
                 if (i) server.sendContent(",");
                 snprintf(bufJanela, sizeof(bufJanela),
-                    "{\"hab\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
-                    j.habilitada ? "true" : "false", j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
+                    "{\"hab\":%s,\"bomba_sem_ion\":%s,\"ini\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"pwm\":%u}",
+                    j.habilitada ? "true" : "false",
+                    j.bomba_sem_ionizacao ? "true" : "false",
+                    j.hora_inicio, j.minuto_inicio, j.hora_fim, j.minuto_fim,
                     j.potencia_pwm);
                 server.sendContent(bufJanela);
             }
@@ -58,6 +61,10 @@ void registrarRotasSemanal() {
         const char* corpo = corpoStr.c_str();
         if (parsearAgendaJSON(corpo)) {
             prefs.putBytes("agenda", agendaSemanal, sizeof(agendaSemanal));
+            diagnosticoRegistrarEvento("AGENDA", "Programacao semanal atualizada");
+            // Força reavaliação imediata: se houver uma janela ativa agora,
+            // inicia a ionização sem esperar o próximo ciclo de 1 segundo.
+            atualizarAgendaSemanal();
             server.send(200, "application/json", "{\"status\":\"ok\",\"mensagem\":\"Programacao salva na NVS\"}");
         } else {
             server.send(400, "application/json", "{\"status\":\"erro\",\"mensagem\":\"JSON da agenda invalido\"}");
